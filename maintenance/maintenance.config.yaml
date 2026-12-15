@@ -2,49 +2,49 @@
 # Everything that varies between builds lives here or in /registers. Nothing else is edited per build.
 
 build:
-  name: ""                 # shown at the start of every alert, e.g. "Quote Builder"
-  repo: ""                 # owner/repo
+  name: "PPC Pacing"       # shown at the start of every alert, e.g. "Quote Builder"
+  repo: "transperaai/ppc-pacing"  # moves to Aperitif's org at handover
   kit_version: "1.0"
-  stack: ""                # e.g. "Next.js, Vercel, Supabase"
+  stack: "Next.js (TypeScript), Vercel Pro (Sydney), Supabase Pro (Sydney, Postgres + Google sign-in), OpenRouter, Slack Bolt, Sentry"
 
 level: build_agent         # build_agent | minimum | proactive
 criteria_mode: label       # label (build + agent) | gate (retainer levels)
 
 contacts:
-  system_owner: { name: "", slack: "", email: "" }
-  backup:       { name: "", slack: "", email: "" }
-  champion:     { name: "" }
-  switch_back_on_approver: { name: "" }
-  warranty_contact: { name: "", until: "" }   # Transpera during the 30-day warranty
+  system_owner: { name: "Joe Romeo", slack: "", email: "joe@aperitif.agency" }
+  backup:       { name: "", slack: "", email: "" }   # Joe nominates later
+  champion:     { name: "Joe Romeo" }
+  switch_back_on_approver: { name: "Joe Romeo" }
+  warranty_contact: { name: "Austin Smith (Transpera AI)", until: "" }  # 30 days from acceptance   # Transpera during the 30-day warranty
 
 alerts:
-  slack_channel: ""          # shared suite alerts channel
+  slack_channel: ""          # shared suite alerts channel; test channel named by Austin, then production
   digest_time: "07:00"
   timezone: "Australia/Melbourne"
   cutoff_second_route: email # email | sms
 
 services:
-  sentry_project: ""
-  openrouter_key_name: ""
-  hosting_project: ""
-  database_project: ""
+  sentry_project: "ppc-pacing"
+  openrouter_key_name: "ppc-pacing"
+  hosting_project: "ppc-pacing"
+  database_project: "ppc-pacing"
   notion_sop_space: ""
 
 limits:
   daily_diagnosis_limit_suite: 5   # shared across all builds on the client's Claude plan
-  daily_ai_budget: null            # set from measured normal use
+  daily_ai_budget: 0.50           # US$, /pacing ask only; OpenRouter key cap US$1.50; tune after the pilot
   budget_warning_percent: 80
   key_age_months: 12
   dormant_user_days: 60
 
 severity:
-  critical: ""   # system unusable or data at risk
-  high: ""       # a main function is failing
-  medium: ""     # degraded, or has a workaround
-  low: ""        # cosmetic or rare
+  critical: "No data loaded, or pacing figures wrong"
+  high: "Slack summary or immediate alerts not sent, or HubSpot sync failing"
+  medium: "One channel stale, a Slack command failing, or a dashboard screen erroring with a workaround"
+  low: "Wording or layout"
 
 models:
-  approved_providers: []
+  approved_providers: ["anthropic"]   # via OpenRouter; Haiku-class default, Sonnet selectable
   min_monthly_saving_to_suggest_switch: null
 
 checks:
@@ -62,4 +62,7 @@ checks:
   monthly_improvement_plan: off   # optional on build + agent
   written_reports: off            # alerts only; the dashboard is the reporting
 
-never_touch: []   # anything the agent must never change in this build
+never_touch:
+  - "Ad platforms: the System is read-only (Windsor.ai write actions stay off)"
+  - "HubSpot fields other than Client Channel Budget, Client Total Budget and PPC Status"
+  - "Pacing, KPI, winner and suggestion calculations without a matching acceptance-criteria test change flagged for the system owner"
