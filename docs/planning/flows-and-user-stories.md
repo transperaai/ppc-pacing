@@ -23,12 +23,13 @@ A channel deal with a budget but no linked account is flagged "Budget but nothin
 - Useful because: catches the "we forgot to connect LinkedIn" gap that started this project.
 
 **F-04 Pause, end or bring back a channel or client**
-Set PPC status on the deal (Paused / Offboarding / Ended / Active) in HubSpot or in the app (synced both ways).
+Set PPC Status on the deal or company (Active / Paused / Ended) in HubSpot or in the app (synced both ways).
 - Paused: still shown, no alerts. Spend while paused raises "spend with no budget".
 - Ended: moves to the always-collapsed "Not active" list; history kept; accounts stop being paced.
 - When every channel of a client is Ended, the client moves to "Not active".
 - Active again: back on every list with its history.
 - Mute alerts until a date (app only): for short breaks without changing HubSpot.
+- Removed in HubSpot (deal deleted or moved out of the Performance Pipeline, company deleted): treated as Ended, history kept, listed once in the summary as "Removed in HubSpot". Merged companies follow the surviving company.
 - Useful because: the board only shows live work, and nothing is lost.
 
 **F-05 Account manager changes**
@@ -39,7 +40,7 @@ Change the deal/company owner in HubSpot; the app follows, and Slack threads go 
 **F-06 Change a budget in the app**
 Edit budget → "Whole client" (new client total, shared across channels in proportion, any channel adjustable) or "One channel" (its dated lines).
 Reason required → retype the new amount to confirm (every save, paste blocked) → "client approved" tick if it's a big change → save.
-The app checks HubSpot hasn't changed since the form opened (if it has, it stops and shows the new value), writes the channel and client total fields, reads them back, logs old/new/who/why.
+The app checks neither HubSpot nor the app has changed since the form opened (if either has, it stops and shows the new value), and a channel with a held HubSpot change can't be edited until that's resolved. It then writes the channel and client total fields, reads them back, logs old/new/who/why.
 Mid-month: spend so far is kept, the rest is spread over the remaining days.
 - Slack: listed in the next 9:00 summary.
 - Useful because: deliberate friction, one record, HubSpot always matches.
@@ -48,6 +49,7 @@ Mid-month: spend so far is kept, the rest is spread over the remaining days.
 Webhook arrives within seconds (15-min check as a safety net).
 - Small change: applied, logged "from HubSpot", FYI in the budget-alerts channel tagging the AM.
 - Big change (by size band): held; pacing keeps the old budget; alert tags the AM; confirm on Budget changes (retype, reason) or Keep old (writes the old value back). Not confirmed in 24 h: escalates to the escalation contacts (Sophie, Wendlley for now), reminder every 3 days.
+- A HubSpot change to a channel with a future-dated app change scheduled is always held as "Conflicts with a scheduled change".
 - Useful because: a mistyped HubSpot number can't quietly change pacing.
 
 **F-08 Client total and channels don't add up**

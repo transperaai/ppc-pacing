@@ -74,6 +74,7 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - PPC Status: Active = paced and alerted; Paused = shown, no alerts; Ended = moved to the always-collapsed "Not active" list, history kept. Client level wins: a Paused or Ended client overrides its channel deals.
 - AM = the deal's Account Manager field (setting can switch to company owner). A change in HubSpot reassigns from the next summary.
 - Mute alerts until a date: app only, per client.
+- Removed in HubSpot: a channel deal deleted or moved out of the Performance Pipeline, or a company deleted, is treated as Ended (history kept, links kept for the record) and listed once in the next summary as "Removed in HubSpot". A merged company follows the surviving company ID, keeping both histories.
 - Clients screen per the prototype: Mine / All, status filter, search, channel icons, monthly budget, AM.
 **Acceptance criteria:**
 - [ ] A new seeded company + channel deals appears within 1 minute of the webhook (AC-04 part).
@@ -83,6 +84,7 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - [ ] In test mode, fire a "new company" webhook: the client appears with its channels.
 - [ ] Set a channel deal to Paused: no alerts for it; set the client to Ended: it moves to "Not active", collapsed.
 - [ ] Change the Account Manager on a deal: the client shows the new AM.
+- [ ] Delete a test channel deal in HubSpot (test mode): it moves to "Not active" with its history, and the next summary says "Removed in HubSpot".
 **Covers:** AC-04 (part), AC-18 · F-01, F-04, F-05 · **Blocked by:** #3
 
 ## #5 Windsor daily load: Google Ads (first channel, end to end)
@@ -229,7 +231,8 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - Edit budget pop-up: "What's changing?" → Whole client (new client total, shared across channels in proportion, any channel adjustable, must add up before Save) or One channel (its dated lines: "Change from a date" splits a line, ✕ merges, past lines locked, can't go below what's been planned before today).
 - Starts: today or a future date (future changes are held and written on that date).
 - Friction on **every** save: reason required; retype the new amount to confirm (paste blocked); big changes (per size band: Small 100% and $1k, Medium 75% and $3k, Large 50% and $5k, both reached) also need the "client approved" tick.
-- Stale-form check: if HubSpot's value changed after the form opened, the save is blocked and shows the new HubSpot value.
+- Stale-form check: if HubSpot's value, or the app's own value (another person saved), changed after the form opened, the save is blocked and shows the new value.
+- One change at a time: a channel with a held HubSpot change (F-07) can't be edited until that change is confirmed or kept; the form says so and links to Budget changes.
 - Write: only Client Channel Budget (channel deal level), Client Total Budget (client level) and PPC Status. Each write is read back; a mismatch or failure raises an out-of-sync alert, and pacing keeps the last confirmed value.
 - Every save is logged (who, when, old, new, why, HubSpot result).
 - The app's own writes are tagged, so the webhook echo isn't treated as a new HubSpot change.
@@ -241,6 +244,7 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - [ ] Change a test client's Meta budget: you must type a reason and retype the amount; pasting is blocked.
 - [ ] Open the form, change the value in HubSpot (test mode), then save: blocked with the new value shown.
 - [ ] With write-back on in a sandbox, save: HubSpot shows the new value and Change log has the row.
+- [ ] Hold a big HubSpot change on a channel, then open Edit budget on it: blocked with a link to Budget changes.
 **Covers:** AC-15 · F-06, F-09, F-10 · **Blocked by:** #4, #9
 
 ## #14 HubSpot budget changes: apply or hold
@@ -251,6 +255,7 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - Big change: held; pacing keeps the current budget; alert tags the AM; listed on Budget changes. Confirm needs the reason and the retyped amount; "Keep $old" writes the old value back to HubSpot.
 - Unconfirmed after 24 h: escalates to the escalation contacts (setting; Sophie and Wendlley for now); reminders every 3 days.
 - A HubSpot change is turned into app values with the same rules as Edit budget (channel change moves the client total; client-only change shared across channels in proportion).
+- A HubSpot change to a channel that has a future-dated app change scheduled is always held (whatever its size), flagged "Conflicts with a scheduled change", so the AM picks which one stands.
 **Acceptance criteria:**
 - [ ] AC-16: every seeded change just under / over the rule per band behaves as specified, including escalation timing and no echo loop.
 **QA checklist:**
