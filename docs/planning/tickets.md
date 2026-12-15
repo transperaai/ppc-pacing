@@ -4,10 +4,28 @@ Each ticket below becomes one GitHub issue. Sections:
 - **What to build**: the end-to-end behaviour.
 - **Logic baked in**: every rule the code enforces, so you can see exactly what was built.
 - **Acceptance criteria**: automated tests that must pass (they trace to `maintenance/acceptance-criteria.md`).
+- **Done looks like (scenarios)**: Given / When / Then examples on the seeded pilot data, each traced to a flow, an AC and the vision. This is the state of done you compare against; every PR shows each one working.
 - **QA checklist**: what you (or Joe) click through on the preview link before merging, each under a minute.
 - **Covers / Blocked by**.
 
 Terminology: **client level** = HubSpot company; **channel deal level** = one Performance Pipeline deal per channel; **linked account** = a Windsor ad account confirmed against a channel deal.
+
+## Seed reference (used by every done scenario)
+
+Test mode loads the 6 pilot clients with their real HubSpot channel deals and AMs, plus two seeded clients for the channels no pilot uses. Channels and AMs come from the HubSpot export; the budgets are seeded figures (HubSpot's Amount is the retainer, not the budget), so the scenarios can quote exact numbers. "Today" in a scenario is 15 Dec 2026 (morning load has spend to 14 Dec; December has 31 days) unless it says otherwise.
+
+| Client (size band) | AM | Channel deals: Client Channel Budget / month | Client Total Budget |
+| --- | --- | --- | --- |
+| Aussie Buckets (Medium) | Shrishti | Google Ads $6,000 · Meta $3,000 · Microsoft $1,000 | $10,000 |
+| Bargain Car Rentals (Large) | Wendlley | Google Ads $15,000 · Meta $6,000 · TikTok $3,000 | $24,000 |
+| easyaml.com (Small) | Shrishti | Google Ads $2,000 · LinkedIn $1,200 · Meta $800 · ChatGPT $500 · Microsoft $300 | $4,800 |
+| Leaselab (Medium) | Wendlley | Google Ads $8,000 · Meta $4,000 · Microsoft $1,500 · ChatGPT $500 | $14,000 |
+| MUJI (Medium) | Wendlley | Meta $5,000 · TikTok $2,500 · Google Ads $2,500 | $10,000 |
+| White & Co. (Medium) | Sophie | Google Ads $9,000 · Meta $6,000 | $15,000 |
+| Seeded Pinterest Co. (Small) | Sophie | Pinterest $2,000 | $2,000 |
+| Seeded Reddit Co. (Small) | Sophie | Reddit $1,500 | $1,500 |
+
+Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 14/31 = $2,709.68.
 
 ---
 
@@ -24,6 +42,24 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - [ ] A non-allowed Google account can't sign in.
 - [ ] A deactivated user's session ends within 1 minute.
 - [ ] CI blocks a PR with a failing test or a committed secret.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Only Aperitif staff get in** (F-23 · AC-12 · Vision §10 (your team runs it))  
+   Given Joe has been invited as Admin and a personal Gmail has not.  
+   When each signs in with Google on the preview link.  
+   Then Joe lands on the empty pacing board with his name and role in the menu; the Gmail sees "Ask an Admin to invite you" and gets no further.
+2. **Roles decide what each person can change** (F-23 · AC-12)  
+   Given Shrishti is a Viewer.  
+   When she opens a client, and someone calls the budget-save endpoint directly with her session.  
+   Then she sees no Edit budget, Settings or Team; the direct call is refused by the server and logged.
+3. **Leaving the team ends access at once** (F-23 · AC-12)  
+   Given Wendlley is signed in on another browser.  
+   When Joe deactivates him on Team.  
+   Then Wendlley's next click signs him out within 1 minute and he can't sign back in; the sign-in log shows both events.
+4. **Bad code can't reach main** (Maintenance kit A18–A22)  
+   Given a PR with a failing test, and one with a committed API key.  
+   When CI runs.  
+   Then both PRs show a red check and can't be merged.
 **QA checklist:**
 - [ ] Open the preview link, sign in with an aperitif.agency Google account: lands on the empty board.
 - [ ] Try a personal Gmail: refused with the invite message.
@@ -43,6 +79,24 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - [ ] Restoring a setting puts the old value back at each scope (AC-12 restore).
 - [ ] The effective value resolves C over B over G, and CC over C.
 - [ ] A job that writes zero records where some are expected shows as failed.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Every setting change is traceable** (F-22 · AC-12 · Vision §6 (every change logged))  
+   Given the global critical-overspend threshold is +15%.  
+   When Joe changes it to +20% with reason "Testing".  
+   Then Change log shows Joe, the time, +15% → +20% and "Testing"; Settings shows +20% with "Normal value".
+2. **One click puts it back** (F-22 · AC-12)  
+   Given the change above.  
+   When Joe clicks Restore on that row.  
+   Then the threshold is +15% again and a new row says "Restored" by Joe.
+3. **The most specific value wins** (F-22 · AC-12)  
+   Given global +15%, Medium band +12%, and an Aussie Buckets client exception +10%.  
+   When Joe looks at the effective value for Aussie Buckets and for MUJI (Medium, no exception).  
+   Then Aussie Buckets shows +10% "from client"; MUJI shows +12% "from size band".
+4. **A job that loads nothing is a failure, not a success** (F-25 · Maintenance kit A2)  
+   Given a seeded load that returns zero rows for accounts that should have spend.  
+   When the run finishes.  
+   Then the runs table marks it failed with the record count 0, not green.
 **QA checklist:**
 - [ ] Change a test setting, open Change log: the row shows you, the time, old → new and your reason.
 - [ ] Click Restore: the old value is back and a new log row says "Restored".
@@ -53,12 +107,31 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 **Logic baked in:**
 - In test mode, Windsor, HubSpot and Slack calls go to saved fake responses; nothing is written to HubSpot or posted to real Slack (messages go to a test log / test channel).
 - Seed data: the 6 pilot clients (Aussie Buckets, Bargain Car Rentals, easyaml.com, Leaselab, MUJI, White & Co.) with their real channel structure, plus a seeded Pinterest and Reddit client, and the edge cases every AC needs.
+- Seeded budgets, AMs and size bands exactly as the seed reference table in `docs/planning/tickets.md`, so every ticket's done scenarios give the same numbers.
 - Separate AI budget in test mode.
 - A clear "TEST MODE" banner on every screen.
 - Replay: any logged input can be re-run in test mode (used by /diagnose).
 **Acceptance criteria:**
 - [ ] With test mode on, no outbound call reaches HubSpot, Windsor or Slack (asserted by the HTTP layer).
 - [ ] Seed loads the same data every time.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Test mode is the real app with nothing real happening** (F-29 · Maintenance kit A8)  
+   Given test mode is switched on by Joe.  
+   When he opens the board.  
+   Then a "TEST MODE" banner is on every screen and the board shows the 8 seeded clients from the seed reference with their channels and AMs.
+2. **Nothing leaves the building** (F-29)  
+   Given test mode is on.  
+   When a budget save, a Slack summary and a Windsor load all run.  
+   Then no call reaches HubSpot, Windsor or real Slack (the HTTP log shows only fake responses); Slack messages appear in the test log/channel.
+3. **The seed is the same every time** (F-29)  
+   Given the seed has loaded once.  
+   When Joe resets and reloads it.  
+   Then every client, budget and edge case is identical, so every later scenario gives the same numbers.
+4. **Switching off hides the test world** (F-29)  
+   Given test mode is on.  
+   When Joe switches it off.  
+   Then the banner and seeded clients are gone; only real data shows.
 **QA checklist:**
 - [ ] Switch test mode on: banner shows, board fills with the 8 seeded clients.
 - [ ] Switch off: banner gone, seeded data hidden.
@@ -80,6 +153,32 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - [ ] A new seeded company + channel deals appears within 1 minute of the webhook (AC-04 part).
 - [ ] Each PPC Status combination at both levels gives the right state (AC-18).
 - [ ] A missed webhook is caught by the 15-minute check.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **A new client arrives from HubSpot on its own** (F-01 · AC-04 · Vision §6 (client and account register))  
+   Given Aussie Buckets is created in HubSpot with three Performance Pipeline deals (Google Ads $6,000, Meta $3,000, Microsoft $1,000, all PPC Status Active) and Client Total Budget $10,000.  
+   When the webhook arrives.  
+   Then within 1 minute Aussie Buckets is on Clients with three channel icons, $10,000/month, AM Shrishti, and "Waiting for data" until accounts are linked.
+2. **A deal that isn't set up properly is flagged, not paced** (F-01 · AC-04)  
+   Given Leaselab still has its combined "Bing Ads & ChatGPT Ads" deal with Performance Channel "Other".  
+   When HubSpot syncs.  
+   Then that deal shows "Needs setup" and isn't paced; Leaselab's other channels pace normally.
+3. **Pause, end and bring back** (F-04 · AC-18 · Vision §4 (covering every channel))  
+   Given MUJI's TikTok deal is set to Paused, and then MUJI's company PPC Status to Ended.  
+   When HubSpot syncs each change.  
+   Then Paused: TikTok still shows but raises no alerts. Ended: MUJI moves to the collapsed "Not active" list with its history; setting the company back to Active returns it with history intact.
+4. **Removed in HubSpot** (F-04 · AC-18)  
+   Given White & Co.'s Meta deal is deleted in HubSpot.  
+   When the webhook arrives.  
+   Then White & Co. Meta moves to "Not active" with its history, and the next summary says "Removed in HubSpot: White & Co. Meta" once.
+5. **A new AM takes over** (F-05 · AC-04)  
+   Given Aussie Buckets' Account Manager changes from Shrishti to Sophie in HubSpot.  
+   When the next 9:00 summary posts.  
+   Then Aussie Buckets appears in Sophie's thread and not in Shrishti's; the client page shows Sophie.
+6. **A missed webhook is still caught** (F-01 · AC-04)  
+   Given a HubSpot change whose webhook is dropped (test mode).  
+   When the 15-minute check runs.  
+   Then the change appears within 15 minutes, logged "from HubSpot".
 **QA checklist:**
 - [ ] In test mode, fire a "new company" webhook: the client appears with its channels.
 - [ ] Set a channel deal to Paused: no alerts for it; set the client to Ended: it moves to "Not active", collapsed.
@@ -103,6 +202,28 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - [ ] AC-01: loaded by 07:00 for 98% of account-days (measured in pilot).
 - [ ] AC-02: 20 sampled account-days and campaigns match Windsor within 1% or $1; status and budget match.
 - [ ] AC-03: empty response, failed connection, stale data and the over-quota placeholder each stop the run, raise one No data alert and label old figures.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Yesterday's Google spend is there by 7:00 and matches Windsor** (F-14 · AC-01, AC-02 · Vision §4 (covering every channel))  
+   Given Aussie Buckets' Google Ads account is linked.  
+   When the 6:00 load runs.  
+   Then by 7:00 the client page shows yesterday's spend, campaigns and ad groups matching Windsor's own dashboard within 1% or $1, with the last 2 days reloaded.
+2. **Missing data is never silent** (F-14 · AC-03)  
+   Given in test mode, Windsor returns an empty response for Bargain Car Rentals' Google account.  
+   When the load runs.  
+   Then Google stops for that client only, one No data alert tags Wendlley, and the old figures say "out of date" on the board, the client page and Slack.
+3. **Windsor's over-quota trick is caught** (F-14 · AC-03)  
+   Given Windsor returns its HTTP 200 placeholder row of zeros (over quota).  
+   When the load runs.  
+   Then it's treated as no data (alert, "out of date"), never as $0 spend.
+4. **Re-running is safe** (F-14 · AC-02)  
+   Given the load has already run today.  
+   When it's run again.  
+   Then spend figures are unchanged, not doubled.
+5. **Wrong currency is flagged** (F-03 · AC-04)  
+   Given a seeded Google account reporting in USD for an AUD client.  
+   When the load runs.  
+   Then the channel shows "Needs setup: currency" and nothing is converted.
 **QA checklist:**
 - [ ] Open a pilot Google Ads client: yesterday's spend matches Windsor's own dashboard.
 - [ ] In test mode, trigger "empty response": a No data alert appears and the figures say "out of date".
@@ -119,6 +240,24 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 **Acceptance criteria:**
 - [ ] AC-02 samples pass on each of the three channels.
 - [ ] Meta budgets in cents convert to dollars to the cent.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Meta, Microsoft and LinkedIn load like Google** (F-14 · AC-02 · Vision §4 (LinkedIn isn't tracked today))  
+   Given easyaml.com has Meta, Microsoft and LinkedIn linked.  
+   When the 6:00 load runs.  
+   Then each channel shows yesterday's spend matching Windsor within 1% or $1.
+2. **LinkedIn speaks LinkedIn** (F-14 · AC-02)  
+   Given easyaml.com's LinkedIn campaign group "AML Compliance" with campaigns under it.  
+   When Shrishti opens the Campaigns tab.  
+   Then it shows LinkedIn's names (Campaign = Windsor's campaign group, Ad set = Windsor's campaign), not Windsor's.
+3. **Meta budgets in cents are right to the cent** (F-14 · AC-02)  
+   Given a Meta ad set whose budget arrives as 15000 (cents).  
+   When the load runs.  
+   Then the budget shows $150.00/day.
+4. **A failure on one channel leaves the others running** (F-14 · AC-03)  
+   Given Meta fails for easyaml.com (test mode).  
+   When the load runs.  
+   Then Meta raises No data; LinkedIn, Microsoft and Google still load.
 **QA checklist:**
 - [ ] Open easyaml.com: LinkedIn shows LinkedIn's names; Meta and Bing spend match Windsor.
 **Covers:** AC-02 · F-14 · **Blocked by:** #5
@@ -132,6 +271,20 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 **Acceptance criteria:**
 - [ ] AC-02 samples pass on each channel (Pinterest and Reddit on seeded data until a real client exists).
 - [ ] ChatGPT with no budget field shows pacing and no suggestions.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **TikTok, Pinterest and Reddit load** (F-14 · AC-02 · Vision §6 (all eight channels))  
+   Given MUJI's TikTok, Seeded Pinterest Co. and Seeded Reddit Co. are linked.  
+   When the 6:00 load runs.  
+   Then each shows yesterday's spend matching Windsor (seeded data for Pinterest and Reddit).
+2. **ChatGPT paces even without a budget field** (F-14 · F-20 · AC-09)  
+   Given easyaml.com's ChatGPT deal at $500/month and Windsor has no budget field for it.  
+   When Shrishti opens the client.  
+   Then ChatGPT has a pacing line and status from HubSpot budget vs spend; Campaigns says "Suggestions not available for this channel".
+3. **A lifetime-budget TikTok campaign is read correctly** (F-14 · AC-02)  
+   Given a seeded MUJI TikTok campaign with a $1,500 lifetime budget over 30 days.  
+   When the load runs.  
+   Then the campaign shows its lifetime budget labelled "lifetime" and its per-day equivalent.
 **QA checklist:**
 - [ ] Open MUJI: TikTok spend matches Windsor.
 - [ ] Open easyaml.com ChatGPT: pacing shows; suggestions say "not available".
@@ -148,6 +301,28 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - Every link, unlink and ignore is logged. Links live in the app only, never written to HubSpot.
 **Acceptance criteria:**
 - [ ] AC-04: every seeded case gets the right flag; two accounts on one deal are summed; no link without a confirm.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **The app suggests, a person confirms** (F-01 · AC-04 · Vision §6 (which ad accounts belong to which client))  
+   Given Windsor has a new account "Aussie Buckets AU" (Google) and Aussie Buckets has an unlinked Google deal.  
+   When Shrishti opens Clients & accounts → Needs linking.  
+   Then the account is suggested against the Aussie Buckets Google deal with its match score; nothing is linked until she clicks Confirm, and then pacing starts at the next load.
+2. **Spend never goes untracked** (F-02 · AC-04)  
+   Given a Windsor Meta account that no deal claims.  
+   When the 9:00 summary posts.  
+   Then it's listed as Unmapped every weekday until someone links it or marks it Ignored (logged, reversible).
+3. **A budget with nothing to pace is caught** (F-03 · AC-04 · Vision §3 (LinkedIn wasn't tracked))  
+   Given easyaml.com's LinkedIn deal has $1,200 but no linked account.  
+   When Shrishti opens the client.  
+   Then LinkedIn shows "Budget but nothing to pace" and it's in the summary.
+4. **Two accounts on one channel add up** (F-01 · AC-04)  
+   Given two Google accounts linked to Bargain Car Rentals' Google deal, $300 and $200 yesterday.  
+   When the load runs.  
+   Then Google shows $500 for yesterday against the one $15,000 budget.
+5. **Check Windsor now** (F-01)  
+   Given an account was connected in Windsor at 11:00.  
+   When Shrishti clicks "Check Windsor now".  
+   Then it appears in Needs linking straight away, without waiting for 6:00.
 **QA checklist:**
 - [ ] Clients & accounts → Needs linking: a suggested match shows with its score; Confirm links it.
 - [ ] A deal with no account shows "Budget but nothing to pace".
@@ -169,6 +344,28 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 **Acceptance criteria:**
 - [ ] AC-05 core: the worked calculation cases match to the cent (calendar month, start/end dates, dated lines, mid-month change, two accounts summed, lifetime).
 - [ ] AC-06 statuses: every case just inside / outside each threshold gets the right status.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **The number is right, and you can check it by hand** (F-14 · AC-05 · Vision §4 (knowing the budget))  
+   Given Aussie Buckets Google $6,000, spend to 14 Dec $2,650.  
+   When Shrishti opens Plan & pacing.  
+   Then expected to date $2,709.68, variance −2.2%, status On track.
+2. **Every status lands exactly at its threshold** (F-14 · AC-06)  
+   Given the same channel with spend $2,900 (+7.0%) and then $3,200 (+18.1%).  
+   When the load runs each time.  
+   Then $2,900 is Overpacing; $3,200 is Critical overspend.
+3. **A mid-month change keeps what's been spent** (F-06 · AC-05)  
+   Given Aussie Buckets Google rises from $6,000 to $7,500 from 15 Dec, with $2,700 spent to 14 Dec.  
+   When the load runs.  
+   Then the expected line runs at $282.35/day for the remaining 17 days (($7,500 − $2,700) ÷ 17).
+4. **The board shows only what needs attention, per AM** (F-24 · AC-06 · Vision §4 (checking accounts))  
+   Given the seeded board.  
+   When Wendlley filters by his name.  
+   Then only Bargain Car Rentals, Leaselab and MUJI show; the status tab counts match the rows.
+5. **Spend is shown as one figure** (F-14 · AC-05)  
+   Given any channel.  
+   When Sophie opens White & Co.  
+   Then each channel shows one actual-spend figure, never an estimated split.
 **QA checklist:**
 - [ ] Pick a pilot client, work out spend ÷ expected by hand from Windsor: the board matches.
 - [ ] Filter by an AM: only their clients; tab counts match the list.
@@ -188,6 +385,28 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 **Acceptance criteria:**
 - [ ] AC-06: every seeded alert case opens exactly one alert with the right routing; none inside its range.
 - [ ] Alerts close on the next load once back in range.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **One alert per problem, with a reference** (F-15 · AC-06 · Vision §4 (catching overspend))  
+   Given Aussie Buckets Google at +18.1%.  
+   When the load runs twice.  
+   Then exactly one Critical overspend alert with a reference ID and a link to the client; the second load doesn't open a duplicate.
+2. **Known stops the nagging** (F-15 · AC-06)  
+   Given that alert is open.  
+   When Shrishti marks it Known with the note "Client approved a push week".  
+   Then it moves to Known with her note and stops repeating until the status changes.
+3. **Alerts close themselves when fixed** (F-15 · AC-06)  
+   Given the spend comes back to −2% on the next load.  
+   When the load runs.  
+   Then the alert moves to Closed with the time it closed.
+4. **Paused means quiet, except for spend** (F-04 · AC-18)  
+   Given MUJI TikTok is Paused and spends $80 yesterday.  
+   When the load runs.  
+   Then no pacing alert, but one "Spend with no budget" alert tags Wendlley.
+5. **Spend stopped is caught** (F-15 · AC-06)  
+   Given White & Co. Meta spent in the 3 days before but $0 yesterday, with budget left.  
+   When the load runs.  
+   Then one Spend stopped alert tags Sophie.
 **QA checklist:**
 - [ ] In test mode, push a client over +15%: one critical overspend alert with a reference ID.
 - [ ] Mark it known with a note: it moves to Known.
@@ -203,6 +422,16 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - Router runs outside Vercel (Cloudflare Workers) so it works if the app is down.
 **Acceptance criteria:**
 - [ ] A test alert posts once in the four-line layout; a duplicate within the window doesn't post again.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Every alert looks the same and posts once** (F-15 · F-25 · Maintenance kit A14)  
+   Given the app sends a test Critical overspend alert for Aussie Buckets twice within the dedupe window.  
+   When the router receives both.  
+   Then the test Slack channel shows one message, starting with the build name, in the four-line layout ending in the one command to paste, with its reference ID.
+2. **Alerts still get out if the app is down** (F-25)  
+   Given the Vercel app is stopped (test).  
+   When a watchdog or Sentry alert is sent.  
+   Then the router (on Cloudflare) still posts it to Slack.
 **QA checklist:**
 - [ ] Send a test alert from the app: it appears once in the test Slack channel with the build name and a reference ID.
 **Covers:** A14 · F-15, F-25 · **Blocked by:** #1 · **Repo:** shared services
@@ -219,6 +448,28 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - Posting is guarded by date key, so a re-run never posts twice.
 **Acceptance criteria:**
 - [ ] AC-10: on 3 consecutive pilot days, the summary posts on time, each AM thread has only their clients, immediate alerts tag the right AM, and 20 sampled links open matching views.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **The 9:00 summary lists only what needs attention** (F-16 · AC-10 · Vision §4 (checking accounts))  
+   Given the seeded board on a weekday with Aussie Buckets Google critical and Bargain Car Rentals Meta underpacing.  
+   When 9:00 arrives.  
+   Then one summary in the channel: clients needing attention, counts by status, budget changes, Extras ended, unmapped accounts and mismatches.
+2. **Each AM gets only their clients** (F-16 · AC-10)  
+   Given the summary above.  
+   When Wendlley and Shrishti read their threads.  
+   Then Wendlley's lists only Bargain Car Rentals, Leaselab and MUJI; Shrishti's only Aussie Buckets and easyaml.com.
+3. **Critical problems don't wait for 9:00** (F-15 · AC-10 · Vision §4 (catching overspend))  
+   Given the 6:00 load finds Aussie Buckets Google at +18.1%.  
+   When the load finishes.  
+   Then an immediate message tags Shrishti with the reference ID and a link that opens Aussie Buckets with the same numbers; it repeats in her thread each morning until resolved or Known.
+4. **Links open the same numbers** (F-16 · AC-10)  
+   Given any summary line.  
+   When Sophie clicks it.  
+   Then the dashboard view opens with the same figures as the message.
+5. **Monday recap follows the toggle** (F-16 · AC-10)  
+   Given the weekend-recap toggle on, then off (time travel to Monday).  
+   When Monday's summary posts.  
+   Then on: it covers Saturday and Sunday; off: Sunday's load only. A re-run never posts twice.
 **QA checklist:**
 - [ ] Next weekday at 9:00, check the test channel: one summary, one thread per AM.
 - [ ] Click 3 links: each opens the right client with the same numbers.
@@ -240,6 +491,32 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - Mid-month: spend so far kept, rest spread over the remaining days.
 **Acceptance criteria:**
 - [ ] AC-15: all 10 seeded edits behave as specified, including the stale-form block, the rejected write and write-back off.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Changing a budget takes deliberate effort** (F-06 · AC-15 · Vision §3 (one missed budget change cost $10,000))  
+   Given Shrishti opens Edit budget on Aussie Buckets Google ($6,000).  
+   When she enters $6,600 and tries to paste the amount into the retype box.  
+   Then paste is blocked; Save stays disabled until she types a reason and retypes 6,600.
+2. **A big change needs the client's OK** (F-06 · AC-15)  
+   Given Aussie Buckets is Medium (big = 75% and $3,000).  
+   When Shrishti changes Google from $6,000 to $10,500.  
+   Then Save also needs the "client approved" tick; $6,600 doesn't.
+3. **HubSpot and the app stay the same** (F-06 · AC-15)  
+   Given write-back on in the sandbox.  
+   When Shrishti saves Google $6,600.  
+   Then HubSpot shows Client Channel Budget $6,600 on the Google deal and Client Total Budget $10,600 on the company; the app read both back; Change log shows who, when, $6,000 → $6,600, the reason and "HubSpot: written".
+4. **Two edits can't collide** (F-06 · AC-15)  
+   Given Shrishti has the form open and someone changes the Google budget in HubSpot (or another person saves in the app).  
+   When Shrishti clicks Save.  
+   Then it's blocked and shows the new value; nothing is written.
+5. **A held HubSpot change blocks edits on that channel** (F-06 · F-07 · AC-15)  
+   Given Aussie Buckets Google has a big HubSpot change waiting on Budget changes.  
+   When Shrishti opens Edit budget on it.  
+   Then the form says the change must be confirmed or kept first and links to Budget changes.
+6. **Dated lines and pilot read-only mode** (F-10 · F-09 · AC-15)  
+   Given write-back off (pilot) and White & Co. Meta $6,000.  
+   When Sophie uses "Change from a date" to set $4,000 from 20 Dec with a reason.  
+   Then the month shows two lines (1–19 Dec and 20–31 Dec), past days locked; nothing is written to HubSpot and the save says "not written to HubSpot".
 **QA checklist:**
 - [ ] Change a test client's Meta budget: you must type a reason and retype the amount; pasting is blocked.
 - [ ] Open the form, change the value in HubSpot (test mode), then save: blocked with the new value shown.
@@ -258,6 +535,28 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - A HubSpot change to a channel that has a future-dated app change scheduled is always held (whatever its size), flagged "Conflicts with a scheduled change", so the AM picks which one stands.
 **Acceptance criteria:**
 - [ ] AC-16: every seeded change just under / over the rule per band behaves as specified, including escalation timing and no echo loop.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **A small HubSpot change just happens** (F-07 · AC-16)  
+   Given Aussie Buckets (Medium) Google $6,000.  
+   When someone changes it to $7,200 in HubSpot (+20%, $1,200).  
+   Then within 1 minute it's applied, logged "from HubSpot", and an FYI in budget-alerts tags Shrishti.
+2. **A big HubSpot change is held** (F-07 · AC-16 · Vision §3 (a mistyped number can't quietly change pacing))  
+   Given the same channel.  
+   When someone changes it to $10,500 in HubSpot (+75%, $4,500).  
+   Then pacing stays on $6,000; an alert tags Shrishti; Budget changes shows it waiting with Confirm (reason and retype) and "Keep $6,000".
+3. **Keep old puts HubSpot back** (F-07 · AC-16)  
+   Given the held change above.  
+   When Shrishti clicks "Keep $6,000".  
+   Then HubSpot's Google deal is back to $6,000, logged, and no new "change from HubSpot" comes back (no echo loop).
+4. **Nobody answers, it escalates** (F-07 · AC-16)  
+   Given a held change left alone (time travel).  
+   When 24 hours pass, then 3 more days.  
+   Then at 24 h Sophie and Wendlley are tagged; a reminder follows every 3 days until it's decided.
+5. **Conflicts with a scheduled change** (F-07 · AC-16)  
+   Given White & Co. Meta has an app change to $4,000 scheduled for 20 Dec.  
+   When someone changes Meta in HubSpot to $6,300 (small).  
+   Then it's held as "Conflicts with a scheduled change" so Sophie picks which one stands.
 **QA checklist:**
 - [ ] In test mode, raise a Small client's channel by 20%: applied, FYI in budget-alerts.
 - [ ] Raise it by 150% and $2k: held on Budget changes; Confirm needs the retype.
@@ -271,6 +570,24 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - Nightly (02:00) reconcile compares every budget and status in the app with HubSpot; each difference raises an out-of-sync alert naming the client, field and both values. Nothing is changed automatically.
 **Acceptance criteria:**
 - [ ] AC-17 and AC-19: every seeded case alerts correctly; reconcile changes nothing.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Client total and channels must add up** (F-08 · AC-17)  
+   Given Aussie Buckets' channels add to $10,000.  
+   When someone sets the Client Total Budget in HubSpot to $10,500.  
+   Then one Budget mismatch alert tags Shrishti; the client page shows $10,500 total vs $10,000 channels; pacing stays on the channel budgets.
+2. **Fixing it clears it** (F-08 · AC-17)  
+   Given the mismatch above.  
+   When the total goes back to $10,000 (or a channel goes up by $500).  
+   Then the alert closes.
+3. **Drift overnight is reported, never auto-fixed** (F-09 · AC-19)  
+   Given the app has MUJI Meta $5,000 but HubSpot says $5,200 (seeded drift).  
+   When the 02:00 reconcile runs.  
+   Then an out-of-sync alert names MUJI, Meta, Client Channel Budget, $5,000 vs $5,200; neither value is changed.
+4. **A failed write is visible with Retry** (F-09 · AC-15)  
+   Given HubSpot rejects a write (test mode).  
+   When Wendlley saves a budget.  
+   Then an out-of-sync alert with a plain-English reason and a Retry button; pacing keeps the last confirmed value.
 **QA checklist:**
 - [ ] Set a test client's total $500 above the channel sum: mismatch alert and both figures on the client page.
 - [ ] Fix it: alert closes.
@@ -289,6 +606,24 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 **Acceptance criteria:**
 - [ ] AC-05 flights cases (Extra, Extra ending, rollover) match the worked calculation to the cent.
 - [ ] AC-06 budget missing fires on day 1 only for channels that spent last month.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **An Extra lifts the line only for its dates** (F-11 · AC-05 · Vision §6 (back-to-back lines set a simple flight plan))  
+   Given White & Co. Meta $6,000 ($193.55/day).  
+   When Sophie adds an Extra "Boxing Day push", $2,000, 10–19 Dec, reason, client approved, retyped.  
+   Then the expected line is $393.55/day on 10–19 Dec and $193.55 on the other days; HubSpot still says $6,000.
+2. **When an Extra ends, you hear what was left** (F-11 · AC-05)  
+   Given the Extra above underspends by $300 combined.  
+   When the 20 Dec load runs.  
+   Then the summary and Sophie's thread say "Extra 'Boxing Day push' ended, $300.00 underspent"; the rest of the month paces on the normal budget only.
+3. **Flights show their name in Slack** (F-10 · F-11 · AC-10)  
+   Given a channel inside a flight or Extra.  
+   When the summary posts.  
+   Then its status line shows the flight's name and reason.
+4. **The 1st of the month resets cleanly** (F-12 · AC-05, AC-06)  
+   Given on 31 Dec: an Extra, a dated line, a $4,000 change scheduled for 1 Jan, and Seeded Reddit Co. spent in December but its January budget is blank.  
+   When the 1 Jan load runs.  
+   Then normal budgets carry over, the Extra and dated lines end, the scheduled change applies, and one Budget missing alert covers Reddit.
 **QA checklist:**
 - [ ] Add a $2k Extra for 10 days on a test client: the expected line steps up for those days only.
 - [ ] Time-travel past its end: the underspend line appears and pacing drops back to the normal budget.
@@ -306,6 +641,24 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - KPI alert counts are the same everywhere (board, client page, Alerts log). Overall (all-channel) KPIs show on the client page but don't alert.
 **Acceptance criteria:**
 - [ ] AC-07: KPIs match to 2 decimals; an alert for every seeded breach and no other case; changes recorded.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **A template sets up KPIs in one go** (F-18 · AC-07 · Vision §4 (spotting a drop))  
+   Given easyaml.com has no KPIs.  
+   When Shrishti applies the Lead gen template with a reason (after the preview).  
+   Then CPA, conversions, conversion rate and CTR switch on for each channel; any existing targets are kept; KPI targets shows the progress count go up.
+2. **A drift past target alerts after 2 days** (F-17 · AC-07)  
+   Given Leaselab Google CPA target $80, actual $100 (25% worse) on 2 days in a row, 15 conversions.  
+   When the second load runs.  
+   Then one KPI alert in Wendlley's thread naming Leaselab, Google, CPA $100 vs $80.
+3. **Low volume doesn't cry wolf** (F-17 · AC-07)  
+   Given the same breach with only 6 conversions.  
+   When the load runs.  
+   Then no alert.
+4. **No target still watches the trend** (F-17 · AC-07)  
+   Given MUJI Meta CTR is on with no target and drops 25% below its 4-week average for 2 days.  
+   When the load runs.  
+   Then a KPI alert against the 4-week average.
 **QA checklist:**
 - [ ] Apply the Lead gen template to a test client: CPA, conversions, CVR and CTR switch on.
 - [ ] Set a CPA target 30% better than actual: after 2 seeded days, a KPI alert in the AM thread.
@@ -321,6 +674,20 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - Badge on the client page and Campaigns tab, Winners page (rebuilt each Monday, no history), lines in each AM's Monday thread, near-misses folded as "almost winners".
 **Acceptance criteria:**
 - [ ] AC-08: only qualifying seeded winners flagged.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Monday shows what to scale** (F-19 · AC-08 · Vision §4 (finding winners))  
+   Given seeded Bargain Car Rentals Google campaigns over the last 14 days, one 40% better on CPA with 25 conversions.  
+   When Monday's load runs.  
+   Then it's on the Winners page with what it was compared against, a badge on the Campaigns tab, and a line in Wendlley's Monday thread.
+2. **Brand and thin data never win** (F-19 · AC-08)  
+   Given a "Brand" campaign 60% better, and an ad set 50% better but with 3 conversions.  
+   When the scan runs.  
+   Then neither is flagged; the thin one may appear under "almost winners".
+3. **Performance Max only at campaign level** (F-19 · AC-08)  
+   Given a PMax campaign.  
+   When the scan runs.  
+   Then it can win as a campaign but none of its parts are compared.
 **QA checklist:**
 - [ ] Monday (or time-travel): Winners page lists seeded winners with what they were compared against; brand campaigns absent.
 **Covers:** AC-08 · F-19 · **Blocked by:** #6, #7, #12
@@ -336,6 +703,20 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - The app never writes to ad platforms.
 **Acceptance criteria:**
 - [ ] AC-09: 10 seeded suggestion cases match to the cent.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **A suggested daily budget to land on plan** (F-20 · AC-09 · Vision §4 (deciding a budget change))  
+   Given Bargain Car Rentals Google $15,000, spent $6,000 to 14 Dec, three active campaigns at $200, $150 and $100/day.  
+   When Wendlley opens the Campaigns tab.  
+   Then footer: "Active budgets $450/day vs $529.41/day needed"; suggestions $235, $175 and $120 (shared in proportion, rounded to $5).
+2. **Lifetime budgets count properly** (F-20 · AC-09)  
+   Given MUJI TikTok with a lifetime-budget campaign.  
+   When Wendlley opens Campaigns.  
+   Then its per-day equivalent (remaining ÷ days left) is in the active total and labelled lifetime.
+3. **No budget field, no guess** (F-20 · AC-09)  
+   Given easyaml.com ChatGPT.  
+   When Shrishti opens Campaigns.  
+   Then "Suggestions not available for this channel"; nothing is written to any ad platform.
 **QA checklist:**
 - [ ] Open a pilot client's Campaigns tab: footer total matches the sum of active budgets; suggestions move in the right direction for its status.
 **Covers:** AC-09 · F-20 · **Blocked by:** #6, #7, #9
@@ -350,6 +731,24 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - Only Viewers and above (linked Slack users) can use commands. No command changes anything.
 **Acceptance criteria:**
 - [ ] AC-11 commands: every form correct for each pilot client and AM, 5 misspelled names matched, 3 refreshes show spend newer than the morning load.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **A quick check from Slack** (F-21 · AC-11 · Vision §4 (a quick question))  
+   Given the seeded board.  
+   When someone types `/pacing aussie bukets`.  
+   Then Aussie Buckets' channels, statuses and a dashboard link come back, matching the board.
+2. **By AM, and performance** (F-21 · AC-11)  
+   Given the seeded board.  
+   When someone types `/pacing wendlley` and `/performance leaselab`.  
+   Then Wendlley's three clients, attention first; Leaselab's KPIs vs targets.
+3. **Today's spend on demand** (F-21 · AC-11)  
+   Given MUJI after the morning load.  
+   When someone types `/pacing refresh MUJI`.  
+   Then today's spend so far shows separately from the morning figures.
+4. **Slack can't change budgets** (F-21 · AC-11)  
+   Given any command.  
+   When someone tries to change a budget from Slack.  
+   Then there's no command for it; the reply points to the app.
 **QA checklist:**
 - [ ] Type `/pacing aussie bukets`: Aussie Buckets' pacing comes back.
 - [ ] `/pacing refresh MUJI`: today's spend appears separately.
@@ -368,6 +767,20 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 **Acceptance criteria:**
 - [ ] AC-11 questions: at least 18 of 20 correct; no answer sent with a figure that doesn't match.
 - [ ] AC-13 (AI part): calls stop at the cap; a looping run ends.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Plain-English questions get checked answers** (F-21 · AC-11 · Vision §4 (a quick question))  
+   Given the seeded board with Aussie Buckets Google critical.  
+   When someone asks `/pacing ask "which of Shrishti's clients are overspending?"`.  
+   Then the answer names Aussie Buckets Google with the same figures as the board.
+2. **A figure it can't verify isn't sent** (F-21 · AC-11)  
+   Given a test answer containing a wrong figure (test mode).  
+   When the check runs.  
+   Then the user gets "I couldn't verify that, see the dashboard" instead.
+3. **The AI can't run up a bill** (F-21 · AC-13 · Vision §1 (running costs))  
+   Given the daily cap set to 1c in test mode.  
+   When someone asks a question.  
+   Then they get the plain "limit reached" message and no AI call is made; at 80% a Slack warning went first.
 **QA checklist:**
 - [ ] Ask "which of Wendlley's clients are overspending?": the answer matches the board.
 - [ ] In test mode, set the cap to 1c: the next question gets the plain "limit reached" message.
@@ -382,6 +795,20 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - Admin-only edits; Editors can set client-level exceptions.
 **Acceptance criteria:**
 - [ ] AC-12: role checks per screen; restore works from both places.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Normal values in one place, exceptions in another** (F-22 · AC-12)  
+   Given the global critical-overspend threshold +15%.  
+   When Wendlley (Editor) sets +25% for MUJI on its Settings tab.  
+   Then MUJI shows +25% "Changed"; Overrides lists it with +15% beside it; "Use normal" undoes it, logged.
+2. **Editors can't change the normal values** (F-22 · AC-12)  
+   Given Wendlley is an Editor.  
+   When he opens Settings.  
+   Then everything is read-only.
+3. **Team set-up** (F-23 · AC-12)  
+   Given Sophie is invited.  
+   When Joe makes her Editor, links her Slack user and marks her AM and escalation contact.  
+   Then she appears in escalation messages and gets her own AM thread from the next summary.
 **QA checklist:**
 - [ ] Set a client exception on its Settings tab: it shows in Overrides with the normal value beside it.
 - [ ] As an Editor, open Settings: read-only.
@@ -397,6 +824,24 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - Capacity warnings at 70% of any limit in the limits register (Windsor accounts and sources, HubSpot API, Sentry, database).
 **Acceptance criteria:**
 - [ ] AC-13: cut-off pauses, signs out and disables keys; restored row counts match.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Health at a glance** (F-25 · AC-13)  
+   Given a seeded stale Meta load and a failed HubSpot sync.  
+   When Joe opens System health.  
+   Then data freshness for Meta is amber/red and HubSpot sync is red, each with the reason; everything else green.
+2. **Reporting a problem takes one click** (F-26 · AC-13)  
+   Given Shrishti is on Aussie Buckets.  
+   When she clicks Report a problem and types "numbers look off".  
+   Then a REQ reference comes back and the alerts channel shows it with her name, the page, time, version and recent errors filled in.
+3. **The emergency stop works** (F-28 · AC-13)  
+   Given test mode.  
+   When Joe types CUT OFF.  
+   Then everyone is signed out, the app shows "paused", the keys that can be disabled are, and only the approver can switch it back on.
+4. **Backups can be restored** (AC-13)  
+   Given the latest backup.  
+   When the restore script runs into the test environment.  
+   Then row counts match.
 **QA checklist:**
 - [ ] Click Report a problem: the alert channel gets a REQ with your page filled in.
 - [ ] In test mode, type CUT OFF: you're signed out and the app shows "paused".
@@ -412,6 +857,20 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - kit config, registers and acceptance criteria kept current; a check fails if code changed and docs didn't.
 **Acceptance criteria:**
 - [ ] Seeded missed job → one alert and one task fire; clean day → nothing.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **A clean day is silent** (F-25 · Maintenance kit A2, A9)  
+   Given every job ran and every check passes.  
+   When the 07:00 daily checks run.  
+   Then no message, no AI call.
+2. **A bad day wakes the maintenance agent** (F-25)  
+   Given a seeded missed 6:00 load.  
+   When the 07:00 checks run.  
+   Then one alert through the router and one Claude task fired with the build, run type and finding.
+3. **The agent can actually be reached** (F-25)  
+   Given the smoke-test GitHub Action.  
+   When it runs.  
+   Then a message from the Claude task arrives in the system channel.
 **QA checklist:**
 - [ ] Run the smoke test: a message arrives in the system channel from the Claude task.
 **Covers:** A2, A9, A23 · F-25 · **Blocked by:** #11, #23
@@ -424,6 +883,20 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - SOP helper: answers "how do I…" in Slack only from the Notion SOPs, links the SOP used, logs unanswered questions as REQ alerts; its own OpenRouter key and daily cap.
 **Acceptance criteria:**
 - [ ] AC-13 (watchdog): breaking the spend rule in test mode fires the cut-off.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Runaway AI spend pulls the plug** (F-28 · AC-13)  
+   Given test mode, AI call rate many times normal.  
+   When the watchdog runs.  
+   Then the cut-off fires and Joe gets Slack and email; nothing switches back on by itself.
+2. **New errors reach the team** (F-25)  
+   Given a new Sentry issue.  
+   When the poller runs.  
+   Then it's posted through the router with a reference.
+3. **How do I…? answers from the SOPs only** (F-27)  
+   Given the Notion SOPs are written.  
+   When Sophie asks the Slack app "how do I change a budget?", then "what's the weather?".  
+   Then the first gets the answer with the SOP link; the second is logged as unanswered.
 **QA checklist:**
 - [ ] Ask the Slack app "how do I change a budget?": it answers with the SOP link.
 **Covers:** AC-13 (watchdog) · F-27, F-28 · **Blocked by:** #11, #23 · **Repo:** shared services
@@ -435,6 +908,16 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 - Writes through the same guarded path as #13, one client at a time, all logged.
 **Acceptance criteria:**
 - [ ] Every imported line matches the source sheet (SOW AC-04 import part).
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Nothing is written until it's previewed** (F-13 · SOW AC-04 (import))  
+   Given a test sheet with the 6 pilot clients, one misspelled client and one row where channels don't add to the total.  
+   When Joe uploads it.  
+   Then the preview lists matches and both problems; nothing is written until he confirms.
+2. **Import goes through the same safe path** (F-13 · AC-15)  
+   Given the confirmed import.  
+   When it runs.  
+   Then each client is written through the Edit budget path one at a time, logged, and every line matches the sheet.
 **QA checklist:**
 - [ ] Upload a test sheet: the preview lists matches and problems before anything is written.
 **Covers:** F-13 · **Blocked by:** #13
@@ -444,6 +927,16 @@ Terminology: **client level** = HubSpot company; **channel deal level** = one Pe
 **Logic baked in:** Runbook (fixed headings filled), SOPs from the feature register written to Notion with test-mode screenshots, UAT checklist from AC-01 to AC-19, acceptance drill (fire every alert type), training notes per role, accepted version tagged.
 **Acceptance criteria:**
 - [ ] AC-14: documents delivered; the champion completes each SOP task without help.
+**Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
+
+1. **Aperitif can run it without us** (AC-14 · Vision §10 (who does what))  
+   Given the handover pack.  
+   When Joe walks the acceptance drill.  
+   Then every alert type fires and arrives with a working command; the champion completes each SOP without help.
+2. **Every AC has its UAT line** (AC-14)  
+   Given the UAT checklist.  
+   When Joe reads it.  
+   Then there's a line for each of AC-01 to AC-19, each pointing to the done scenarios that prove it.
 **QA checklist:**
 - [ ] Walk the acceptance drill with Joe: every alert arrives with a working command.
 **Covers:** AC-14 · **Blocked by:** all others

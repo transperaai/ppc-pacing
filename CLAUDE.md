@@ -11,7 +11,9 @@ Build 1, phase 1 for Aperitif: daily PPC pacing, performance alerts, winners and
 - Terminology: **client level** = HubSpot company; **channel deal level** = one Performance Pipeline deal per channel; **linked account** = a Windsor ad account confirmed against a channel deal.
 
 ## Finishing a ticket
-Before a ticket's pull request is ready, update its GitHub issue so it matches what was actually built: the **Logic baked in** list (every rule the code enforces) and the **QA checklist** (steps on the preview link, each under a minute). Copy the final QA checklist into the pull request too. If the built logic differs from the issue, say so in a comment on the issue.
+Before a ticket's pull request is ready, update its GitHub issue so it matches what was actually built: the **Logic baked in** list (every rule the code enforces), the **Done looks like** scenarios and the **QA checklist** (steps on the preview link, each under a minute). Copy the final QA checklist into the pull request too. If the built logic differs from the issue, say so in a comment on the issue.
+
+**No QA debt.** The done scenarios are the state of done, not the checklist. A ticket isn't finished until every done scenario works on the preview in test mode, using the seed reference in `docs/planning/tickets.md`. The pull request must include a walkthrough: for each scenario, in order, a screenshot or short recording of the preview showing the Then, with one line saying what it shows. A scenario that can't be shown yet is listed as not done, with the reason, and the PR stays a draft. Don't start the next ticket while the current one has a scenario that isn't shown working, even if asked to keep going; say which scenario is missing instead.
 
 ## Maintenance
 
