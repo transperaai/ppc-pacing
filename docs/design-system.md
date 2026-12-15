@@ -1,0 +1,85 @@
+# Design system
+
+This is the look and feel of every screen in the app. Austin agreed it in a design review on 16 Dec 2026 (direction C, "warm modern"). Build every screen from it. Don't invent a new colour, size or component inside a ticket.
+
+- **Tokens:** `src/styles/tokens.css` holds the values. `src/styles/tokens.ts` holds the names and usage notes.
+- **Components:** `src/components/ui/`. Import them from `@/components/ui`.
+- **Shell:** `src/components/shell/` and `src/app/(app)/layout.tsx`.
+- **Live reference:** the **Design kit** page (`/design-kit`). It shows every token and component working, in both themes. It only exists on preview deployments and local dev, and only Admins see it. It never ships to production.
+- **Design reference:** the prototype (`docs/reference/prototype/`) covers flows and layout. Its visual style is direction A; when the two differ, this doc wins.
+
+## The feel
+
+Modern SaaS calm (Claude, Stripe, Vercel) with Aperitif warmth. The screen is a warm ivory canvas with white cards on soft shadows. Burgundy is for the one primary action, page titles and selection. Coral is a marker: the active nav bar, the focus ring, unread badges. The data comes first and colour only flags what needs attention. Motion is quick and calm, so the app feels alive without slowing anyone down.
+
+**Agreed decisions**
+
+| Decision | Choice |
+| --- | --- |
+| Direction | C, warm modern: ivory canvas, white cards, burgundy actions, coral marks |
+| Density | Comfortable (14 px vertical cell padding, 36 px controls) |
+| Theme | Follows the computer by default, with Match my computer / Light / Dark in the avatar menu |
+| Motion | Content fades up, big bars grow in, menus pop, toasts spring up. All of it turns off when the computer asks for reduced motion |
+| Devices | Desktop first. On phones the board and alerts can be read comfortably and the sidebar becomes a drawer |
+| Pacing in tables | A status pill (word + dot) and the numbers. **No small progress bars in table cells.** |
+| Big progress bars | The client page's per-channel bar with the "Plan for today" marker is the signature component (`ProgressBar`) |
+| Board filters | Clickable count tiles (`StatTile` with `onSelect`): All, Critical, Over, Under, On track |
+| Channel icons | Each platform's real logo (`ChannelIcon`), always shown with the channel name |
+| Top bar | Only controls that work. Data freshness, HubSpot health and "Viewing as" get added by the tickets that make them work |
+
+## Tokens
+
+Use a token, never a hex value. Every colour has a light and a dark value (via `light-dark()`), so a component written with tokens works in both themes automatically. A test fails if a component's CSS has a raw colour.
+
+| Group | Tokens | Use |
+| --- | --- | --- |
+| Surfaces | `canvas`, `surface`, `surface-sunken`, `surface-raised`, `border`, `border-strong` | The page sits on canvas and content in surface cards. Sunken for hover rows, tracks and read-only areas. Raised plus a shadow for anything floating. |
+| Text | `ink`, `ink-muted`, `ink-disabled` | Body text, supporting text, disabled controls. Muted passes 4.5:1 on every surface. |
+| Brand | `brand`, `brand-hover`, `on-brand`, `brand-tint`, `brand-ink` | Brand is the fill for the primary button and checked switches; it turns rosé in dark. Tint and ink are for selection and page titles. |
+| Accent | `accent`, `accent-ink`, `on-accent`, `gold`, `focus-ring` | Coral marks. Use accent-ink for coral text such as links. Gold is for Winners. |
+| Status | `critical`, `over`, `under`, `on-track`, each with `-ink` and `-tint` | Solid for bars and dots, ink for text, tint for pill backgrounds. Status is always a word as well as a colour. |
+| Danger | `danger`, `danger-hover`, `on-danger` | Buttons that remove access or data. |
+| Type | `text-display`, `text-title`, `text-title-2`, `text-heading`, `text-body-lg`, `text-body`, `text-label`, `text-small`, `text-metric` | Use the `font:` shorthand (`font: var(--text-body)`). Inter, sentence case, tabular figures. |
+| Spacing | `space-1` … `space-8` (4, 8, 12, 16, 24, 32, 48, 64) | Cards pad 24, gaps between cards are 24, page sections sit 32 apart. |
+| Radius | `radius-sm` 6, `radius-md` 10, `radius-lg` 16, `radius-pill` | Controls use md; cards and dialogs use lg; pills and badges use pill. |
+| Shadow | `shadow-sm`, `shadow-card`, `shadow-md`, `shadow-lg` | Cards, then menus and toasts, then dialogs. |
+| Motion | `duration-fast` 150, `duration` 250, `duration-slow` 600, `duration-bar` 900, `ease-out`, `ease-spring` | Hovers, menus, content fading in, bars growing. All durations drop to 0 for reduced motion. |
+
+## Components
+
+| Component | Use it for | Notes |
+| --- | --- | --- |
+| `Button` (`primary`, `secondary`, `ghost`, `danger`, `danger-ghost`; `sm`/`md`; `loading`, `icon`) | Every action | One primary per view. Labels start with a verb and run 1 to 3 words. For links styled as buttons use `buttonClass()`. |
+| `Field` + `Input` / `Select` | Forms | Label above, then a hint or an error below. Errors say what happened, then what to do. `Select` is the native select, styled. |
+| `Switch` | Settings that apply straight away | For choices saved with a button, use a checkbox. |
+| `Pill` | Status: critical, over, under, on-track, neutral, brand | Always a word as well as the colour. |
+| `Badge` | Counts waiting on someone (nav, tabs) | Coral. |
+| `KpiChip` | A KPI against its target | `good` sets the colour of the change; `alert` marks a breach. |
+| `Card` | Most content | Use `padded={false}` for a table inside. |
+| `StatTile` | Headline numbers; board status filters | With `onSelect` it becomes a filter button. |
+| `ProgressBar` | Spend against budget, with the plan marker | The client page, one per channel. Never put it in a table cell. |
+| `Table`, `tableStyles.num`, `SubText` | Data tables | Numbers are right-aligned. Rows fade in and highlight on hover. |
+| `Tabs` | Views of one thing (client: Plan, Campaigns, KPIs, Activity) | |
+| `Menu`, `MenuItem`, … | Short action lists, the avatar menu | Built on Radix, so keyboard support comes with it. |
+| `Dialog` | A focused task or a confirmation | Cancel plus one primary action. |
+| `Tooltip` | Explaining a term or an icon-only button | Never use it to hide something the person needs. |
+| `useToast()` | Confirming something just happened | Past tense, e.g. "Role changed". Gone after 4 s. |
+| `Notice` | A message in the page (info, critical, success, neutral) | |
+| `Skeleton` | Holding space while data loads | Size it like what will replace it. |
+| `EmptyState` | A screen or list with nothing in it | Say what will appear and how it gets there. |
+| `PageHeader` | Top of every page | A small context line, the title in brand-ink, then the actions. |
+| `Avatar`, `ChannelIcon` | People, ad platforms | |
+
+## Shell
+
+A sidebar sits on the canvas: logo, Workspace items, then an Admin section. The active item gets a brand tint and a coral bar. A sticky, translucent top bar holds a status slot and the avatar menu (name, role, theme, sign out). Content is capped at 1,280 px. Under 900 px the sidebar becomes a drawer behind a menu button.
+
+To add a screen, add it to `MENU` in `src/lib/auth/menu.ts` (with its action and group) and add its icon in `src/components/shell/sidebar.tsx`.
+
+## Writing
+
+Use sentence case everywhere and Australian spelling. Write plainly; keep the Aperitif wit for empty states. Confirmations go in past tense with no "successfully". Errors give no "Error:" prefix and no exclamation marks.
+
+## Adding to the system
+
+If a ticket needs something the kit doesn't have, add it to `src/components/ui/` with tokens only. Put it on the Design kit page and in the components table above, in the same PR. Then say so in the PR so Austin can review the new piece.

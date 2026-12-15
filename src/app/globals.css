@@ -1,19 +1,28 @@
-:root { --ink: #1d1d1f; --muted: #6b6b70; --line: #e4e4e7; --bg: #fafafa; --accent: #7a2e2e; }
-* { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
-a { color: inherit; }
-.shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
-.side { border-right: 1px solid var(--line); background: #fff; padding: 20px 16px; display: flex; flex-direction: column; gap: 4px; }
-.side .brand { font-weight: 700; margin-bottom: 16px; }
-.side a { text-decoration: none; padding: 8px 10px; border-radius: 6px; }
-.side a:hover { background: var(--bg); }
-.side .who { margin-top: auto; font-size: 13px; color: var(--muted); }
-main { padding: 32px; }
-.card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 24px; max-width: 960px; }
-.empty { color: var(--muted); }
-button, select, input { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; }
-button.primary { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; }
-table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
-.error { color: #a1261f; }
-.center { min-height: 100vh; display: grid; place-items: center; }
+@import "../styles/tokens.css";
+
+/* Base element styles. Components bring their own CSS modules; see docs/design-system.md. */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font: var(--text-body);
+  font-feature-settings: "tnum" 1, "cv11" 1;
+  color: var(--ink);
+  background: var(--canvas);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color var(--duration) var(--ease-out), color var(--duration) var(--ease-out);
+}
+h1, h2, h3, h4, p { margin: 0; }
+a { color: var(--accent-ink); text-underline-offset: 3px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+::selection { background: var(--brand-tint); color: var(--brand-ink); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+@keyframes ap-fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes ap-pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes ap-fade { from { opacity: 0; } to { opacity: 1; } }
+/* Global keyframes, for globals and inline styles only: CSS modules rename keyframes, so each module defines the ones it uses. */
+/* Content enters with a short fade; lists stagger via --i (index) on each item. */
+.ap-enter { animation: ap-fade-up var(--duration-slow) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); }
+@keyframes ap-slide { 0%, 15% { transform: translateX(0); } 50%, 65% { transform: translateX(160px); } 100% { transform: translateX(0); } }

@@ -1,0 +1,50 @@
+/* App shell: sidebar + top bar + content. Desktop first; under 900px the sidebar becomes a drawer. */
+.shell { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100vh; }
+.sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 2px; padding: var(--space-4) var(--space-3); overflow-y: auto; background: var(--canvas); }
+.brand { display: flex; align-items: center; gap: 10px; padding: var(--space-1) var(--space-2) var(--space-5); text-decoration: none; color: var(--ink); }
+.brand img { height: 24px; width: auto; }
+.brand span { font: var(--text-heading); }
+.group { padding: var(--space-4) 10px 6px; font: 500 12px/16px var(--font-sans); color: var(--ink-muted); }
+.link { position: relative; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: var(--radius-md); text-decoration: none; font: var(--text-label); color: var(--ink-muted);
+  transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
+.link:hover { background: var(--surface-sunken); color: var(--ink); }
+.link svg { flex: none; }
+.active { background: var(--brand-tint); color: var(--brand-ink); font-weight: 600; }
+.active:hover { background: var(--brand-tint); color: var(--brand-ink); }
+.active::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); animation: ap-fade var(--duration) var(--ease-out); }
+.linkBadge { margin-left: auto; }
+.previewTag { margin-left: auto; font: 500 11px/16px var(--font-sans); color: var(--ink-muted); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 0 6px; }
+.sideFoot { margin-top: auto; padding: var(--space-4) 10px 0; font: var(--text-small); color: var(--ink-muted); }
+
+.main { min-width: 0; display: flex; flex-direction: column; }
+.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--space-3); min-height: 60px; padding: var(--space-3) var(--space-6);
+  background: color-mix(in srgb, var(--canvas) 85%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.topbarSpacer { flex: 1; }
+.status { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.content { width: 100%; max-width: var(--content-max); margin: 0 auto; padding: var(--space-2) var(--space-6) var(--space-8); }
+.menuButton { display: none; }
+.mobileBrand { display: none; }
+
+.userButton { all: unset; display: inline-flex; align-items: center; gap: var(--space-2); padding: 4px 8px 4px 4px; border-radius: var(--radius-pill); cursor: pointer; font: var(--text-label); color: var(--ink); transition: background-color var(--duration-fast) var(--ease-out); }
+.userButton:hover, .userButton[data-state="open"] { background: var(--surface-sunken); }
+.userButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.userName { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.userHead { padding: 8px 10px; }
+.userHead strong { display: block; font: var(--text-label); }
+.userHead span { font: var(--text-small); color: var(--ink-muted); }
+
+.drawerScrim { display: none; }
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { position: fixed; z-index: 40; left: 0; top: 0; width: min(300px, 85vw); background: var(--surface); box-shadow: var(--shadow-lg); transform: translateX(-105%); transition: transform var(--duration) var(--ease-out); }
+  .sidebarOpen { transform: none; }
+  .drawerScrim { display: block; position: fixed; inset: 0; z-index: 39; background: var(--scrim); animation: ap-fade var(--duration) var(--ease-out); }
+  .topbar { padding: var(--space-2) var(--space-4); }
+  .content { padding: var(--space-2) var(--space-4) var(--space-7); }
+  .menuButton { display: inline-flex; position: fixed; top: 12px; left: 12px; z-index: 30; }
+  .mobileBrand { display: inline-flex; margin-left: 40px; align-items: center; gap: var(--space-2); font: var(--text-heading); color: var(--ink); text-decoration: none; }
+  .mobileBrand img { height: 20px; }
+  .userName { display: none; }
+}
+@keyframes ap-fade { from { opacity: 0; } to { opacity: 1; } }

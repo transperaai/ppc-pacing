@@ -1,0 +1,120 @@
+/*
+ * Design tokens: direction C, "warm modern" (agreed with Austin, 16 Dec 2026).
+ * The single source for every colour, size and timing in the app. Components
+ * use these variables only; never a raw hex in a component.
+ * Docs: docs/design-system.md. Names and usage notes: src/styles/tokens.ts.
+ *
+ * Theme: colours use light-dark(), so they follow the computer's setting
+ * unless the person picks Light or Dark in the avatar menu (html[data-theme]).
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces */
+  --canvas: light-dark(#faf9f5, #1f1e1d);
+  --surface: light-dark(#ffffff, #2a2826);
+  --surface-sunken: light-dark(#f3f1ea, #252422);
+  --surface-raised: light-dark(#ffffff, #33302d);
+  --border: light-dark(#e8e4da, #3a3734);
+  --border-strong: light-dark(#8a857c, #8f8a82);
+  --scrim: light-dark(rgb(31 30 29 / 0.4), rgb(0 0 0 / 0.6));
+
+  /* Text */
+  --ink: light-dark(#1f1e1d, #f0eee6);
+  --ink-muted: light-dark(#66625b, #aaa59b);
+  --ink-disabled: light-dark(#a7a39b, #6e6a63);
+
+  /* Brand: burgundy for the one primary action, page titles and selection */
+  --brand: light-dark(#300b0b, #f0b3b3);
+  --brand-hover: light-dark(#4a1515, #f6c7c7);
+  --on-brand: light-dark(#ffffff, #300b0b);
+  --brand-tint: light-dark(#f3e7e4, #3a2624);
+  --brand-ink: light-dark(#5a1a1a, #f0b3b3);
+
+  /* Accent: coral marks (active nav bar, focus ring, unread badges) */
+  --accent: light-dark(#e75e5e, #ff8181);
+  --accent-ink: light-dark(#b93c3c, #ff9a9a);
+  --on-accent: light-dark(#300b0b, #300b0b);
+  --gold: light-dark(#c5a75c, #d9be7a);
+  --focus-ring: light-dark(#e75e5e, #ff8181);
+
+  /* Pacing status: each has ink (text), tint (pill background), solid (bars, dots) */
+  --critical-ink: light-dark(#b42318, #ff9b8f);
+  --critical-tint: light-dark(#fbe9e7, #3b1a17);
+  --critical: light-dark(#d4483b, #e5675a);
+  --over-ink: light-dark(#8a5a0c, #f0c070);
+  --over-tint: light-dark(#fbf1e0, #33270f);
+  --over: light-dark(#c98a1b, #d9a13a);
+  --under-ink: light-dark(#1f5283, #8fbce6);
+  --under-tint: light-dark(#e7f0f8, #15263a);
+  --under: light-dark(#3b7cc0, #4f8fd0);
+  --on-track-ink: light-dark(#22603f, #7fd1a6);
+  --on-track-tint: light-dark(#e6f2ec, #13291f);
+  --on-track: light-dark(#2f8a63, #3fa478);
+  --danger: light-dark(#b42318, #e5675a);
+  --danger-hover: light-dark(#912018, #ef8478);
+  --on-danger: light-dark(#ffffff, #1f1e1d);
+
+  /* Shadows (colour follows the theme) */
+  --shadow-color: light-dark(rgb(31 30 29 / 0.06), rgb(0 0 0 / 0.35));
+  --shadow-sm: 0 1px 2px var(--shadow-color);
+  --shadow-card: 0 1px 3px var(--shadow-color), 0 8px 24px var(--shadow-color);
+  --shadow-md: 0 4px 8px var(--shadow-color), 0 12px 32px var(--shadow-color);
+  --shadow-lg: 0 8px 16px var(--shadow-color), 0 24px 60px var(--shadow-color);
+
+  /* Type: Inter, loaded by next/font in the root layout */
+  --font-sans: var(--font-inter), "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --text-display: 600 36px/44px var(--font-sans);
+  --text-title: 600 26px/32px var(--font-sans);
+  --text-title-2: 600 20px/28px var(--font-sans);
+  --text-heading: 600 16px/24px var(--font-sans);
+  --text-body-lg: 400 16px/24px var(--font-sans);
+  --text-body: 400 14px/20px var(--font-sans);
+  --text-label: 500 14px/20px var(--font-sans);
+  --text-small: 400 12px/16px var(--font-sans);
+  --text-metric: 600 26px/32px var(--font-sans);
+  --tracking-tight: -0.4px;
+
+  /* Spacing: 4px base */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Sizes: comfortable density (agreed default) */
+  --control-height: 36px;
+  --row-padding: 14px 16px;
+  --sidebar-width: 248px;
+  --content-max: 1280px;
+
+  /* Motion: quick and calm; never in the way of work */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --duration-fast: 150ms;
+  --duration: 250ms;
+  --duration-slow: 600ms;
+  --duration-bar: 900ms;
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration: 0ms;
+    --duration-slow: 0ms;
+    --duration-bar: 0ms;
+  }
+}

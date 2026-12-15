@@ -1,0 +1,164 @@
+import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import { CircleAlert, CircleCheck, Info } from "lucide-react";
+import { cx } from "./cx";
+import styles from "./display.module.css";
+
+export type Status = "critical" | "over" | "under" | "on-track" | "neutral" | "brand";
+
+const STATUS_CLASS: Record<Status, string> = {
+  critical: styles.critical,
+  over: styles.over,
+  under: styles.under,
+  "on-track": styles.onTrack,
+  neutral: styles.neutral,
+  brand: styles.brand,
+};
+
+/** A short status word on a tint. The dot plus the word mean it never relies on colour alone. */
+export function Pill({ status = "neutral", dot = true, children }: { status?: Status; dot?: boolean; children: ReactNode }) {
+  return (
+    <span className={cx(styles.pill, STATUS_CLASS[status])}>
+      {dot && <span className={styles.dot} aria-hidden="true" />}
+      {children}
+    </span>
+  );
+}
+
+/** A count on coral, for things waiting on someone (nav items, tabs). */
+export function Badge({ children, label }: { children: ReactNode; label?: string }) {
+  return <span className={styles.badge} aria-label={label}>{children}</span>;
+}
+
+/** One KPI against its target. `change` is the percentage vs target; `good` says which way is better. */
+export function KpiChip({ name, value, change, good, alert }: { name: string; value: string; change?: string; good?: boolean; alert?: boolean }) {
+  return (
+    <span className={cx(styles.kpi, alert && styles.kpiAlert)}>
+      {name} <strong>{value}</strong>
+      {change && <span className={good ? styles.good : styles.bad}>{change}</span>}
+    </span>
+  );
+}
+
+type CardProps = HTMLAttributes<HTMLElement> & { title?: ReactNode; description?: ReactNode; actions?: ReactNode; padded?: boolean; as?: "section" | "div" };
+
+/** White surface on the ivory canvas. Most content sits in one. */
+export function Card({ title, description, actions, padded = true, as: Tag = "section", className, children, ...rest }: CardProps) {
+  return (
+    <Tag className={cx(styles.card, padded && styles.cardPad, className)} {...rest}>
+      {(title || actions) && (
+        <div className={cx(styles.cardHead, !padded && styles.cardHeadPad)}>
+          <div>
+            {title && <h2 className={styles.cardTitle}>{title}</h2>}
+            {description && <p className={styles.cardSub}>{description}</p>}
+          </div>
+          {actions}
+        </div>
+      )}
+      {children}
+    </Tag>
+  );
+}
+
+const DOT: Partial<Record<Status, string>> = { critical: "var(--critical)", over: "var(--over)", under: "var(--under)", "on-track": "var(--on-track)" };
+
+type TileProps = { label: string; value: ReactNode; note?: ReactNode; status?: Status; selected?: boolean; onSelect?: () => void; style?: CSSProperties };
+
+/** A headline number. With onSelect it becomes a filter button (pacing board status tiles). */
+export function StatTile({ label, value, note, status, selected, onSelect, style }: TileProps) {
+  const body = (
+    <>
+      <span className={styles.tileLabel}>
+        {status && DOT[status] && <span className={styles.tileDot} style={{ background: DOT[status] }} aria-hidden="true" />}
+        {label}
+      </span>
+      <span className={styles.tileValue}>{value}</span>
+      {note && <span className={styles.tileNote}>{note}</span>}
+    </>
+  );
+  if (!onSelect) return <div className={cx(styles.tile, "ap-enter")} style={style}>{body}</div>;
+  return (
+    <button type="button" className={cx(styles.tile, selected && styles.tileOn, "ap-enter")} aria-pressed={selected} onClick={onSelect} style={style}>
+      {body}
+    </button>
+  );
+}
+
+/** Placeholder while data loads. Match the size of what will replace it. */
+export function Skeleton({ width = "100%", height = 12, radius }: { width?: number | string; height?: number | string; radius?: string }) {
+  return <span className={styles.skeleton} style={{ width, height, borderRadius: radius }} aria-hidden="true" />;
+}
+
+/** What a screen shows with nothing in it: what will appear and how it gets there. */
+export function EmptyState({ icon, title, children, action }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className={cx(styles.empty, "ap-enter")}>
+      {icon && <div className={styles.emptyIcon} aria-hidden="true">{icon}</div>}
+      <h2 className={styles.emptyTitle}>{title}</h2>
+      {children && <p className={styles.emptyText}>{children}</p>}
+      {action && <div className={styles.emptyAction}>{action}</div>}
+    </div>
+  );
+}
+
+const NOTICE = {
+  info: [styles.noticeInfo, Info],
+  critical: [styles.noticeCritical, CircleAlert],
+  success: [styles.noticeSuccess, CircleCheck],
+  neutral: [styles.noticeNeutral, Info],
+} as const;
+
+/** An inline message in the flow of the page (not a toast). */
+export function Notice({ tone = "info", children, role }: { tone?: keyof typeof NOTICE; children: ReactNode; role?: "alert" | "status" }) {
+  const [cls, Icon] = NOTICE[tone];
+  return (
+    <div className={cx(styles.notice, cls)} role={role}>
+      <Icon size={16} aria-hidden="true" />
+      <div>{children}</div>
+    </div>
+  );
+}
+
+export function initials(name: string) {
+  const parts = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
+}
+
+export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
+  return (
+    <span className={styles.avatar} style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }} aria-hidden="true">
+      {initials(name)}
+    </span>
+  );
+}
+
+const FILL: Record<Status, string> = {
+  critical: styles.fillCritical,
+  over: styles.fillOver,
+  under: styles.fillUnder,
+  "on-track": styles.fillOnTrack,
+  neutral: styles.fillNeutral,
+  brand: styles.fillNeutral,
+};
+
+type ProgressProps = { value: number; max: number; plan?: number; planLabel?: string; status?: Status; label: string };
+
+/**
+ * The big pacing bar: spend against budget, with a marker for where spend should be today.
+ * Used on the client page, one per channel. Never squeeze it into a table cell.
+ */
+export function ProgressBar({ value, max, plan, planLabel, status = "on-track", label }: ProgressProps) {
+  const pct = (n: number) => Math.max(0, Math.min(100, max > 0 ? (n / max) * 100 : 0));
+  return (
+    <div className={styles.progress}>
+      {plan !== undefined && planLabel && (
+        <div className={styles.progressMarkerLabel} aria-hidden="true">
+          <span style={{ left: `${pct(plan)}%` }}>{planLabel}</span>
+        </div>
+      )}
+      <div className={styles.track} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
+        <div className={cx(styles.fill, FILL[status])} style={{ width: `${Math.max(pct(value), 1)}%` }} />
+        {plan !== undefined && <div className={styles.marker} style={{ left: `${pct(plan)}%` }} />}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,45 @@
+/* Floating layers: menus, dialogs, tooltips, toasts. */
+.menu { min-width: 200px; padding: var(--space-1); background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); z-index: 50; transform-origin: var(--radix-dropdown-menu-content-transform-origin); }
+.menu[data-state="open"] { animation: pop var(--duration) var(--ease-out); }
+.menuItem { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: 8px 10px; border-radius: var(--radius-sm); font: var(--text-body); color: var(--ink); cursor: pointer; }
+.menuItem[data-highlighted] { background: var(--surface-sunken); }
+.menuItem[data-disabled] { color: var(--ink-disabled); cursor: default; }
+.menuItem svg { color: var(--ink-muted); flex: none; }
+.menuDanger { color: var(--critical-ink); }
+.menuDanger svg { color: var(--critical-ink); }
+.menuLabel { padding: 8px 10px 4px; font: var(--text-small); color: var(--ink-muted); }
+.menuSep { height: 1px; margin: var(--space-1) 0; background: var(--border); }
+.menuCheck { margin-left: auto; color: var(--brand-ink) !important; }
+
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 60; animation: fade var(--duration) var(--ease-out); }
+.dialog { position: fixed; z-index: 61; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;
+  background: var(--surface-raised); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: var(--space-5); animation: dialogIn var(--duration) var(--ease-spring); }
+.dialogTitle { font: var(--text-title-2); letter-spacing: var(--tracking-tight); }
+.dialogText { font: var(--text-body); color: var(--ink-muted); margin-top: var(--space-2); }
+.dialogBody { margin-top: var(--space-4); }
+.dialogFoot { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); flex-wrap: wrap; }
+.dialogClose { position: absolute; top: var(--space-3); right: var(--space-3); }
+
+.tooltip { max-width: 280px; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--ink); color: var(--canvas); font: var(--text-small); box-shadow: var(--shadow-md); z-index: 70; animation: fade var(--duration-fast) var(--ease-out); }
+
+.toasts { position: fixed; right: var(--space-5); bottom: var(--space-5); z-index: 80; display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-end; pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: var(--space-3); max-width: min(420px, calc(100vw - 48px)); padding: 12px 16px; border-radius: var(--radius-md);
+  background: var(--ink); color: var(--canvas); font: var(--text-body); box-shadow: var(--shadow-lg); animation: toastIn 400ms var(--ease-spring) both; }
+.toastLeaving { animation: toastOut var(--duration) var(--ease-out) both; }
+.toastDot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+.tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--border); overflow-x: auto; }
+.tab { all: unset; position: relative; display: inline-flex; align-items: center; gap: var(--space-2); padding: 10px var(--space-3); font: var(--text-label); color: var(--ink-muted); cursor: pointer; white-space: nowrap; border-radius: var(--radius-sm) var(--radius-sm) 0 0; transition: color var(--duration-fast) var(--ease-out); }
+.tab:hover { color: var(--ink); }
+.tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.tab[data-state="active"] { color: var(--brand-ink); }
+.tab::after { content: ""; position: absolute; left: var(--space-3); right: var(--space-3); bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); transform: scaleX(0); transition: transform var(--duration) var(--ease-out); }
+.tab[data-state="active"]::after { transform: scaleX(1); }
+.tabPanel { padding-top: var(--space-5); animation: fade var(--duration) var(--ease-out); }
+.tabPanel:focus-visible { outline: none; }
+
+@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialogIn { from { opacity: 0; transform: translate(-50%, -46%) scale(0.97); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@keyframes toastIn { from { opacity: 0; transform: translateY(16px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes toastOut { to { opacity: 0; transform: translateY(8px); } }

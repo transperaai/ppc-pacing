@@ -1,11 +1,17 @@
+import { LayoutGrid } from "lucide-react";
+import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { pageUserWith } from "@/server/page-access";
 
 export default async function BoardPage() {
   await pageUserWith("board.view");
   return (
-    <div className="card">
-      <h1 style={{ fontSize: 22, marginTop: 0 }}>Pacing board</h1>
-      <p className="empty">No clients yet. They appear here once HubSpot is connected.</p>
-    </div>
+    <>
+      <PageHeader title="Pacing board" />
+      <Card>
+        <EmptyState icon={<LayoutGrid size={22} />} title="No clients yet">
+          They appear here once HubSpot is connected.
+        </EmptyState>
+      </Card>
+    </>
   );
 }

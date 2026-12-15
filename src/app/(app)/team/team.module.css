@@ -1,0 +1,6 @@
+.stack { display: flex; flex-direction: column; gap: var(--space-5); }
+.invite { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.inviteField { flex: 1 1 280px; max-width: 420px; }
+.person { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.personText { min-width: 0; }
+.personName { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font: var(--text-label); }

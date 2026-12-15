@@ -1,0 +1,284 @@
+"use client";
+import { useState } from "react";
+import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import {
+  Badge, Button, Card, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
+  MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
+} from "@/components/ui";
+import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
+import styles from "./kit.module.css";
+
+const SECTIONS = ["Colours", "Type", "Spacing", "Radius and shadow", "Motion", "Buttons", "Fields", "Status", "Stat tiles", "Progress", "Tables", "Tabs", "Menus and dialogs", "Feedback", "Channels"];
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, "-");
+
+function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+  return (
+    <Card id={slug(title)} className={styles.section} title={title} description={description}>
+      {children}
+    </Card>
+  );
+}
+
+// Sample rows use seed-reference clients with illustrative figures for 14 Dec; they are not live data.
+const SAMPLE: { name: string; channel: (typeof CHANNELS)[number]; spent: string; budget: string; status: Status; label: string; forecast: string }[] = [
+  { name: "Bargain Car Rentals", channel: "meta", spent: "$3,360", budget: "$6,000", status: "critical", label: "Critical +24%", forecast: "$7.4k" },
+  { name: "Aussie Buckets", channel: "google", spent: "$3,089", budget: "$6,000", status: "over", label: "Over +14%", forecast: "$6.8k" },
+  { name: "MUJI", channel: "tiktok", spent: "$903", budget: "$2,500", status: "under", label: "Under −20%", forecast: "$2k" },
+  { name: "Seeded Pinterest Co.", channel: "pinterest", spent: "$910", budget: "$2,000", status: "on-track", label: "On track", forecast: "$2k" },
+];
+
+export function DesignKit() {
+  const toast = useToast();
+  const [sw, setSw] = useState(true);
+  const [filter, setFilter] = useState("all");
+  const [dialog, setDialog] = useState(false);
+  const [replay, setReplay] = useState(0);
+
+  return (
+    <div className={styles.kit}>
+      <nav className={styles.nav} aria-label="Kit sections">
+        {SECTIONS.map((s) => <a key={s} href={`#${slug(s)}`}>{s}</a>)}
+      </nav>
+
+      <Section title="Colours" description="Use the token, never the hex. Values switch with the theme: try Light and Dark from your avatar menu.">
+        {COLOR_GROUPS.map((g) => (
+          <div key={g.title}>
+            <h3 className={styles.groupTitle}>{g.title}</h3>
+            <div className={styles.grid}>
+              {g.tokens.map((t) => (
+                <div key={t.name} className={styles.swatch}>
+                  <div className={styles.chip} style={{ background: `var(--${t.name})` }} />
+                  <div className={styles.swatchText}>
+                    <span className={styles.mono}>--{t.name}</span>
+                    <span className={styles.note}>{t.usage}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </Section>
+
+      <Section title="Type" description="Inter for everything, sentence case, tabular figures for numbers.">
+        {TYPE_SCALE.map((t) => (
+          <div key={t.name} className={styles.typeRow}>
+            <div>
+              <div className={styles.mono}>--{t.name}</div>
+              <div className={styles.note}>{t.usage}</div>
+            </div>
+            <div style={{ font: `var(--${t.name})`, color: t.name === "text-title" ? "var(--brand-ink)" : undefined, letterSpacing: t.name.includes("title") || t.name.includes("display") ? "var(--tracking-tight)" : undefined }}>{t.sample}</div>
+          </div>
+        ))}
+      </Section>
+
+      <Section title="Spacing" description="4px base. Cards pad 24, gaps between cards 24, page sections 32 apart.">
+        <div className={styles.col} style={{ gap: 10 }}>
+          {SPACING.map((s) => (
+            <div key={s} className={styles.row}>
+              <span className={styles.mono} style={{ width: 90 }}>--{s}</span>
+              <span className={styles.spaceBar} style={{ width: `var(--${s})` }} />
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Radius and shadow" description="Controls 10, cards and dialogs 16, pills round. Cards float on a soft shadow; menus and dialogs higher.">
+        <div className={styles.row} style={{ gap: 24 }}>
+          {RADII.map((r) => (
+            <div key={r} className={styles.col} style={{ gap: 6 }}>
+              <div className={styles.shape} style={{ borderRadius: `var(--${r})` }} />
+              <span className={styles.mono}>--{r}</span>
+            </div>
+          ))}
+          {SHADOWS.map((s) => (
+            <div key={s} className={styles.col} style={{ gap: 6 }}>
+              <div className={styles.shape} style={{ borderRadius: "var(--radius-md)", boxShadow: `var(--${s})`, border: 0 }} />
+              <span className={styles.mono}>--{s}</span>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Motion" description="Quick and calm, so the app feels alive without slowing work. Turned off for people who ask their computer for reduced motion.">
+        <div className={styles.col}>
+          {MOTION.map((m) => (
+            <div key={m.name} className={styles.row}>
+              <span className={styles.mono} style={{ width: 140 }}>--{m.name}</span>
+              <span className={styles.note}>{m.usage}</span>
+            </div>
+          ))}
+          <div className={styles.row}>
+            <div className={styles.motionBox} style={{ animation: "ap-slide 2.4s var(--ease-spring) infinite" }} />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Buttons" description="One primary per view. Labels start with a verb, 1 to 3 words. Danger only for removing access or data.">
+        <div className={styles.col}>
+          <div className={styles.row}>
+            <Button variant="primary" icon={<Plus size={16} />}>Edit budget</Button>
+            <Button icon={<Download size={16} />}>Export</Button>
+            <Button variant="ghost">View history</Button>
+            <Button variant="danger" icon={<Trash2 size={16} />}>Remove user</Button>
+            <Button variant="danger-ghost">Deactivate</Button>
+          </div>
+          <div className={styles.row}>
+            <Button variant="primary" size="sm">Save</Button>
+            <Button size="sm">Cancel</Button>
+            <Button variant="primary" loading>Saving</Button>
+            <Button disabled>Not allowed</Button>
+            <Tooltip content="Refresh data"><Button variant="ghost" size="sm" aria-label="Refresh data"><RefreshCw size={16} /></Button></Tooltip>
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Fields" description="Label above, hint or error below. Errors say what happened, then what to do.">
+        <div className={styles.two}>
+          <div className={styles.col}>
+            <Field label="Monthly budget" hint="From HubSpot. Changes here are logged.">{(id, d) => <Input id={id} aria-describedby={d} defaultValue="$12,000" />}</Field>
+            <Field label="Google email" error="That address isn't a Google account. Check the spelling and try again.">{(id, d) => <Input id={id} aria-describedby={d} aria-invalid="true" defaultValue="priya@aperitif" />}</Field>
+            <Field label="Search">{(id) => <Input id={id} placeholder="Search clients" />}</Field>
+          </div>
+          <div className={styles.col}>
+            <Field label="Role">{(id) => <Select id={id} defaultValue="editor"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Admin</option></Select>}</Field>
+            <Field label="Disabled">{(id) => <Input id={id} disabled defaultValue="Read only" />}</Field>
+            <Switch checked={sw} onCheckedChange={setSw} label="Send Slack alerts for this client" />
+            <Switch checked={false} onCheckedChange={() => {}} label="Disabled switch" disabled />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Status" description="Pacing status always pairs a colour with a word and a dot. KPI chips show the value against target.">
+        <div className={styles.col}>
+          <div className={styles.row}>
+            <Pill status="critical">Critical −32%</Pill>
+            <Pill status="over">Over +14%</Pill>
+            <Pill status="under">Under −18%</Pill>
+            <Pill status="on-track">On track</Pill>
+            <Pill status="neutral">No KPIs set</Pill>
+            <Pill status="brand" dot={false}>You</Pill>
+            <Badge label="2 waiting">2</Badge>
+          </div>
+          <div className={styles.row}>
+            <KpiChip name="ROAS" value="2.58×" change="▲1%" good />
+            <KpiChip name="CPA" value="$41.20" change="▲12%" good={false} />
+            <KpiChip name="CTR" value="4.78%" change="▲6%" good />
+            <KpiChip name="Frequency" value="2.70" change="▲13%" good={false} alert />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Stat tiles" description="Headline numbers. On the pacing board they double as status filters: click one.">
+        <div className={styles.tiles}>
+          {([["all", "All clients", 8, undefined], ["critical", "Critical", 2, "critical"], ["over", "Over", 1, "over"], ["under", "Under", 2, "under"], ["on-track", "On track", 3, "on-track"]] as const).map(([k, label, n, st], i) => (
+            <StatTile key={k} label={label} value={n} status={st} selected={filter === k} onSelect={() => setFilter(k)} style={{ ["--i" as string]: i }} />
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Progress" description="The big pacing bar for the client page (Aussie Buckets shown, illustrative figures): spend against budget, the marker is where spend should be today. Never squeezed into a table.">
+        <div className={styles.row} style={{ marginBottom: 8 }}>
+          <Button size="sm" icon={<RefreshCw size={14} />} onClick={() => setReplay((n) => n + 1)}>Replay</Button>
+        </div>
+        <div key={replay}>
+          {[
+            { ch: "google" as const, budget: "$6,000", status: "on-track" as Status, pill: "On track", spent: 2690, max: 6000, plan: 2710, note: "$20 behind plan" },
+            { ch: "meta" as const, budget: "$3,000", status: "critical" as Status, pill: "Critical +24%", spent: 1680, max: 3000, plan: 1355, note: "$325 ahead of plan" },
+            { ch: "microsoft" as const, budget: "$1,000", status: "under" as Status, pill: "Under −18%", spent: 371, max: 1000, plan: 452, note: "$81 behind plan" },
+          ].map((c) => (
+            <div key={c.ch} className={styles.channelLine}>
+              <div className={styles.channelHead}>
+                <ChannelIcon channel={c.ch} size={24} />
+                {CHANNEL_NAMES[c.ch]} <span className={styles.muted}>{c.budget} budget</span>
+                <Pill status={c.status}>{c.pill}</Pill>
+              </div>
+              <ProgressBar value={c.spent} max={c.max} plan={c.plan} planLabel={`Plan for today $${c.plan.toLocaleString("en-AU")}`} status={c.status} label={`${CHANNEL_NAMES[c.ch]} spend`} />
+              <div className={styles.note}><strong style={{ color: "var(--ink)" }}>${c.spent.toLocaleString("en-AU")}</strong> spent of ${c.max.toLocaleString("en-AU")} · {c.note}</div>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Card id="tables" className={styles.section} padded={false} title="Tables" description="Numbers right-aligned in tabular figures. Rows fade in and highlight on hover. Comfortable density.">
+        <Table>
+          <thead>
+            <tr><th>Client / channel</th><th className={tableStyles.num}>Spent / budget</th><th>Pace</th><th className={tableStyles.num}>Forecast</th></tr>
+          </thead>
+          <tbody>
+            {SAMPLE.map((r, i) => (
+              <tr key={r.name} style={{ animationDelay: `${i * 40}ms` }}>
+                <td>
+                  <div className={styles.row} style={{ gap: 10, flexWrap: "nowrap" }}>
+                    <ChannelIcon channel={r.channel} />
+                    <div><strong style={{ fontWeight: 600 }}>{r.name}</strong><SubText>{CHANNEL_NAMES[r.channel]}</SubText></div>
+                  </div>
+                </td>
+                <td className={tableStyles.num}><strong style={{ fontWeight: 600 }}>{r.spent}</strong> <span className={styles.muted}>/ {r.budget}</span></td>
+                <td><Pill status={r.status}>{r.label}</Pill></td>
+                <td className={tableStyles.num}>{r.forecast}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </Card>
+
+      <Section title="Tabs" description="For views of the same thing (a client's plan, campaigns, KPIs). The coral underline slides to the active tab.">
+        <Tabs
+          tabs={[
+            { value: "plan", label: "Plan & pacing", content: <p className={styles.note}>Budget split and channel pacing go here.</p> },
+            { value: "campaigns", label: "Campaigns", content: <p className={styles.note}>Campaign table goes here.</p> },
+            { value: "kpis", label: "KPIs", content: <p className={styles.note}>KPI targets go here.</p> },
+            { value: "activity", label: <>Activity <Badge>1</Badge></>, content: <p className={styles.note}>Change log goes here.</p> },
+          ]}
+        />
+      </Section>
+
+      <Section title="Menus and dialogs" description="Menus for a short list of actions; dialogs for a focused task or a confirmation.">
+        <div className={styles.row}>
+          <Menu>
+            <MenuTrigger asChild><Button>Open menu</Button></MenuTrigger>
+            <MenuContent align="start">
+              <MenuLabel>Client</MenuLabel>
+              <MenuItem icon={<Search size={16} />}>View in HubSpot</MenuItem>
+              <MenuItem icon={<Download size={16} />}>Export month</MenuItem>
+              <MenuSeparator />
+              <MenuItem icon={<Trash2 size={16} />} danger>Archive client</MenuItem>
+            </MenuContent>
+          </Menu>
+          <Dialog
+            open={dialog}
+            onOpenChange={setDialog}
+            trigger={<Button variant="primary">Open dialog</Button>}
+            title="Deactivate Sam Lee?"
+            description="They are signed out within a minute and can&apos;t sign back in. You can reactivate them later with the same role."
+            footer={<><DialogClose asChild><Button>Cancel</Button></DialogClose><Button variant="danger" onClick={() => { setDialog(false); toast("Sam Lee deactivated"); }}>Deactivate</Button></>}
+          />
+        </div>
+      </Section>
+
+      <Section title="Feedback" description="Toasts confirm what just happened, in past tense. Notices sit in the page. Skeletons hold space while data loads. Empty states say what will appear.">
+        <div className={styles.col}>
+          <div className={styles.row}>
+            <Button onClick={() => toast("Budget saved")}>Show success toast</Button>
+            <Button onClick={() => toast("HubSpot didn't respond. Try again in a minute.", "critical")}>Show error toast</Button>
+          </div>
+          <Notice tone="info">Data up to Wed 9 Dec. The next load runs at 6:00 am.</Notice>
+          <Notice tone="critical">Meta connection expired. Reconnect the account to keep pacing.</Notice>
+          <Notice tone="success">Budget sent to HubSpot.</Notice>
+          <div className={styles.col} style={{ gap: 8, maxWidth: 420 }}>
+            <Skeleton width="80%" /><Skeleton width="60%" /><Skeleton width="70%" />
+          </div>
+          <Card as="div"><EmptyState icon={<Search size={22} />} title="No clients match" action={<Button size="sm" onClick={() => setFilter("all")}>Clear filters</Button>}>Try another status or AM.</EmptyState></Card>
+        </div>
+      </Section>
+
+      <Section title="Channels" description="Each ad platform's own logo, always with its name nearby.">
+        <div className={styles.row} style={{ gap: 20 }}>
+          {CHANNELS.map((c) => (
+            <span key={c} className={styles.row} style={{ gap: 8 }}><ChannelIcon channel={c} size={28} />{CHANNEL_NAMES[c]}</span>
+          ))}
+        </div>
+      </Section>
+    </div>
+  );
+}
