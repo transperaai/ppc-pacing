@@ -1,6 +1,7 @@
 # Tickets: full specs (draft for approval, 15 Dec 2026)
 
 Each ticket below becomes one GitHub issue. Sections:
+- **User stories**: who it's for, what they want and why, what it should feel like, and things to explore on your own. QA starts here.
 - **What to build**: the end-to-end behaviour.
 - **Logic baked in**: every rule the code enforces, so you can see exactly what was built.
 - **Acceptance criteria**: automated tests that must pass (they trace to `maintenance/acceptance-criteria.md`).
@@ -30,6 +31,26 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 ---
 
 ## #1 App skeleton, Google sign-in and roles
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an Aperitif staff member, I want to sign in with my work Google account in one click, so that I never manage another password and only our team can see client spend.  
+_Flows F-23 · proved by done scenarios 1, 3_
+
+**What it should feel like:** It should feel like opening any Google Workspace tool: one click, straight onto the board. Someone outside Aperitif should hit a polite dead end, not an error page. When someone leaves, you should feel sure their access is gone that minute.
+
+**Explore on your own:**
+- Try every Google account you have, personal and work, and see which get in.
+- Deactivate yourself as a test user mid-task in another browser and see how quickly it bites.
+
+**Story 2.** As the Admin (Joe), I want each person to only be able to change what their role allows, so that a Viewer can't accidentally move a client's budget.  
+_Flows F-23 · proved by done scenarios 2, 4_
+
+**What it should feel like:** Viewers should never even see buttons they can't use, so nothing tempts them. If something slips through, the server should still say no. You should trust the roles without having to police them.
+
+**Explore on your own:**
+- Sign in as a Viewer and hunt for any way to change anything.
+- Switch a user's role and see whether the menu changes straight away or needs a refresh.
+
 **What to build:** A Next.js app on Vercel (preview per branch) with Supabase, Google sign-in restricted to Aperitif's Google Workspace, and three roles checked on the server.
 **Logic baked in:**
 - Sign-in only with Google (Supabase Auth Google OAuth). Only emails on the allowed domain(s) (setting; default aperitif.agency) and invited users can sign in; anyone else sees "Ask an Admin to invite you".
@@ -68,6 +89,25 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-12 (roles) · F-23 · A18, A19, A21, A22 · **Blocked by:** none
 
 ## #2 Records, settings history and change log
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As the Admin (Joe), I want every change in the app recorded with who, when, what and why, and to undo any of them in one click, so that I can always answer "who changed this?" and fix mistakes without a developer.  
+_Flows F-22 · proved by done scenarios 1, 2, 3_
+
+**What it should feel like:** The change log should read like a plain diary, not a database dump. Undo should feel safe and boring: one click, the old value is back, and the undo itself is recorded. You should never wonder where a number came from.
+
+**Explore on your own:**
+- Change a setting three times, then try to get back to the very first value.
+- Set a value globally and for one client, then ask the app which one MUJI is using and why.
+
+**Story 2.** As the Admin (Joe), I want a job that quietly loads nothing to show as failed, not green, so that a silent failure can never pass as a quiet day.  
+_Flows F-25 · proved by done scenarios 4_
+
+**What it should feel like:** Green should always mean it really worked. An empty run where data was expected should look as broken as a crash.
+
+**Explore on your own:**
+- Make a load return nothing in test mode and see how the runs list shows it.
+
 **What to build:** The shared records every feature writes into.
 **Logic baked in:**
 - Runs table: every job writes start, finish, result, record count; a job with zero records where some are expected is marked failed.
@@ -103,6 +143,17 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-12 · F-22 · A1, A2, A7, A23 · **Blocked by:** #1
 
 ## #3 Test mode and seeded pilot data
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As Austin or Joe testing the app, I want a test mode that runs the real app on fake but realistic pilot data, so that I can try anything, including breaking it, without touching HubSpot, Windsor, Slack or a real client.  
+_Flows F-29 · proved by done scenarios 1, 2, 3, 4_
+
+**What it should feel like:** It should feel like a flight simulator. It's obviously test mode (the banner never lets you forget), it behaves exactly like the real thing, and you can be reckless. The seeded pilots should look like the clients you know, so a wrong number jumps out at you.
+
+**Explore on your own:**
+- Do the most damaging thing you can think of in test mode, then check HubSpot and Slack for any trace.
+- Reset the seed and see whether everything comes back exactly the same.
+
 **What to build:** One Admin switch that runs the real app with nothing real happening.
 **Logic baked in:**
 - In test mode, Windsor, HubSpot and Slack calls go to saved fake responses; nothing is written to HubSpot or posted to real Slack (messages go to a test log / test channel).
@@ -138,6 +189,26 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** A8 · F-29 · **Blocked by:** #2
 
 ## #4 Clients from HubSpot
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want a new client to appear in the app as soon as it's set up in HubSpot, so that I never key a client in twice and HubSpot stays the one record.  
+_Flows F-01, F-05 · proved by done scenarios 1, 2, 5, 6_
+
+**What it should feel like:** It should feel like the app is listening to HubSpot. You add the deals, and by the time you switch tabs the client is there with its channels, budget and AM. Anything half set up in HubSpot should be called out clearly, not silently ignored.
+
+**Explore on your own:**
+- Set up a client in HubSpot with one deal missing its channel, and see what the app tells you.
+- Change a client's AM in HubSpot and see how long it takes to be reflected.
+
+**Story 2.** As an account manager, I want to pause, end or bring back a channel or client from HubSpot or the app, so that the board only shows live work and nothing I've done before is lost.  
+_Flows F-04 · proved by done scenarios 3, 4_
+
+**What it should feel like:** Pausing should feel safe: the client stays visible and quiet. Ending should feel like archiving: out of the way but never deleted. Bringing a client back should feel like it never left, with its history intact.
+
+**Explore on your own:**
+- End a client, bring it back a week later (time travel) and check its history.
+- Delete a deal in HubSpot and see whether the app loses anything.
+
 **What to build:** Clients and their channels arrive from HubSpot automatically.
 **Logic baked in:**
 - A HubSpot app (new developer platform) subscribes to company and deal changes by webhook; a 15-minute check catches anything missed.
@@ -187,6 +258,25 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-04 (part), AC-18 · F-01, F-04, F-05 · **Blocked by:** #3
 
 ## #5 Windsor daily load: Google Ads (first channel, end to end)
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want yesterday's Google Ads spend in the app before I start work, so that I'm working from today's facts, not last week's sheet.  
+_Flows F-14 · proved by done scenarios 1, 4_
+
+**What it should feel like:** By 7:00 the numbers should just be there and match Google to the dollar. You should never feel you need to check Windsor to be sure.
+
+**Explore on your own:**
+- Compare three campaigns in the app with Windsor's own dashboard.
+- Run the load twice and see if anything doubles.
+
+**Story 2.** As an account manager, I want to be told loudly when data is missing or wrong, so that I never make a decision on a stale or empty number.  
+_Flows F-14, F-03 · proved by done scenarios 2, 3, 5_
+
+**What it should feel like:** A failed feed should feel impossible to miss: an alert with your name on it, and "out of date" on every screen that shows the old numbers. The broken Meta sheet problem should feel solved for good.
+
+**Explore on your own:**
+- Make Windsor return nothing, zeros or an over-quota response in test mode and look for anywhere old numbers show without a warning.
+
 **What to build:** The 6:00 load for Google Ads, with checks that never let bad data through.
 **Logic baked in:**
 - One call per connector (never the `all` endpoint, because one failing source fails the whole request), filtered to linked accounts with `select_accounts`.
@@ -231,6 +321,17 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-01, AC-02, AC-03 · F-14 · **Blocked by:** #3
 
 ## #6 Windsor: Meta, Microsoft, LinkedIn
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager on easyaml.com, I want Meta, Microsoft and LinkedIn spend in the same place as Google, so that I can see the whole client without opening four platforms.  
+_Flows F-14 · proved by done scenarios 1, 2, 3, 4_
+
+**What it should feel like:** Each channel should feel native. LinkedIn uses LinkedIn's names, Meta budgets are in dollars not cents, and one channel failing doesn't take the others down. You should be able to talk to the client about LinkedIn without translating.
+
+**Explore on your own:**
+- Open easyaml.com's LinkedIn and see if the names match what you'd see in Campaign Manager.
+- Break Meta in test mode and check the other channels still loaded.
+
 **What to build:** The same load for three more channels.
 **Logic baked in:**
 - Meta: campaign / ad set / ad; budgets at campaign (Advantage) or ad set, daily or lifetime; Meta budgets arrive in cents and are converted. Frequency read.
@@ -263,6 +364,17 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-02 · F-14 · **Blocked by:** #5
 
 ## #7 Windsor: TikTok, Pinterest, Reddit, ChatGPT ads
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want every channel we run, including TikTok, Pinterest, Reddit and ChatGPT ads, on the board, so that no channel is ever untracked again.  
+_Flows F-14, F-20 · proved by done scenarios 1, 2, 3_
+
+**What it should feel like:** The newer channels should feel like first-class citizens, not afterthoughts. Where a channel genuinely can't do something, like ChatGPT having no budget field, the app should say so plainly instead of showing a blank or a guess.
+
+**Explore on your own:**
+- Look at easyaml.com's ChatGPT: is it obvious what you can and can't rely on?
+- Find a lifetime-budget campaign and see if you understand its daily figure.
+
 **What to build:** The last four channels.
 **Logic baked in:**
 - TikTok, Pinterest, Reddit: campaign (CBO) or ad group budgets, daily or lifetime; Pinterest ads are pin promotions; Smart+ TikTok campaigns handled as campaign level.
@@ -291,6 +403,26 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-02 · F-14 · **Blocked by:** #5
 
 ## #8 Link Windsor accounts to channel deals
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want the app to suggest which Windsor account belongs to which client channel, and to confirm it myself, so that linking is quick but nothing is linked behind my back.  
+_Flows F-01 · proved by done scenarios 1, 4, 5_
+
+**What it should feel like:** Linking should take seconds: a suggestion, a score, a confirm. You should feel in control. Nothing goes live until you click.
+
+**Explore on your own:**
+- Connect an account with a slightly different name from the client and see if the suggestion is right.
+- Try to get an account linked without clicking Confirm.
+
+**Story 2.** As an account manager, I want to be nagged about accounts with no client and clients with no account, so that spend never goes untracked like LinkedIn did.  
+_Flows F-02, F-03 · proved by done scenarios 2, 3_
+
+**What it should feel like:** The gaps should feel like a short to-do list that won't go away until you deal with them, not a wall of warnings.
+
+**Explore on your own:**
+- Leave an account unmapped for a few days (time travel) and see how often you hear about it.
+- Ignore an account, then find it again and undo that.
+
 **What to build:** The one place HubSpot and Windsor get joined, always confirmed by a person.
 **Logic baked in:**
 - Windsor's account list (`ds-accounts`) is read at every load and on "Check Windsor now", so new accounts don't wait for 6:00.
@@ -330,6 +462,26 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-04 · F-01, F-02, F-03 · **Blocked by:** #4, #5
 
 ## #9 Pacing engine and pacing board
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want every client channel to have a pacing line, a forecast and a clear status, so that I know in seconds who is on track and who isn't.  
+_Flows F-14 · proved by done scenarios 1, 2, 3, 5_
+
+**What it should feel like:** The board should feel calm. Most rows are green, and the ones that aren't jump out. Any number should be one you could work out on a calculator and get the same answer.
+
+**Explore on your own:**
+- Pick any channel and check its expected spend by hand.
+- Change a budget mid-month and see if the new line makes sense to you.
+
+**Story 2.** As leadership (Joe), I want to filter the board by AM or channel, so that I can see each person's book at a glance.  
+_Flows F-24 · proved by done scenarios 4_
+
+**What it should feel like:** Filtering should be instant, and the counts should always match what's listed. You should be able to run a quick 1:1 from this screen alone.
+
+**Explore on your own:**
+- Filter by each AM and check the tab counts add up.
+- Filter to one channel and see if anything is missing.
+
 **What to build:** The numbers, calculated in code, on the board and the client page.
 **Logic baked in:**
 - Per client + channel: budget, spend to date, expected to date, variance, % used, month-end forecast, status.
@@ -373,6 +525,17 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-05 (core), AC-06 · F-14, F-24 · **Blocked by:** #8
 
 ## #10 Alerts engine and Alerts log
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want one alert per real problem, which stays until it's fixed and stops when I say I know about it, so that I trust alerts instead of learning to ignore them.  
+_Flows F-15, F-04 · proved by done scenarios 1, 2, 3, 4, 5_
+
+**What it should feel like:** Alerts should feel like a good colleague tapping your shoulder: once, with the reference and the link, and they leave you alone once you've said "I know, client approved it". They should never pile up as duplicates.
+
+**Explore on your own:**
+- Leave an overspend alone for three mornings (time travel) and count how many times you hear about it.
+- Mark something Known, then make it worse, and see if it speaks up again.
+
 **What to build:** One alert per issue, kept open until it's resolved.
 **Logic baked in:**
 - Alert types and default routing (A3): critical overspend, spend stopped (no spend yesterday, budget left, spent in prior 3 days), no data, spend with no budget → immediate; underpacing, overpacing → summary + AM thread; critical underpacing → AM thread, highlighted; unmapped → summary until linked; budget missing (day 1) → summary.
@@ -414,6 +577,16 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-06, AC-18 (alerts) · F-15 · **Blocked by:** #9
 
 ## #11 Alert router and Slack app (shared services repo)
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As anyone on the team, I want every alert from every Aperitif tool to look the same in Slack and arrive once, so that I can read any alert at a glance and know what to do.  
+_Flows F-15, F-25 · proved by done scenarios 1, 2_
+
+**What it should feel like:** Every message should feel familiar: the build name, what happened, the reference, and the one command to paste. Even if the app is down, the alert should still get through.
+
+**Explore on your own:**
+- Fire the same test alert several times quickly and count the posts.
+
 **What to build:** The shared Cloudflare alert router and the one Slack app for Aperitif's suite.
 **Logic baked in:**
 - Every alert from any build goes through the router: four-line layout ending in the one command to paste, reference ID, dedupe of repeats, open-alerts list, posted to Slack.
@@ -437,6 +610,25 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** A14 · F-15, F-25 · **Blocked by:** #1 · **Repo:** shared services
 
 ## #12 Slack: immediate alerts, 9:00 summary, AM threads
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want a 9:00 Slack summary and my own thread with only my clients that need attention, so that I only open an account when something is actually flagged.  
+_Flows F-16 · proved by done scenarios 1, 2, 4, 5_
+
+**What it should feel like:** Reading the summary should take under a minute with coffee. Your thread is yours: no scrolling past other people's clients. Clicking any line should open exactly what the message said, with the same numbers.
+
+**Explore on your own:**
+- Read the summary as if you were Wendlley: is anything there not his business, or missing?
+- Click every link in one morning's messages and compare the numbers.
+
+**Story 2.** As an account manager, I want critical problems straight away, not at 9:00, so that an overspend is caught the morning it starts, not at month-end.  
+_Flows F-15 · proved by done scenarios 3_
+
+**What it should feel like:** A critical message should feel urgent but calm: your name, the client, what's wrong, a link. It repeats each morning until resolved, so it can't slip.
+
+**Explore on your own:**
+- Push a client into critical overspend on a Saturday (time travel) and see what reaches you.
+
 **What to build:** The Slack messages the team reads every day.
 **Logic baked in:**
 - Immediate alerts post straight after the morning load, tagging the client's AM, with reference ID and link.
@@ -477,6 +669,26 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-10 · F-15, F-16 · **Blocked by:** #10, #11
 
 ## #13 Edit budget in the app, with HubSpot write-back
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want to change a client's budget in the app and have HubSpot updated, so that there's one budget, in one place, that everyone agrees on.  
+_Flows F-06, F-10 · proved by done scenarios 1, 3, 6_
+
+**What it should feel like:** Changing a budget should feel deliberate, like confirming a bank transfer: you give a reason and retype the amount, and big changes need the client's OK. It shouldn't feel like bureaucracy for small tweaks. Afterwards you should be certain HubSpot says the same thing.
+
+**Explore on your own:**
+- Try every way you can think of to change a budget without typing a reason or retyping the amount.
+- Make a change, then go and look in HubSpot yourself.
+
+**Story 2.** As an account manager, I want the app to stop me if someone else changed the same budget while I was editing, so that two people can never overwrite each other and cost a client credit.  
+_Flows F-06, F-07 · proved by done scenarios 2, 4, 5_
+
+**What it should feel like:** Collisions should be rare, and when they happen it should feel like a helpful stop: "this changed to $X while you were editing". It should never be a silent overwrite.
+
+**Explore on your own:**
+- Open the same budget in two browsers and save both.
+- Change it in HubSpot while the form is open, then save.
+
 **What to build:** Changing a budget in the app, safely, with HubSpot kept in step.
 **Logic baked in:**
 - Edit budget pop-up: "What's changing?" → Whole client (new client total, shared across channels in proportion, any channel adjustable, must add up before Save) or One channel (its dated lines: "Change from a date" splits a line, ✕ merges, past lines locked, can't go below what's been planned before today).
@@ -525,6 +737,25 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-15 · F-06, F-09, F-10 · **Blocked by:** #4, #9
 
 ## #14 HubSpot budget changes: apply or hold
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want small budget changes made in HubSpot to just flow through, and big ones held for me to confirm, so that a typo in HubSpot can't quietly change pacing.  
+_Flows F-07 · proved by done scenarios 1, 2, 3, 5_
+
+**What it should feel like:** Small changes should feel invisible apart from an FYI. Big ones should feel like a safety catch: pacing stays put, you're asked, and "Keep old" really does put HubSpot back.
+
+**Explore on your own:**
+- Make a change just under and just over the big-change rule and see which way each goes.
+- Press Keep old, then check HubSpot and the change log.
+
+**Story 2.** As an escalation contact (Sophie or Wendlley), I want to be told when a held change has sat for a day, so that nothing gets stuck because one person is away.  
+_Flows F-07 · proved by done scenarios 4_
+
+**What it should feel like:** Escalation should feel like a backstop, not noise: once at 24 hours, then a gentle reminder every 3 days.
+
+**Explore on your own:**
+- Leave a held change for a week (time travel) and count the messages.
+
 **What to build:** Budget changes made in HubSpot, handled by the big/small rules.
 **Logic baked in:**
 - Size bands (setting): Small < $5k a month, Medium $5k–$20k, Large > $20k, auto-assigned from the client total.
@@ -564,6 +795,24 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-16 · F-07 · **Blocked by:** #12, #13
 
 ## #15 Budget mismatch and nightly reconcile
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want to be told when the client total and the channel budgets don't add up, so that the two budget levels never quietly disagree.  
+_Flows F-08 · proved by done scenarios 1, 2_
+
+**What it should feel like:** A mismatch should feel like a clear sum on the page: here's the total, here's the channels, here's the gap. It should disappear the moment you fix either side.
+
+**Explore on your own:**
+- Make the numbers disagree from HubSpot, then fix them from the app.
+
+**Story 2.** As the Admin (Joe), I want the app and HubSpot checked against each other every night, so that any drift is found the next morning and nothing is ever changed behind my back.  
+_Flows F-09 · proved by done scenarios 3, 4_
+
+**What it should feel like:** You should wake to either nothing or a precise list: client, field, both values. Nothing is auto-fixed, so you're always the one deciding.
+
+**Explore on your own:**
+- Change a budget directly in HubSpot while write-back is off and see what the morning says.
+
 **What to build:** Keeping the client total and channel budgets honest, and the app and HubSpot in step.
 **Logic baked in:**
 - Whenever the client total ≠ sum of active channel deal budgets (from either side): one "Budget mismatch" alert tagging the AM; client page shows both figures; pacing uses the channel budgets; alert closes when they match.
@@ -594,6 +843,25 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-17, AC-19 · F-08, F-09 · **Blocked by:** #13
 
 ## #16 Flights: Extras and month rollover
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want to add an Extra on top of a client's normal budget for set dates, so that a planned push doesn't raise false overspend alerts.  
+_Flows F-11 · proved by done scenarios 1, 2, 3_
+
+**What it should feel like:** Adding an Extra should feel like adding a calendar event: a name, dates, an amount. The pacing line visibly steps up for those dates only, and when it ends you're told what was left over.
+
+**Explore on your own:**
+- Add an Extra that overlaps a dated budget line and see if the chart still makes sense.
+- Let an Extra end underspent and see where you hear about it.
+
+**Story 2.** As an account manager, I want the month to roll over on the 1st without me doing anything, so that January starts clean and I'm told about anything missing.  
+_Flows F-12 · proved by done scenarios 4_
+
+**What it should feel like:** The 1st should feel like nothing happened, except a short list of anything that needs a budget.
+
+**Explore on your own:**
+- Time-travel across a month end with Extras, dated lines and a scheduled change all in play.
+
 **What to build:** Planned non-linear months that don't raise false alerts.
 **Logic baked in:**
 - Flight planner jobs: Add an Extra (name, amount, dates, reason, "client approved", retype) and Edit Extras (change or remove; ended Extras read-only).
@@ -630,6 +898,24 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-05 (flights), AC-06 (budget missing) · F-11, F-12 · **Blocked by:** #9
 
 ## #17 KPI alerts and KPI targets
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want to set each client's KPIs and targets quickly, with sensible defaults by client type, so that performance problems are caught without hours of setup.  
+_Flows F-18 · proved by done scenarios 1_
+
+**What it should feel like:** Setting up should feel fast: pick a template, check the preview, done, with a progress count that makes the remaining clients feel finishable.
+
+**Explore on your own:**
+- Apply a template to a client that already has some targets and see what changes.
+
+**Story 2.** As an account manager, I want to hear when a KPI drifts past its target for two days, so that I catch a drop before the client notices.  
+_Flows F-17 · proved by done scenarios 2, 3, 4_
+
+**What it should feel like:** KPI alerts should feel earned: real drifts with enough volume, never one bad day on 3 conversions.
+
+**Explore on your own:**
+- Make a KPI bad for one day, then two, then with tiny volume, and see which ones alert.
+
 **What to build:** Performance alerts on each client's own KPIs.
 **Logic baked in:**
 - KPIs: CPA, ROAS, CPM, CPC, CTR, conversions, conversion rate, conversion value, impression share lost to budget (Google, Microsoft), frequency (Meta, LinkedIn, Pinterest, Reddit). Higher is worse for CPA, CPM, CPC, IS lost and frequency; lower is worse for the rest.
@@ -665,6 +951,16 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-07 · F-17, F-18 · **Blocked by:** #9, #10
 
 ## #18 Winners scan
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want a Monday list of the campaigns, ad sets and ads clearly beating their peers, so that I scale winners sooner and have good news for clients.  
+_Flows F-19 · proved by done scenarios 1, 2, 3_
+
+**What it should feel like:** Winners should feel trustworthy: each says what it beat and by how much. Brand and thin data never sneak in.
+
+**Explore on your own:**
+- Look at each winner and decide whether you'd actually put more money behind it.
+
 **What to build:** Every Monday, what's working that should get more budget.
 **Logic baked in:**
 - Runs Monday after the load, over the last 14 days.
@@ -693,6 +989,17 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-08 · F-19 · **Blocked by:** #6, #7, #12
 
 ## #19 Budget suggestions and Campaigns tab
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager, I want a suggested daily budget for each campaign or ad set to land on plan, so that deciding a budget change takes seconds, not a spreadsheet.  
+_Flows F-20 · proved by done scenarios 1, 2, 3_
+
+**What it should feel like:** Suggestions should feel like a sensible colleague's maths: they move the right way for the status, add up to what's needed, and are rounded to numbers you'd actually type into the platform.
+
+**Explore on your own:**
+- Check a client's footer total against the platform's own budgets.
+- Find a channel where a suggestion would be wrong and see if the app holds back.
+
 **What to build:** A suggested daily budget for each campaign or ad set, for staff to apply in the platform.
 **Logic baked in:**
 - Daily needed = remaining budget ÷ days left.
@@ -722,6 +1029,17 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-09 · F-20 · **Blocked by:** #6, #7, #9
 
 ## #20 Slack commands
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager in Slack, I want to ask /pacing or /performance for a client or an AM, so that I get an answer without leaving Slack.  
+_Flows F-21 · proved by done scenarios 1, 2, 3, 4_
+
+**What it should feel like:** It should feel like asking a colleague who always knows: misspell a name and it still understands, and it's back in seconds with the same numbers as the board.
+
+**Explore on your own:**
+- Misspell every client name as badly as you can.
+- Try to get Slack to change a budget.
+
 **What to build:** Quick answers in Slack.
 **Logic baked in:**
 - /pacing: all clients, attention first, with a dashboard link. /pacing [client]: that client across channels. /pacing [AM]: their clients.
@@ -755,6 +1073,17 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-11 (commands) · F-21 · **Blocked by:** #12, #17
 
 ## #21 AI wrapper and /pacing ask
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As an account manager or leadership in Slack, I want to ask a plain-English question about pacing, so that I get a straight answer I can trust without building a report.  
+_Flows F-21 · proved by done scenarios 1, 2, 3_
+
+**What it should feel like:** Answers should feel short and certain. If the AI can't back a figure with the database, it says so instead of guessing. It should never feel like it might run up a bill.
+
+**Explore on your own:**
+- Ask questions you already know the answer to and try to catch it out.
+- Ask something it shouldn't answer, such as changing a budget.
+
 **What to build:** Plain-English questions, cheaply and safely.
 **Logic baked in:**
 - One function for every AI call, through OpenRouter, model read from settings (Haiku-class default, Sonnet selectable).
@@ -787,6 +1116,24 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-11 (questions), AC-13 (AI cap, loop) · F-21 · A4, A5, A6, A12 · **Blocked by:** #20
 
 ## #22 Settings and Team screens
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As the Admin (Joe), I want to set normal rules once and make exceptions per client where needed, so that the rules fit each client without a sea of special cases.  
+_Flows F-22 · proved by done scenarios 1, 2_
+
+**What it should feel like:** Settings should feel tidy: the everyday ones first, exceptions visible on the client and listed in one place, and "Use normal" always one click away.
+
+**Explore on your own:**
+- Find a setting by searching for it, change it, then find every client it affects.
+
+**Story 2.** As the Admin (Joe), I want to add people, set their role and mark who's an AM or escalation contact, so that the right people get the right messages.  
+_Flows F-23 · proved by done scenarios 3_
+
+**What it should feel like:** Team setup should take a minute per person, and the next summary should reflect it.
+
+**Explore on your own:**
+- Add a new AM and check they get their own thread the next morning.
+
 **What to build:** The admin screens per the prototype redesign.
 **Logic baked in:**
 - Settings in 6 groups (Pacing · KPI alerts · Budgets · Winners and suggestions · Slack and alerts · Connections and safety), everyday settings first, "More settings" folded, "Find a setting" search, "Only changed".
@@ -815,6 +1162,25 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-12 · F-22, F-23 · **Blocked by:** #2, #9
 
 ## #23 System health, report form and cut-off
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As anyone on the team, I want to report a problem from the page I'm on in one click, so that I don't have to explain where I was or what I saw.  
+_Flows F-26 · proved by done scenarios 2_
+
+**What it should feel like:** Reporting should feel effortless: type one line, get a reference back, done.
+
+**Explore on your own:**
+- Report a problem from three different pages and check what was captured.
+
+**Story 2.** As the Admin (Joe), I want to see the app's health at a glance and stop everything in an emergency, so that I'm never in the dark and can always pull the plug.  
+_Flows F-25, F-28 · proved by done scenarios 1, 3, 4_
+
+**What it should feel like:** Health should feel like a dashboard light: green means relax. The cut-off should feel serious (you type CUT OFF) and total.
+
+**Explore on your own:**
+- Make something go stale in test mode and see how health shows it.
+- Try to switch the app back on after a cut-off as someone who isn't the approver.
+
 **What to build:** The in-app safety and health parts of the maintenance standard.
 **Logic baked in:**
 - System health panel (green / amber / red by code): running, errors, AI spend, backups, tests, protections, capacity, open alerts, data freshness per channel, HubSpot sync.
@@ -848,6 +1214,16 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-13 · F-26, F-28 · A10, A13, A17, A20, A24 · **Blocked by:** #2, #11
 
 ## #24 Maintenance checks and the Claude task
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As the Admin (Joe), I want the maintenance agent to stay silent on good days and wake up on bad ones, so that I only hear about maintenance when something needs attention.  
+_Flows F-25 · proved by done scenarios 1, 2, 3_
+
+**What it should feel like:** Most days should feel like nothing: no messages, no AI spend. A bad day should bring one clear message with the finding.
+
+**Explore on your own:**
+- Break one job in test mode and see what you get, and when.
+
 **What to build:** The checks that wake the maintenance agent only on a bad day.
 **Logic baked in:**
 - Daily checks run in the app's own jobs at 07:00: missed or failed jobs vs the job register, data-check failures, Sentry issues, AI spend stops, backup freshness, alerts without a brief.
@@ -876,6 +1252,24 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** A2, A9, A23 · F-25 · **Blocked by:** #11, #23
 
 ## #25 Sentry poller, watchdog and SOP helper (shared services repo)
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As the Admin (Joe), I want a watchdog that stops runaway AI spend and tells me, so that a bug can never cost us real money overnight.  
+_Flows F-28, F-25 · proved by done scenarios 1, 2_
+
+**What it should feel like:** It should feel like a smoke alarm: silent until it matters, then loud on Slack and email, and it never turns things back on by itself.
+
+**Explore on your own:**
+- Simulate a spending spike in test mode and see what's switched off and who hears about it.
+
+**Story 2.** As anyone on the team, I want to ask the Slack app how to do something and get our own SOP, so that I don't have to find the right Notion page.  
+_Flows F-27 · proved by done scenarios 3_
+
+**What it should feel like:** It should feel like asking the person who wrote the SOP: a short answer and the link. If it doesn't know, it says so rather than inventing an answer.
+
+**Explore on your own:**
+- Ask it things the SOPs don't cover and see what it does.
+
 **What to build:** The remaining shared services.
 **Logic baked in:**
 - Sentry poller every 5–10 min: new or returning issues to the router.
@@ -902,6 +1296,16 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** AC-13 (watchdog) · F-27, F-28 · **Blocked by:** #11, #23 · **Repo:** shared services
 
 ## #26 Budget sheet import (only if Joe wants it)
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As the Admin (Joe), I want to load the current budget sheets once at go-live, with a preview first, so that we don't hand-type 67 clients' budgets into HubSpot.  
+_Flows F-13 · proved by done scenarios 1, 2_
+
+**What it should feel like:** Importing should feel like a careful mail merge: you see every match and problem before anything is written.
+
+**Explore on your own:**
+- Upload a sheet with deliberate mistakes and see if each is caught.
+
 **What to build:** A one-off import from the pacing sheets into HubSpot, if the team doesn't fill the fields themselves.
 **Logic baked in:**
 - Upload, preview of matches (client + channel) and problems (unknown client, missing channel, totals not adding up), fix or skip, confirm.
@@ -923,6 +1327,16 @@ Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 
 **Covers:** F-13 · **Blocked by:** #13
 
 ## #27 Handover pack
+**User stories:** what this ticket is for, in the team's words. QA against these first: use it as that person and judge whether it does the job and feels the way it should. The scenarios further down are the exact proof.
+
+**Story 1.** As Joe and Aperitif's team, I want everything we need to run the tool without Transpera, so that we own it from day one.  
+_Flows all · proved by done scenarios 1, 2_
+
+**What it should feel like:** Handover should feel like moving into a house with the manuals in the drawer: every alert has a page, every task has an SOP, and the drill proves it.
+
+**Explore on your own:**
+- Pick any alert type and follow the runbook cold, without asking anyone.
+
 **What to build:** Everything Aperitif needs to run it.
 **Logic baked in:** Runbook (fixed headings filled), SOPs from the feature register written to Notion with test-mode screenshots, UAT checklist from AC-01 to AC-19, acceptance drill (fire every alert type), training notes per role, accepted version tagged.
 **Acceptance criteria:**

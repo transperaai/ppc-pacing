@@ -4,8 +4,11 @@
 ## What this fixes
 Closes #
 
-## Done scenarios walkthrough
-<!-- Required. One entry per "Done looks like" scenario in the issue, in the same order. Each: the scenario title, a screenshot or short recording from the preview (test mode, seeded data) showing the Then, and one line on what it shows. A scenario not shown = PR stays draft. -->
+## Walkthrough by user story
+<!-- Required. One block per user story in the issue, in order. For each story: one line on how it feels to use now compared with its "What it should feel like". Then each done scenario it lists: the title, a screenshot or short recording from the preview (test mode, seeded data) showing the Then, and one line on what it shows. Any story or scenario not shown = PR stays draft. -->
+
+### Story 1: As a ..., I want ...
+How it feels now:
 
 1. **Scenario title**: what the screenshot shows
    ![]()
