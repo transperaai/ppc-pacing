@@ -1,5 +1,5 @@
 /* Data tables. Numbers right-aligned in tabular figures; rows highlight on hover. */
-.wrap { overflow-x: auto; }
+.wrap { position: relative; overflow-x: auto; }
 .table { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 0; font: var(--text-body); }
 .table th { padding: 10px 16px; text-align: left; font: 500 12px/16px var(--font-sans); color: var(--ink-muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
 .table td { padding: var(--row-padding); border-bottom: 1px solid var(--border); vertical-align: middle; transition: background-color var(--duration-fast) var(--ease-out); }
