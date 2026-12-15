@@ -10,15 +10,20 @@ I currently don't have editor permissions in HubSpot, so I can't see dropdown op
 1. **Performance Channel** (existing dropdown, edit it)
    What to do:
    - Add any of these options that are missing, so all 8 channels exist: Google Ads, Meta Ads, Microsoft Ads (Bing), LinkedIn Ads, TikTok Ads, Pinterest Ads, Reddit Ads, ChatGPT Ads.
-   - Change these 6 channel deals from "Other" to their real channel: Aussie Buckets Bing → Microsoft Ads, easyaml.com Bing → Microsoft Ads, easyaml.com ChatGPT → ChatGPT Ads, FOX Dental Bing → Microsoft Ads, The Timber Yard ChatGPT → ChatGPT Ads, and Leaselab Bing & ChatGPT (once it's split, see 6).
+   - Change these channel deals from "Other" to their real channel:
+     - Aussie Buckets Bing → Microsoft Ads
+     - easyaml.com Bing → Microsoft Ads
+     - easyaml.com ChatGPT → ChatGPT Ads
+     - FOX Dental Bing → Microsoft Ads
+     - The Timber Yard ChatGPT → ChatGPT Ads
+     - Leaselab Bing & ChatGPT → set once it's split (see 6)
    - Remove the "Other" option.
    - Set the field to required in the Performance Pipeline.
 
    Reason: the pacing tool reads the channel from this field, so every channel deal needs the right information and identifiers.
 
-2. **Client Channel Budget** (number field, already created, check it)
-   What to do:
-   - Make sure it shows on every channel deal in the Performance Pipeline, including existing ones. I can't see it on existing channel deals, though that could be my permissions.
+2. **Client Channel Budget** (number field)
+   Thanks for adding this. It could be a lack of permissions on my side, but I can't see it on existing channel deals.
 
 3. **PPC Status** (new dropdown, create it)
    What to do:
