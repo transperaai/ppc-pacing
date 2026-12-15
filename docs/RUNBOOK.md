@@ -46,3 +46,17 @@ All in `maintenance/registers/`: jobs, sources, keys, credentials, dependencies,
 
 ## 9. Rollback
 In Vercel → the project → Deployments, open the previous production deployment and choose Promote (Instant Rollback). Then raise an alert so the cause is diagnosed.
+
+## 10. Handover to Aperitif's accounts
+Built on Transpera's accounts for now. At handover, move each piece in this order, then test a sign-in end to end on production. Nobody loses access, because app users are matched by email.
+
+Current set-up: Supabase project `ppc-pacing` (ref `trlerrzghbznesqnhthf`, Sydney) in the Transpera AI org · Vercel project `ppc-pacing` in Transpera's team · Sentry project `ppc-pacing` in the `transpera` org · Google OAuth client in Transpera's Google Cloud (External consent screen).
+
+1. **Google sign-in.** In Aperitif's Google Cloud, set the consent screen to "Internal" and create a Web OAuth client with the redirect URI `https://trlerrzghbznesqnhthf.supabase.co/auth/v1/callback` (unchanged by the Supabase transfer, since the project ref stays). Paste its ID and secret into Supabase → Authentication → Providers → Google, test a sign-in, then delete Transpera's client.
+2. **Supabase.** Supabase → Project settings → General → Transfer project, to Aperitif's org (the person transferring must be Owner of both orgs; check Aperitif's org is on Pro first). The URL, keys, data and auth users carry over, so no env var changes. Then remove Transpera's members from Aperitif's org if they no longer need access.
+3. **Repository.** Transfer transperaai/ppc-pacing to Aperitif's GitHub org, then reconnect the Git repository in Vercel → Project → Settings → Git.
+4. **Vercel.** Vercel → Project → Settings → General → Transfer, to Aperitif's team (Pro). Afterwards check: every variable in `.env.example` is still set for production and preview; domains are attached and verified; preview URLs follow the new team's pattern, so update `https://*-<team>.vercel.app/auth/callback` in Supabase → Authentication → URL configuration and the Site URL.
+5. **Sentry.** Create a Next.js project in Aperitif's Sentry org (history in Transpera's project stays behind). In Vercel, replace `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` with the new project's values, redeploy, and check a test error arrives. Then delete Transpera's project.
+6. **Rotate every key.** Supabase: roll the service role key (and JWT secret if anon is rolled), update `SUPABASE_SERVICE_ROLE_KEY` in Vercel. Revoke the Transpera Sentry auth token. Re-issue any Slack, Windsor, HubSpot and OpenRouter keys under Aperitif's accounts. Record each in `maintenance/registers/keys.md` and `credentials.md`.
+7. Redeploy production, sign in as the first Admin, and check the sign-in log shows it.
+8. **Deferred QA from ticket #1:** sign in with a real aperitif.agency Google account that has not been invited. It should land on the Pacing board as a Viewer without an invite, and the sign-in log should show it. This couldn't be tried before handover because no aperitif.agency account was available; automated tests cover it until then.
