@@ -29,3 +29,12 @@ describe("theme", () => {
     expect(themeAttribute("light")).toBe("light");
   });
 });
+
+import { initials } from "@/components/ui/display";
+describe("avatar initials", () => {
+  it("uses the first letters of the first two words, skipping symbols", () => {
+    expect(initials("Joe (QA)")).toBe("JQ");
+    expect(initials("Austin Smith")).toBe("AS");
+    expect(initials("priya.nair@aperitif.agency")).toBe("PN");
+  });
+});

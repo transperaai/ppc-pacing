@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { UserPlus } from "lucide-react";
 import { ROLES, ROLE_LABELS, type Role } from "@/lib/auth/permissions";
 import type { AppUser } from "@/server/deps";
@@ -24,6 +24,9 @@ export function TeamTable({ users, meId }: { users: AppUser[]; meId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [showInactive, setShowInactive] = useState(false);
+  const [pending, setPending] = useState<Record<string, Role>>({});
+  // A role picked in the list shows straight away; the saved list replaces it once it arrives.
+  useEffect(() => setPending({}), [users]);
 
   const act = async (key: string, url: string, method: string, body: unknown, done: string) => {
     setBusy(key);
@@ -32,6 +35,7 @@ export function TeamTable({ users, meId }: { users: AppUser[]; meId: string }) {
     if (!failed) toast(done);
     router.refresh();
     setBusy(null);
+    if (failed) setPending({});
     return !failed;
   };
 
@@ -82,10 +86,11 @@ export function TeamTable({ users, meId }: { users: AppUser[]; meId: string }) {
                   <Select
                     size="sm"
                     aria-label={`Role for ${u.email}`}
-                    value={u.role}
+                    value={pending[u.id] ?? u.role}
                     disabled={busy === u.id}
                     onChange={(e) => {
                       const role = e.target.value as Role;
+                      setPending((p) => ({ ...p, [u.id]: role }));
                       void act(u.id, `/api/team/${u.id}`, "PATCH", { role }, `${display(u)} is now ${ROLE_LABELS[role] === "Admin" ? "an" : "a"} ${ROLE_LABELS[role]}`);
                     }}
                   >

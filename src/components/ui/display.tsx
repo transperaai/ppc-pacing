@@ -119,7 +119,7 @@ export function Notice({ tone = "info", children, role }: { tone?: keyof typeof 
 }
 
 export function initials(name: string) {
-  const parts = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
+  const parts = name.replace(/@.*/, "").split(/[\s._()-]+/).filter((w) => /^\p{L}/u.test(w));
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
 }
 
