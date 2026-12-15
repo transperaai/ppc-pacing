@@ -10,21 +10,24 @@ Here's the list of HubSpot additions and changes needed for the pacing tool.
    - Make sure all 8 channels are options: Google Ads, Meta Ads, Microsoft Ads (Bing), LinkedIn Ads, TikTok Ads, Pinterest Ads, Reddit Ads and ChatGPT Ads.
    - Re-tag the 6 deals currently set to "Other": Aussie Buckets Bing, easyaml.com Bing, easyaml.com ChatGPT, FOX Dental Bing, Leaselab Bing & ChatGPT, and The Timber Yard ChatGPT. Then retire "Other".
    - Make the field required in the Performance Pipeline.
-   - Why: the tool reads the channel from this field, so every deal needs the right one.
+
+   Reason: the tool reads the channel from this field, so every deal needs the right one.
 
 2. **Client Channel Budget**: thanks for adding this. It should be a number field in AUD holding the monthly media spend for that channel, excluding our fees and GST.
 
 **On both the client (company) and each channel deal**
 
 3. **PPC Status** (new dropdown: Active / Paused / Offboarding / Ended)
-   - Why: "Closed won" says the deal was sold, not whether the client or channel is still running. This tells the tool what to pace, what to keep quiet (Paused) and what to move to a "Not active" list (Ended). History is always kept.
-   - Question: how do you mark a client or channel that has stopped today?
+   Reason: "Closed won" says the deal was sold, not whether the client or channel is still running. This tells the tool what to pace, what to keep quiet (Paused) and what to move to a "Not active" list (Ended). History is always kept.
+
+   Question: how do you mark a client or channel that has stopped today?
 
 **On the client (company)**
 
 4. **Client Total Budget** (new number field, AUD)
-   - The client's total monthly media budget across all channels.
-   - Why: it's the number you agree with the client. The tool checks that the channel budgets add up to it, and pings the account manager if they don't.
+   The client's total monthly media budget across all channels.
+
+   Reason: it's the number you agree with the client. The tool checks that the channel budgets add up to it, and pings the account manager if they don't.
 
 **Data clean-up**
 
