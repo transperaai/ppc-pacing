@@ -8,6 +8,10 @@ Build 1, phase 1 for Aperitif: daily PPC pacing, performance alerts, winners and
 - Acceptance criteria: `maintenance/acceptance-criteria.md` (AC-xx IDs). Every change traces to an AC and a flow. No ad-hoc features.
 - Design reference: `docs/reference/prototype/` (prototype v5, its settings inventory and workflows). Reference only: build fresh, don't port its code.
 - Contract: `docs/reference/prototype/docs/source/` (SOW-2026-APE002, vision, build decisions).
+- Terminology: **client level** = HubSpot company; **channel deal level** = one Performance Pipeline deal per channel; **linked account** = a Windsor ad account confirmed against a channel deal.
+
+## Finishing a ticket
+Before a ticket's pull request is ready, update its GitHub issue so it matches what was actually built: the **Logic baked in** list (every rule the code enforces) and the **QA checklist** (steps on the preview link, each under a minute). Copy the final QA checklist into the pull request too. If the built logic differs from the issue, say so in a comment on the issue.
 
 ## Maintenance
 
