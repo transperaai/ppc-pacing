@@ -1,6 +1,6 @@
 Hey @Joe,
 
-Here's the list of HubSpot additions and changes needed for the pacing tool. I've grouped them by level: the **client level** (the company), the **channel deal level** (each channel's deal in the Performance Pipeline) and the **ticket level** (the tickets under each channel deal).
+Here's the list of HubSpot additions and changes needed for the pacing tool. I've grouped them by level: the **client level** (the company) and the **channel deal level** (each channel's deal in the Performance Pipeline). There's a summary of my questions at the end.
 
 **HubSpot read & write access**
 I currently don't have editor permissions in HubSpot, so I can't see dropdown options and other field settings. Could you give me editor access for this sprint?
@@ -31,10 +31,6 @@ I currently don't have editor permissions in HubSpot, so I can't see dropdown op
    The client's total monthly media budget across all channels.
 
    Reason: it will serve as the agreed point of truth. The tool checks that the channel deal budgets add up to it, and pings the account manager if they don't.
-
-**Ticket level**
-
-No changes. The pacing tool doesn't read or write tickets.
 
 **Data clean-up**
 
