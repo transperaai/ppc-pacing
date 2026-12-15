@@ -1,11 +1,16 @@
-# Runbook: <build name>
+# Runbook: Aperitif PPC Pacing Tool
 
 Kept beside the code and updated by every change that makes a section wrong. A pull request check fails if code changes and neither this file nor the changelog does (unless marked "no docs change" with a reason).
 
 ## 1. Set-up
-- Repo: <owner/repo> · Hosting: <project> · Database: <project> · Sign-in: <service>
-- Where secrets live: <hosting secrets store>. Never in code.
-- How to run locally and in test mode: <steps>
+- Repo: transperaai/ppc-pacing (moving to Aperitif's org later) · Hosting: Vercel Pro, Sydney (preview per branch) · Database: Supabase Pro, Sydney · Sign-in: Supabase Auth with Google
+- Where secrets live: Vercel project environment variables (see `.env.example` for the names). Never in code; gitleaks scans every pull request.
+- Database changes: SQL files in `supabase/migrations/`, applied in order with `supabase db push`.
+- Sign-in rules: Google only. People on `ALLOWED_SIGN_IN_DOMAINS` (default aperitif.agency) get in as Viewer on first sign-in; anyone else must be invited on the Team screen first. Emails in `BOOTSTRAP_ADMIN_EMAILS` become Admin on first sign-in (used once, to create the first Admin).
+- Google sign-in set-up: Google Cloud console → OAuth client (Web), authorised redirect URI `https://<supabase-project>.supabase.co/auth/v1/callback`; paste the client ID and secret into Supabase → Authentication → Providers → Google; add the Vercel production and preview URLs (`https://*-transpera-ai.vercel.app/auth/callback`) to Supabase → Authentication → URL configuration → Redirect URLs.
+- Deactivating someone (Team screen): bans their Supabase auth user so their session can't refresh, and every open page checks in every 30 seconds, so they are signed out within a minute.
+- How to run locally: `pnpm install`, copy `.env.example` to `.env.local` and fill it, `pnpm dev`. Tests: `pnpm test`. Test mode arrives in ticket #3.
+- Dependency updates: pnpm refuses releases under 30 days old (`pnpm-workspace.yaml`). A security fix under 30 days old is taken in the monthly round once it is 7 days old, by adding it to `minimumReleaseAgeExclude` for that release only.
 
 ## 2. Scheduled jobs
 See `maintenance/registers/jobs.md`. To pause a job: <steps>. To run one in test mode: <steps>.
@@ -39,4 +44,4 @@ Keys a program cannot disable (from `maintenance/registers/keys.md`), with the m
 All in `maintenance/registers/`: jobs, sources, keys, credentials, dependencies, limits, features. Acceptance criteria: `maintenance/acceptance-criteria.md`.
 
 ## 9. Rollback
-In the hosting dashboard, promote the previous deployment: <steps>. Then raise an alert so the cause is diagnosed.
+In Vercel → the project → Deployments, open the previous production deployment and choose Promote (Instant Rollback). Then raise an alert so the cause is diagnosed.
