@@ -15,7 +15,7 @@ I currently don't have editor permissions in HubSpot, so I can't see dropdown op
    Reason: the pacing tool reads the channel from this field, so every channel deal needs the right information and identifiers.
 
 2. **Client Channel Budget** (number field)
-   Thanks for adding this. It could be ignorance or a lack of permissions on my side, but I can't see it on existing channel deals.
+   Thanks for adding this. It could be a lack of permissions on my side, but I can't see it on existing channel deals.
 
 3. **PPC Status** (new dropdown: Active / Paused / Ended)
    Also added at the client level (see 4).
