@@ -1,0 +1,153 @@
+<style id="phone">
+/* channel tabs in side panels scroll sideways when they don't fit (any width) */
+.modal.fp .fp-tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin;max-width:100%}
+.modal.fp .fp-tabs>button{flex:none;white-space:nowrap}
+
+/* ================= Phone layout (≤640px), aligned to v5 screens ================= */
+@media (max-width:640px){
+  /* top bar: menu + search on one line; demo controls on a scrollable second line */
+  .top{flex-wrap:wrap;gap:8px;padding:8px 12px}
+  .top .search{flex:1 1 0;min-width:0;order:1}
+  .top .menu-btn{order:0}
+  .top .sp{display:none}
+  .top .chips{order:2;flex:1 0 100%;display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;scrollbar-width:none;padding-bottom:2px}
+  .top .chips::-webkit-scrollbar{display:none}
+  .top .chips>*{flex:none}
+  .top .chips .chip{white-space:nowrap}
+  .top .chip:not(.test) .dot+*{display:inline}
+  .top .user-sw{max-width:170px}
+  .top .chips .chip,.top .chips .in,.top .chips .role-sw button,.top .chips .btn,.top .chips .avatar{min-height:34px;height:34px}
+  .top .chips .role-sw button{padding:0 10px}
+  .content{padding:16px 14px 64px}
+  .page-h h1,.bd-h h1{font-size:24px;line-height:1.2}
+  .page-h{flex-wrap:wrap;gap:10px}
+  .page-h .acts,.page-h>.row{flex-wrap:wrap}
+
+  /* pacing board: status tabs scroll, filters stack, rows become cards */
+  .st-row{flex-wrap:wrap!important;gap:6px!important}
+  .st-tabs{display:flex;overflow-x:auto;flex:1 0 100%;scrollbar-width:none;white-space:nowrap}
+  .st-tabs::-webkit-scrollbar{display:none}
+  .st-tab{flex:none;white-space:nowrap}
+  .st-row .sp{display:none}
+  .q-link{white-space:nowrap}
+  .bd-bar{flex-wrap:wrap;gap:8px}
+  .bd-bar .seg{max-width:100%;overflow-x:auto;flex:1 0 100%}
+  .bd-bar .seg button{flex:none}
+  .bd-bar>select,.bd-bar .in{flex:1 1 140px;min-width:0}
+  .bd-bar .search-s{flex:1 1 160px}
+  .bd-bar .search-s .in{width:100%}
+  .bd-tools{flex-wrap:wrap;gap:6px}
+  .bd-tools .seg{order:3;flex:1 0 100%}
+  .bd-card .scroll{overflow-x:visible}
+  table.bd2:not(.cp-t){min-width:0!important;width:100%;display:block}
+  table.bd2:not(.cp-t) colgroup,table.bd2:not(.cp-t) thead{display:none}
+  table.bd2:not(.cp-t) tbody{display:block}
+  table.bd2:not(.cp-t) tr.bd-row,table.bd2:not(.cp-t) tr.bd-sub{display:grid;grid-template-columns:28px minmax(0,1fr) auto;column-gap:8px;row-gap:6px;align-items:center;padding:12px 10px}
+  table.bd2:not(.cp-t) tr.bd-row>td,table.bd2:not(.cp-t) tr.bd-sub>td{display:block;padding:0!important;border:0!important;min-width:0;width:auto!important}
+  table.bd2:not(.cp-t) tr>td:nth-child(1){grid-row:1/3;align-self:start}
+  table.bd2:not(.cp-t) tr>td:nth-child(2){grid-column:2}
+  table.bd2:not(.cp-t) tr>td:nth-child(3){grid-column:3;text-align:right;white-space:nowrap}
+  table.bd2:not(.cp-t) tr>td:nth-child(4){grid-column:2}
+  table.bd2:not(.cp-t) tr>td:nth-child(5){grid-column:3;text-align:right;white-space:nowrap;font-size:13px;color:var(--fg-2,inherit)}
+  table.bd2:not(.cp-t) tr>td:nth-child(5)::before{content:"Forecast ";color:var(--fg-3,#888)}
+  table.bd2:not(.cp-t) tr>td:nth-child(6){grid-column:2/4}
+  table.bd2:not(.cp-t) tr>td:nth-child(6):has(.muted:only-child){display:none}
+  table.bd2:not(.cp-t) tr.bd-sub{padding-left:18px;background:color-mix(in srgb,var(--surface-sunken) 45%,var(--surface));border-top:1px solid color-mix(in srgb,var(--line,#e5e0dc) 60%,transparent)}
+  table.bd2:not(.cp-t) tr.bd-sub>td,table.bd2:not(.cp-t) tr.bd-row>td{background:transparent!important;line-height:1.4!important}
+  table.bd2:not(.cp-t) tr.bd-row:hover,table.bd2:not(.cp-t) tr.bd-sub[data-href]:hover{background:var(--surface-sunken)}
+  table.bd2:not(.cp-t) tr.bd-row>td:nth-child(6){grid-column:2/4}
+  table.bd2:not(.cp-t) .pp{white-space:nowrap}
+  /* budgets view: rows become cards */
+  table.bv{display:block;min-width:0!important;width:100%}
+  table.bv thead{display:none}
+  table.bv tbody{display:block;border-bottom:1px solid var(--line,#e5e0dc)}
+  table.bv tr.bv-row,table.bv tr.bv-sub{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:12px 10px}
+  table.bv tr>td{display:block;padding:0!important;border:0!important;background:transparent!important;min-width:0}
+  table.bv tr.bv-row>td:nth-child(1){flex:1 1 60%}
+  table.bv tr.bv-row>td:nth-child(2){margin-left:auto}
+  table.bv tr.bv-row>td:nth-child(3){flex-basis:100%;order:3;padding-left:34px!important;display:none}
+  table.bv tr.bv-row>td:nth-child(4){order:4;padding-left:34px!important}
+  table.bv tr.bv-row>td:nth-child(5){order:5}
+  table.bv tr.bv-row>td:nth-child(4):empty{display:none}
+  table.bv tr.bv-row>td:nth-child(4):empty+td{padding-left:34px!important}
+  table.bv tr.bv-row>td:nth-child(6){order:6;margin-left:auto}
+  table.bv tr.bv-sub{padding-left:24px;background:color-mix(in srgb,var(--surface-sunken) 45%,var(--surface));border-top:1px solid color-mix(in srgb,var(--line,#e5e0dc) 60%,transparent)}
+  table.bv tr.bv-sub>td:nth-child(1){flex:1 1 50%}
+  table.bv tr.bv-sub>td:nth-child(2){margin-left:auto}
+  table.bv tr.bv-sub>td:nth-child(3),table.bv tr.bv-sub>td:nth-child(4){flex-basis:100%}
+  table.bv tr.bv-sub>td:nth-child(5),table.bv tr.bv-sub>td:nth-child(6){display:none}
+  .bv-plw{border:0!important;padding:0!important}
+  .bv-tools,.bd-tools{flex-wrap:wrap}
+  /* budget changes */
+  .bc-bar{flex-wrap:wrap;gap:8px}
+  .bc-bar .sp{display:none}
+  .bc-tabs{overflow-x:auto;flex:1 0 100%;flex-wrap:nowrap;scrollbar-width:none}
+  .bc-tabs button{flex:none;white-space:nowrap}
+  .bc-row{display:flex!important;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:14px 12px!important}
+  .bc-row>.bc-who,.bc-row>.bc-c{flex:1 1 0;min-width:0}
+  .bc-row>.bc-t{order:5;flex:1 0 100%;padding-left:20px;min-width:0}
+  .bc-row>.bc-tag{order:6;padding-left:20px}
+  .bc-row>.bc-age{order:7}
+  .bc-row>.bc-tag:empty+.bc-age{padding-left:20px}
+  .bc-row>.btn,.bc-row>button{order:3}
+  .bc-row>span:empty{display:none}
+  /* winners: client + uplift on top, winner and result below */
+  .wn-bar{flex-wrap:wrap;gap:8px}
+  .wn-row.wn-h{display:none}
+  .wn-row{grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"who up" "item item" "res res";gap:8px 12px!important;padding:14px 14px!important}
+  .wn-row>:nth-child(1){grid-area:who}
+  .wn-row>:nth-child(2){grid-area:item}
+  .wn-row>:nth-child(3){grid-area:res}
+  .wn-row>.wn-up{grid-area:up;text-align:right}
+  /* KPI targets page */
+  .ktp-tabs,.kt-tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+  table.ktp{display:block;min-width:0!important;width:100%}
+  table.ktp thead{display:block}
+  table.ktp thead tr{display:flex;align-items:center;gap:10px;padding:8px 12px}
+  table.ktp thead th{display:none;padding:0!important;border:0!important}
+  table.ktp thead th.cb{display:block;width:28px!important}
+  table.ktp thead tr::after{content:"Select all";font-size:13px;color:var(--fg-3,#777)}
+  table.ktp tbody{display:block}
+  table.ktp tbody tr{display:grid;grid-template-columns:28px auto minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:12px;border-top:1px solid var(--border,#e5e0dc)}
+  table.ktp tbody td{display:block;padding:0!important;border:0!important;min-width:0;width:auto!important}
+  table.ktp tbody td:nth-child(1){grid-column:1;grid-row:1}
+  table.ktp tbody td:nth-child(2){grid-column:2/4;grid-row:1}
+  table.ktp tbody td:nth-child(8){grid-column:4;grid-row:1}
+  table.ktp tbody td:nth-child(3){grid-column:2/5;grid-row:2;color:var(--fg-3,#777)}
+  table.ktp tbody td:nth-child(4){display:none}
+  table.ktp tbody td:nth-child(5){grid-column:2;grid-row:3}
+  table.ktp tbody td:nth-child(6){grid-column:3;grid-row:3}
+  table.ktp tbody td:nth-child(7){grid-column:4;grid-row:3;text-align:right}
+  table.ktp tbody td[colspan]{grid-column:1/5}
+  /* client page */
+  .cl-sum{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .cs-m.card{min-height:0}
+  .cs-m .cs-sub{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+  .cs-m .ap-metric-value{font-size:20px!important}
+  .tabs{display:flex;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs>*{flex:none;white-space:nowrap}
+  .seg.ch-tabs{overflow-x:auto;flex-wrap:nowrap;max-width:100%}
+  .seg.ch-tabs button{flex:none}
+  /* campaigns tab: name on its own line, figures in two columns below */
+  .app .cmp_ch,.app .cmp_set,.app .cmp_set.hb{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:10px 12px!important}
+  .app .cmp_ch>.cmp_main,.app .cmp_set>.cmp_main,.app .cmp_ch>.cmp_c:nth-child(4),.app .cmp_set.hb>.cmp_c:nth-child(4){grid-column:1/-1!important}
+  .app .cmp_ch>*,.app .cmp_set>*{min-width:0}
+  .app .cmp_c:empty{display:none}
+  .app .cmp_nest{margin-left:6px!important;padding:4px 10px!important}
+  .app .cmp_ads{margin-left:4px!important;padding-left:8px!important}
+  .app .cmp_ad .cmp_kps{margin-left:0}
+  .app .cmp_card,.app .cmp_camp{padding-left:12px!important;padding-right:12px!important}
+  .app .cmp_tot{padding:14px 12px 0!important}
+  .app .cmp_hd{flex-wrap:wrap}
+  /* less nesting padding on phone */
+  section.card>.card-b{padding:14px 12px!important}
+  .kps{display:flex;flex-direction:row!important;flex-wrap:wrap;gap:4px}
+  .kps .kp{font-size:12px;padding:0 6px}
+  .kps .kp-v{display:none}
+  table.bd2:not(.cp-t) tbody{border-bottom:1px solid var(--line,#e5e0dc)}
+  table.bd2:not(.cp-t) tbody.bd-gh2 tr{display:block;padding:10px}
+  table.bd2:not(.cp-t) tbody.bd-gh2 td{display:block}
+  .kps{flex-wrap:wrap}
+}
+</style>

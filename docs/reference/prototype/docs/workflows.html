@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PPC Pacing workflows and notifications</title>
+<meta name="claude:search" content="A map of every workflow in a PPC pacing and alert tool for an ad agency: who acts, what triggers it, each step, which screen it uses and which Slack notifications it sends, plus a full notification matrix and open questions. Reads like a service blueprint or swimlane catalogue.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working service blueprint for a scoping meeting
+   IDEA: a transit map: each workflow is a line, each step a stop, Slack pings are interchanges
+   PICTURE: step rows coloured by who acts, with Slack and screen stops marked
+   COLOUR and TYPE: navy #0a2540 header band, sky accents, actor colours; Hanken Grotesk
+   LAYOUT: header band, legend, workflow cards by group, notification matrix, questions */
+:root{color-scheme:light dark;--bg:light-dark(#f5f8fc,#0b1522);--card:light-dark(#fff,#111f31);--ink:light-dark(#13243a,#e8f0fa);--mute:light-dark(#5a6f88,#93a9c2);--line:light-dark(#dbe4ef,#22374f);--navy:#0a2540;--sky:#8fd3ff;
+--sys:light-dark(#e6eef7,#1c2c40);--sysi:light-dark(#334a66,#b9cbe0);--am:light-dark(#dff3ea,#123a2b);--ami:light-dark(#0b6b3f,#8fe0b8);--ed:light-dark(#e4ecff,#1a2850);--edi:light-dark(#2347b8,#a9bdff);--lead:light-dark(#f3e6ff,#2e1c45);--leadi:light-dark(#6b2fa3,#d3b3ff);--adm:light-dark(#fff1d6,#3a2a10);--admi:light-dark(#8a5a00,#ffd27a);--sl:light-dark(#ffe3ec,#3d1424);--sli:light-dark(#a3123e,#ff9ab5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;text-wrap:balance;margin:0}
+.band{padding:clamp(24px,4vw,52px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.mute{color:var(--mute)}.scroll{overflow-x:auto}
+html{scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--navy);color:#f3f8ff}
+header h1{font-size:clamp(32px,5vw,48px);font-weight:800}
+header p{color:#b9cde3;max-width:72ch;margin:12px 0 0}
+.nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.nav a{color:#f3f8ff;text-decoration:none;border:1px solid #2a4c74;border-radius:999px;padding:9px 14px;font-size:14px;min-height:40px;display:inline-flex;align-items:center}
+.nav a:hover{background:#163a63}
+.stats{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:20px;font-size:15px;color:#b9cde3}.stats b{color:var(--sky);font-size:22px;margin-right:6px}
+</style>
+<header class="band"><div class="wrap">
+  <div style="font-size:14px;color:#8fb3d6">Aperitif · PPC Pacing Tool · Build 1, phase 1 + change order · draft 10 Dec 2026</div>
+  <h1 style="margin-top:8px">Every workflow, who does it, and every Slack ping it sends</h1>
+  <p>Each workflow is drawn as a user flow: boxes coloured by who acts, diamonds for decisions, pink for Slack messages, dashed for steps outside the app. Screen names are in italics. The step list sits under each diagram. Use this to decide what each dashboard must show first and what can live on a detail screen.</p>
+  <div class="stats" id="stats"></div>
+  <nav class="nav" aria-label="Sections"><a href="#daily">Daily</a><a href="#weekly">Weekly</a><a href="#budgets">Budgets</a><a href="#setup">Setup and admin</a><a href="#ondemand">On demand</a><a href="#system">System</a><a href="#matrix">All notifications</a><a href="#screens">Screens by workflow</a><a href="#questions">Open questions</a></nav>
+</div></header>
+
+<style>
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
+.c-sys{background:var(--sys);color:var(--sysi)}.c-am{background:var(--am);color:var(--ami)}.c-ed{background:var(--ed);color:var(--edi)}.c-lead{background:var(--lead);color:var(--leadi)}.c-adm{background:var(--adm);color:var(--admi)}.c-sl{background:var(--sl);color:var(--sli)}
+.tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;vertical-align:2px;margin-left:6px}
+.t-sow{background:light-dark(#e4ecff,#1a2850);color:light-dark(#2347b8,#a9bdff)}.t-co{background:light-dark(#ffe3ec,#3d1424);color:light-dark(#a3123e,#ff9ab5)}.t-nice{background:light-dark(#eceff3,#24303e);color:light-dark(#5a6f88,#a9bdd1)}.t-q{background:light-dark(#fff1d6,#3a2a10);color:light-dark(#8a5a00,#ffd27a)}
+</style>
+<section class="band" style="padding-bottom:8px"><div class="wrap legend">
+  <span class="mute">Who acts:</span>
+  <span class="chip c-sys">System</span><span class="chip c-am">Account manager</span><span class="chip c-ed">Any Editor</span><span class="chip c-lead">Head of CS / PPC Director</span><span class="chip c-adm">Admin / system owner</span><span class="chip c-sl">Slack message</span><span class="chip" style="background:#fff;color:#3a4a5c;border:1px dashed #8d9bab">Outside the app</span><span class="chip" style="background:#fff8dc;color:#5c4500;border:1px solid #d9b44a">◇ Decision</span>
+  <span class="mute" style="margin-left:8px">Scope:</span><span class="tag t-sow" style="margin:0">SOW</span><span class="tag t-co" style="margin:0">Change order</span><span class="tag t-nice" style="margin:0">Nice to have</span><span class="tag t-q" style="margin:0">Question</span>
+</div></section>
+
+<style>
+.group{padding-top:28px}
+.group>h2{font-size:30px;margin-bottom:6px}
+.wf{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 18px 14px;margin-top:16px}
+.wf h3{font-size:20px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin:6px 0 12px}
+.meta b{color:var(--ink);font-weight:600}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:0}
+ol.steps li{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:12px;align-items:start;padding:9px 0;border-top:1px dashed var(--line);position:relative}
+ol.steps li .who{justify-self:start}
+ol.steps li .scr{font-size:13px;color:var(--mute);white-space:nowrap;text-align:right}
+ol.steps li.sl .txt{font-weight:600}
+.notes{margin-top:10px;font-size:14px;display:grid;gap:4px}
+.notes div::before{content:"→ ";color:var(--mute)}
+.q{background:light-dark(#fff8e8,#2a2010);border-left:3px solid #e0a100;padding:8px 12px;margin-top:10px;font-size:14px}
+.dia{background:#fbfdff;border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;text-align:center;min-height:120px}
+.dia svg{max-width:100%;height:auto}
+.dia .loading{color:#5a6f88;font-size:14px;padding:40px 0}
+.det{margin-top:10px}.det summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:32px;display:flex;align-items:center}
+@media(max-width:700px){.dia svg{max-width:none;min-width:520px}}
+@media(max-width:700px){ol.steps li{grid-template-columns:1fr;gap:4px}ol.steps li .scr{text-align:left}}
+</style>
+<main id="flows" class="band" style="padding-top:0"><div class="wrap" id="groups"></div></main>
+
+<style>
+table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;font-size:14px}
+th,td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--mute);font-weight:600;background:light-dark(#f0f5fb,#14263b);position:sticky;top:0}
+td:first-child{font-weight:600}
+.matrix-filter{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.matrix-filter button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer}
+.matrix-filter button[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-weight:400}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<section id="matrix" class="band" style="background:light-dark(#eaf1f9,#0e1c2c)"><div class="wrap">
+  <h2 style="font-size:30px">Every Slack notification</h2>
+  <p class="mute" style="max-width:72ch">What triggers it, where it posts, who gets tagged, whether it repeats, and what closes it. Channel names are settings: "Pacing" is the new pacing channel, "PPC chat" is the team's existing channel used for budget alerts.</p>
+  <div class="matrix-filter" role="group" aria-label="Filter notifications"><button data-f="all" aria-pressed="true">All</button><button data-f="Immediate">Immediate</button><button data-f="9:00">9:00 summary and threads</button><button data-f="Budget">Budget alerts</button><button data-f="System">System</button></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Notification</th><th>Trigger</th><th>When</th><th>Where</th><th>Who is tagged</th><th>Repeats / escalates</th><th>Closes when</th><th>Scope</th></tr></thead><tbody id="mrows"></tbody></table></div>
+</div></section>
+
+<style>
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin-top:16px}
+.scard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.scard h3{font-size:18px}.scard .who{font-size:13px;color:var(--mute);margin:4px 0 8px}
+.scard ul{margin:0;padding-left:18px;font-size:14px}.scard li{margin:3px 0}
+.bar{height:6px;border-radius:99px;background:var(--line);margin:8px 0 10px;overflow:hidden}.bar i{display:block;height:100%;background:#1d6fd6}
+</style>
+<section id="screens" class="band"><div class="wrap">
+  <h2 style="font-size:30px">Which screens each workflow uses</h2>
+  <p class="mute" style="max-width:72ch">A first cut at what each dashboard is for, worked out from the workflows above. The bar shows how many workflows use the screen. Use this to decide what goes first on each screen and what moves to a detail view.</p>
+  <div class="grid" id="scards"></div>
+</div></section>
+
+<style>
+#questions ol{padding-left:22px;max-width:80ch}#questions li{margin:10px 0}#questions li span{display:block;font-size:14px;color:var(--mute)}
+.copy{margin-top:14px;background:var(--navy);color:#fff;border:0;border-radius:8px;padding:10px 16px;min-height:44px;font:inherit;font-weight:600;cursor:pointer}
+footer{font-size:13px;color:var(--mute)}
+</style>
+<section id="questions" class="band" style="background:light-dark(#fff8e8,#1d1608)"><div class="wrap">
+  <h2 style="font-size:30px">Open questions the workflows raise</h2>
+  <ol id="qlist"></ol>
+  <button class="copy" id="copyQ">Copy questions</button> <span id="copied" class="mute" aria-live="polite"></span>
+</div></section>
+<footer class="band" style="padding-top:12px"><div class="wrap">Built from SOW-2026-APE002, the vision doc, and decisions agreed in chat and Slack on 10 Dec 2026. Default times, thresholds and channels are editable settings.</div></footer>
+
+<script>
+{
+
+const CD=`
+classDef sys fill:#e6eef7,stroke:#9fb3c8,color:#1c2c40
+classDef am fill:#dff3ea,stroke:#6fbf96,color:#0b4d2e
+classDef ed fill:#e4ecff,stroke:#8fa6ef,color:#1b3a99
+classDef lead fill:#f3e6ff,stroke:#c49be8,color:#5a2690
+classDef adm fill:#fff1d6,stroke:#e6b45a,color:#6b4500
+classDef sl fill:#ffe3ec,stroke:#ff7fa4,color:#8e0f37,font-weight:bold
+classDef ext fill:#ffffff,stroke:#8d9bab,stroke-dasharray:5 3,color:#3a4a5c
+classDef dec fill:#fff8dc,stroke:#d9b44a,color:#5c4500
+classDef fin fill:#0a2540,stroke:#0a2540,color:#ffffff
+classDef q fill:#fff8e8,stroke:#e0a100,stroke-dasharray:3 3,color:#6b4500
+classDef nice fill:#eceff3,stroke:#aab4c0,stroke-dasharray:3 3,color:#4a5a6c
+`;
+const DIAG=[
+`flowchart TD
+A["6:00 load starts"]:::sys --> B["Pull yesterday + reload 2 days<br/><i>Windsor.ai</i>"]:::ext
+B --> C{"Load OK for<br/>each channel?"}:::dec
+C -->|No| D["No data alert, tags AM<br/><i>Pacing channel</i>"]:::sl --> E["Figures labelled out of date<br/><i>All screens</i>"]:::sys
+C -->|Yes| F["Calculate pacing, forecast,<br/>KPIs, suggestions in code"]:::sys --> G{"Big HubSpot change<br/>waiting?"}:::dec
+G -->|Yes| H["Use last confirmed budget"]:::sys --> I
+G -->|No| I["Compare with thresholds"]:::sys --> J{"Critical?<br/>overspend, stopped,<br/>no budget"}:::dec
+J -->|Yes| K["Immediate alert, tags AM<br/><i>Pacing channel</i>"]:::sl
+J -->|No| L["Queue for 9:00 summary"]:::sys
+I --> M["Close alerts back in range<br/><i>Alerts</i>"]:::sys`,
+`flowchart TD
+A["9:00 on a weekday"]:::sys --> B["Summary posts<br/><i>Pacing channel</i>"]:::sl --> C["Thread per AM: only their clients,<br/>with flight name + reason"]:::sl
+C --> D["AM reads thread"]:::am --> E{"Anything<br/>off pace?"}:::dec
+E -->|No| Z(["Done"]):::fin
+E -->|Yes| F["Open client link<br/><i>Client page</i>"]:::am --> G["Check chart, flights/Extras,<br/>campaign tree"]:::am --> H{"Is it a plan the<br/>app doesn't know?"}:::dec
+H -->|Yes| I["Add flight or Extra with reason<br/><i>Flight planner</i>"]:::ed --> J
+H -->|No| K["Adjust budgets using suggestions<br/><i>Ad platform</i>"]:::ext --> J["Next morning: recalculated,<br/>alert closes if in range"]:::sys`,
+`flowchart TD
+A["Immediate alert tags AM<br/>ref ID + link<br/><i>Pacing channel</i>"]:::sl --> B["Open client<br/><i>Client page</i>"]:::am --> C{"Expected?"}:::dec
+C -->|Yes| D["Mark known with a note<br/><i>Alerts</i>"]:::am --> Z(["Closed"]):::fin
+C -->|No| E["/pacing refresh for<br/>today's spend so far"]:::am --> F["Find the cause<br/><i>Campaign tree</i>"]:::am
+F --> G["Fix: pause, lower budget, re-enable<br/><i>Ad platform</i>"]:::ext --> H{"Back in range<br/>next load?"}:::dec
+H -->|Yes| I["Alert closes"]:::sys
+H -->|No| J["Stays open<br/>re-ping + escalate? (question)"]:::q`,
+`flowchart TD
+A["Monday after the load"]:::sys --> B["Leave out brand campaigns"]:::sys --> C["Compare each level with its peers<br/>campaign vs channel · ad set vs campaign · ad vs ad set"]:::sys
+C --> D{"Beats peers<br/>by more than 30%?"}:::dec
+D -->|No| X(["Not a winner"]):::fin
+D -->|Yes| E{"Enough volume?<br/>10 conv / $500<br/>ads 5 / $250"}:::dec
+E -->|No| F["Listed as not enough volume<br/><i>Winners</i>"]:::sys
+E -->|Yes| G["Winner badge<br/><i>Winners · Client page</i>"]:::sys --> H["Listed in AM's Monday thread"]:::sl --> I["AM reviews"]:::am --> J{"Scale it?"}:::dec
+J -->|Yes| K["Scale<br/><i>Ad platform</i>"]:::ext
+J -->|No| M(["Leave it; list is rebuilt next Monday"]):::fin`,
+`flowchart TD
+A["Daily, after the load"]:::sys --> B{"KPI switched on?"}:::dec
+B -->|No| X(["Pacing alerts only"]):::fin
+B -->|Yes| C{"Target set?"}:::dec
+C -->|Yes| D["Compare with target<br/>and 4-week average"]:::sys
+C -->|No| E["Baseline only:<br/>compare with 4-week average"]:::sys
+D --> F{"Worse than threshold<br/>2 days running,<br/>above min volume?"}:::dec
+E --> F
+F -->|No| Y(["No alert"]):::fin
+F -->|Yes| G["Listed in AM's 9:00 thread"]:::sl --> H["Check KPI tile + campaign tree<br/><i>Client page</i>"]:::am --> I{"Is the target<br/>wrong?"}:::dec
+I -->|Yes| J["Adjust target<br/><i>Performance</i>"]:::ed
+I -->|No| K["Act<br/><i>Ad platform</i>"]:::ext
+J --> L["Closes when back inside threshold"]:::sys
+K --> L`,
+`flowchart TD
+A["Client agrees a new budget"]:::ext --> B["Open Edit budget<br/><i>Client page / Budgets</i>"]:::ed --> C{"What's changing?"}:::dec
+C -->|Whole client| D["Type the monthly budget<br/>shared across channels in proportion,<br/>adjust any channel"]:::ed --> F
+C -->|One channel| E["Edit the channel's budget lines;<br/>'Change from a date' adds a line;<br/>monthly budget moves by the same"]:::ed --> F
+F["Starts: today or a date"]:::ed --> G{"Big change<br/>for this band?"}:::dec
+G -->|Yes| H["Type the new amount<br/>no pasting"]:::ed --> I
+G -->|No| I["Why (required); tick client approved<br/>if the total changes or split is locked"]:::ed --> J{"Starts today?"}:::dec
+J -->|Yes| K["Write to HubSpot now; spend so far kept,<br/>rest spread over the remaining days"]:::sys --> M
+J -->|No| L["Scheduled, written to HubSpot<br/>on that date"]:::sys --> M
+M["Logged, listed in<br/>next 9:00 summary"]:::sl`,
+`flowchart TD
+A["Someone edits a budget<br/><i>HubSpot</i>"]:::ext --> B["App detects it within 15 min"]:::sys --> C{"Big change<br/>for this client's band?"}:::dec
+C -->|No| D["Applied automatically<br/>same rules as Edit budget"]:::sys --> E["FYI, tags AM<br/><i>Budget alerts channel</i>"]:::sl --> P
+C -->|Yes| F["Held: pacing keeps<br/>the current budget"]:::sys --> G["Alert, tags AM<br/><i>Budget alerts channel</i>"]:::sl --> H{"Confirmed<br/>within 24 h?"}:::dec
+H -->|No| I["Escalate: tags Head of CS<br/>+ PPC Director, remind every 3 days"]:::sl --> J
+H -->|Yes| J["Confirm screen: change, new monthly<br/>budget, why<br/><i>Budget changes</i>"]:::ed --> K{"Keep or confirm?"}:::dec
+K -->|Keep current| L["Old value written<br/>back to HubSpot"]:::sys --> P
+K -->|Confirm| M["Applied today; spend so far kept,<br/>rest spread over remaining days"]:::sys --> P["Logged, listed in<br/>9:00 summary"]:::sl`,
+`flowchart TD
+A["App writes a budget<br/>to HubSpot"]:::sys --> B{"Saved?"}:::dec
+B -->|Yes| Z["Done, logged"]:::sys
+B -->|No| C["Keep the app value;<br/>pacing uses it"]:::sys --> D["Out-of-sync alert, tags AM<br/><i>Budget alerts channel</i>"]:::sl
+D --> E["Shown with the reason in plain words<br/><i>Budget changes</i>"]:::ed --> F{"Permission problem?"}:::dec
+F -->|Yes| G["HubSpot admin gives the app access"]:::ext --> H
+F -->|No| H["Retry"]:::ed --> Z`,
+`flowchart TD
+A["Promo or launch<br/>money on top"]:::am --> B["Open flight planner<br/><i>Client page</i>"]:::ed --> C{"Which job?"}:::dec
+C -->|Add an Extra| D["Name, amount, dates, why,<br/>tick client approved"]:::ed --> F
+C -->|Edit Extras| E["Change or remove an Extra<br/>ended ones read-only"]:::ed --> F
+F["Channel + monthly budget move<br/>by the same amount"]:::sys --> G{"Big change?"}:::dec
+G -->|Yes| H["Type the amount"]:::ed --> I
+G -->|No| I["Saved, written to HubSpot,<br/>FYI in budget alerts channel"]:::sl --> K["Pacing + forecast follow the plan;<br/>Extra name + reason in Slack status lines"]:::sl`,
+`flowchart TD
+A["Extra's end date passes"]:::sys --> B{"Campaigns<br/>linked?"}:::dec
+B -->|Yes| C["Exact spent vs planned"]:::nice
+B -->|No| D["Combined shortfall,<br/>labelled combined"]:::sys
+C --> E["One line: Extra ended,<br/>$X underspent<br/><i>Summary + AM thread</i>"]:::sl
+D --> E
+E --> F["Rest of month paced<br/>on the normal budget only"]:::sys --> G["Closed Extra kept on client page"]:::sys`,
+`flowchart TD
+A["Midnight on the 1st"]:::sys --> B["Normal budget carries over;<br/>last month's Extras end"]:::sys --> C{"Scheduled changes<br/>for this month?"}:::dec
+C -->|Yes| D["Apply + write to HubSpot"]:::sys --> E
+C -->|No| E{"Spent last month<br/>but no budget now?"}:::dec
+E -->|Yes| F["Budget missing<br/><i>9:00 summary</i>"]:::sl --> G["Set the budget"]:::ed --> H
+E -->|No| H["Plan this month's Extras<br/><i>Flight planner</i>"]:::am
+Q["Nudge on the 25th? (question)"]:::q -.-> H`,
+`flowchart TD
+A["Client set up with budgets + AM<br/><i>HubSpot</i>"]:::ext --> B["App reads the client"]:::sys --> C["Connect ad accounts<br/><i>Windsor.ai</i>"]:::ext
+C --> D["Map accounts to client + channel<br/><i>Clients & accounts</i>"]:::ed --> E["Split mode; band, currency,<br/>time zone"]:::ed --> F["Apply KPI template,<br/>targets where known<br/><i>Performance</i>"]:::ed
+F --> G{"First month<br/>even?"}:::dec
+G -->|No| H["Plan flights<br/><i>Flight planner</i>"]:::ed --> I
+G -->|Yes| I(["Live from next load"]):::fin`,
+`flowchart TD
+A["New account appears<br/><i>Windsor.ai</i>"]:::ext --> B["Flagged, spend not paced"]:::sys --> C["Listed in 9:00 summary<br/>every day"]:::sl --> D{"Belongs to<br/>a client?"}:::dec
+D -->|Yes| E["Map to client + channel<br/><i>Clients & accounts</i>"]:::ed --> F(["Paced from next load"]):::fin
+D -->|No| G["Mark ignored"]:::ed --> H(["No more flags"]):::fin`,
+`flowchart TD
+A["New client or<br/>objective changes"]:::am --> B["Open KPI grid,<br/>filter to my clients<br/><i>Performance</i>"]:::ed --> C{"Know the<br/>targets?"}:::dec
+C -->|Yes| D["Switch KPIs on, set targets,<br/>pick main KPI"]:::ed
+C -->|Not yet| E["Apply template,<br/>baseline only"]:::ed
+D --> F["Logged"]:::sys
+E --> F
+F --> G["Add or tune targets later"]:::ed`,
+`flowchart TD
+A["Client pauses or leaves"]:::ext --> B{"What's changing?"}:::dec
+B -->|Pause| C["Status: paused"]:::ed
+B -->|Leaving| D["Status: offboarding / churned"]:::ed
+B -->|Short break| E["Mute until a date (question)"]:::q
+C --> F["Pacing alerts stop,<br/>history kept"]:::sys
+D --> F
+E --> F
+F --> G{"Spend appears<br/>anyway?"}:::dec
+G -->|Yes| H["Spend with no budget alert"]:::sl
+G -->|No| Z(["Quiet"]):::fin`,
+`flowchart TD
+S["Staff change"]:::adm --> A{"What happened?"}:::dec
+A -->|New starter| B["Invite by Google email,<br/>set role, link Slack<br/><i>Team</i>"]:::adm
+A -->|AM leaves| C["Reassign their clients<br/><i>HubSpot</i>"]:::ext --> D["App follows the new AM"]:::sys --> E["Deactivate leaver,<br/>signs them out<br/><i>Team</i>"]:::adm
+A -->|Lead changes| F["Update escalation contacts<br/><i>Settings</i>"]:::adm`,
+`flowchart TD
+A["Too many or too few alerts"]:::adm --> B["Open Settings"]:::adm --> C{"For whom?"}:::dec
+C -->|Everyone| D["Global"]:::adm
+C -->|A client size| E["Size band"]:::adm
+C -->|One client| F["Client or client + channel"]:::ed
+D --> G["Saved + logged;<br/>shows where values come from"]:::sys
+E --> G
+F --> G
+G --> H{"Made it worse?"}:::dec
+H -->|Yes| I["One-click restore"]:::adm
+H -->|No| Z(["Done"]):::fin
+U["UAT: track alerts per AM per day"]:::q -.-> A`,
+`flowchart TD
+A["Question about a client"]:::am --> B{"What do you need?"}:::dec
+B -->|Status| C["/pacing or /performance<br/>client or manager"]:::am
+B -->|Today's spend| D["/pacing refresh client"]:::am
+B -->|Anything else| E["/pacing ask ..."]:::am --> F["AI answer, figures checked<br/>against the database"]:::sys
+C --> G["Reply with dashboard link"]:::sl
+D --> G
+F --> G
+G --> H["Open for detail<br/><i>Client page</i>"]:::am
+X["/updatebudget → refused, on purpose"]:::fin`,
+`flowchart TD
+A["Weekly check or<br/>before a meeting"]:::lead --> B["Attention count, spend vs<br/>expected, forecast<br/><i>Portfolio</i>"]:::lead --> C{"Anything<br/>stand out?"}:::dec
+C -->|No| Z(["Done"]):::fin
+C -->|Yes| D["Filter by AM or channel"]:::lead --> E["Open client: plan + reasons<br/><i>Client page</i>"]:::lead
+B --> F["Check escalated changes<br/><i>Budget changes</i>"]:::lead --> G["Nudge AM or confirm"]:::lead`,
+`flowchart TD
+A["Every run checked by<br/>the maintenance agent"]:::sys --> B{"Problem?"}:::dec
+B -->|No| Z(["Fine"]):::fin
+B -->|Yes| C["AI looks at the cause"]:::sys --> D["Alert system owner<br/>+ Transpera in warranty"]:::sl --> E["Run diagnose: fix brief"]:::adm --> F{"Approve fix?"}:::dec
+F -->|Yes| G["Fix applied, tests run"]:::adm
+F -->|No| H["Paid help or wait"]:::adm`,
+`flowchart TD
+A["Something is badly wrong"]:::adm --> B["Type CUT OFF<br/><i>System health</i>"]:::adm --> C["System paused, users signed out,<br/>keys disabled"]:::sys --> D{"Safe to resume?"}:::dec
+D -->|Not yet| C
+D -->|Yes| E["Admin switches back on"]:::adm`
+];
+
+window.__DIAG=DIAG;window.__CD=CD;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const A={sys:['System','c-sys'],am:['Account manager','c-am'],ed:['Any Editor','c-ed'],lead:['Head of CS / PPC Dir.','c-lead'],adm:['Admin','c-adm'],sl:['Slack','c-sl']};
+const T={sow:['SOW','t-sow'],co:['Change order','t-co'],nice:['Nice to have','t-nice']};
+const tag=k=>k?`<span class="tag ${T[k][1]}">${T[k][0]}</span>`:'';
+/* step: [actor, text, screen, scopeTag] */
+const groups=[
+ {id:'daily',t:'Daily',wf:[
+  {t:'Morning data load and checks',tg:'sow',who:'System',trig:'6:00 am every day',freq:'Daily',steps:[
+   ['sys','Pull yesterday from Windsor.ai for every mapped account, and reload the 2 days before','—'],
+   ['sys','Check every load: missing, empty or out of date stops the run for that channel','System health'],
+   ['sl','No data alert straight away, tagging the client\'s AM','Pacing channel'],
+   ['sys','Work out pacing, forecasts, KPIs and suggestions in code (flight-aware)','—'],
+   ['sys','Open new alerts, close ones that no longer apply','Alerts'],
+   ['sl','Immediate alerts: critical overspend, spend stopped, spend with no budget','Pacing channel']],
+   notes:['Old figures are always labelled out of date on every screen','Pacing keeps the current budget while a big HubSpot change waits for confirmation']},
+  {t:'9:00 summary and AM threads',tg:'sow',who:'System → each AM',trig:'9:00 am (setting)',freq:'Weekdays',steps:[
+   ['sl','Summary posts: clients needing attention, counts by status, confirmed budget changes, Extras that ended','Pacing channel'],
+   ['sl','One thread reply per AM listing only their clients: pacing, performance, flight name and reason','Pacing channel thread'],
+   ['am','Read thread, click a client link','Client page'],
+   ['am','Check pacing chart, flight/Extra plan and campaign drill-down','Client page → channel tab'],
+   ['am','Change budgets in the ad platform, using the suggested daily budgets','Ad platform (outside app)'],
+   ['sys','Next morning: status recalculated; alert closes if back in range','Alerts']],
+   notes:['Status lines inside a flight read: "Saltbush · Meta · Overpacing +7% · Flight: Christmas push (15–24 Dec), front-loading"']},
+  {t:'Respond to an immediate pacing alert',tg:'sow',who:'Account manager',trig:'Critical overspend, spend stopped, no data, or spend with no budget',freq:'As it happens',steps:[
+   ['sl','Message tags the AM with reference ID and dashboard link','Pacing channel'],
+   ['am','Open the client, find the cause: which campaign, budget vs needed','Client page → campaign tree'],
+   ['am','Optional: /pacing refresh [client] for today\'s spend so far','Slack'],
+   ['am','Fix in the ad platform (pause, lower budget, re-enable)','Ad platform'],
+   ['am','Mark the alert as known, with a note, if it\'s expected','Alerts'],
+   ['sys','Alert closes on the next load once back in range','Alerts']],
+   q:'Should a critical pacing alert re-ping if it\'s still open after 1–2 days, like budget alerts do every 3 days? And should it escalate to a lead?'},
+ ]},
+ {id:'weekly',t:'Weekly',wf:[
+  {t:'Monday winners scan',tg:'sow',who:'System → AM',trig:'Monday, after the morning load',freq:'Weekly',steps:[
+   ['sys','Scan the last 14 days: campaigns vs channel average (brand excluded), ad sets vs their campaign, ads vs their ad set','—','co'],
+   ['sys','Apply minimum volume: 10 conv / $500 (ad level 5 / $250)','—','co'],
+   ['sl','Winners listed in each AM\'s Monday thread','Pacing channel thread'],
+   ['am','Review winners with what they were compared against','Winners · Client page badges'],
+   ['am','Scale in the ad platform if it makes sense','Ad platform'],
+   ['sys','Next Monday the list is rebuilt; no outcome tracking in Build 1','Winners']]},
+  {t:'Performance alert (KPI drift)',tg:'sow',who:'System → AM',trig:'A KPI worse than target or its 4-week average beyond threshold, 2 days in a row',freq:'As it happens',steps:[
+   ['sys','Check each switched-on KPI daily (baseline-only KPIs compare to their own average)','—'],
+   ['sl','Listed in the AM\'s 9:00 thread','Pacing channel thread'],
+   ['am','Open the client, look at the KPI tile and the campaign tree for the cause','Client page'],
+   ['am','Act in the ad platform, or adjust the target if it\'s wrong','Ad platform · KPI targets'],
+   ['sys','Closes when the KPI is back inside its threshold','Alerts']]},
+ ]},
+ {id:'budgets',t:'Budgets',wf:[
+  {t:'Change a budget in the app',tg:'co',who:'Any Editor',trig:'Client agrees a new budget',freq:'Rare',steps:[
+   ['ed','Open Edit budget on the client','Client page / Pacing board (Budgets view)'],
+   ['ed','What\'s changing? Whole client (monthly budget shared across channels in proportion, adjustable) or one channel (edit its budget lines; "Change from a date" adds a consecutive line; monthly budget moves by the same amount)','Edit budget'],
+   ['ed','Starts: today or a date','Edit budget'],
+   ['ed','Big change for the client\'s band? Type the new amount (no pasting)','Edit budget'],
+   ['ed','Why (required). Tick "client approved" if the total changes or the split is locked','Edit budget'],
+   ['sys','Write to HubSpot (now, or on the start date); spend so far kept, rest spread over the remaining days, including across a channel\'s periods','Change log'],
+   ['sl','Listed in the next 9:00 summary','Pacing channel']]},
+  {t:'Budget changed in HubSpot',tg:'co',who:'Anyone in HubSpot → Editor confirms big ones',trig:'A HubSpot budget field changes',freq:'Rare',steps:[
+   ['sys','Detect the change (webhook or check every 15 min) and turn it into app values with the Edit budget rules','—'],
+   ['sys','Small change (under the client band\'s big-change rule): applied automatically, logged as "Applied automatically"','Change log'],
+   ['sl','Small change: FYI in the budget-alerts channel, tagging the AM','Budget alerts channel'],
+   ['sys','Big change: held, pacing keeps the current budget','Budget changes'],
+   ['sl','Big change: alert in the budget-alerts channel, tagging the AM','Budget alerts channel'],
+   ['ed','Confirm screen: the change, what the monthly budget becomes, why (required). Keep current (old value written back) or Confirm','Budget changes'],
+   ['lead','After 24 h unconfirmed: escalation @-mentions Head of CS and PPC Director; reminder every 3 days','Budget alerts channel'],
+   ['sl','Listed in the 9:00 summary','Pacing channel']],
+   notes:['No conflict handling: the app writes to HubSpot within seconds. If both change the same field before a sync, the latest change wins and both are logged']},
+  {t:'HubSpot write fails',tg:'co',who:'System → Editor',trig:'A write to HubSpot is refused or fails',freq:'Rare',steps:[
+   ['sys','Keep the app value; pacing uses it','—'],
+   ['sl','Out-of-sync alert, tagging the AM','Budget alerts channel'],
+   ['ed','See the reason in plain words; if it\'s a permission problem, a HubSpot admin gives the app access','Budget changes'],
+   ['ed','Retry the write','Budget changes'],
+   ['sys','Logged','Change log']]},
+  {t:'Plan Extras',tg:'co',who:'Any Editor (usually the AM)',trig:'Promo or launch money on top of the normal budget',freq:'As needed',steps:[
+   ['ed','Open the flight planner for a channel','Client page → Flight planner'],
+   ['ed','Add an Extra: name, amount, dates, why, tick "client approved"','Flight planner'],
+   ['ed','Or Edit Extras: change or remove one (ended Extras are read-only)','Flight planner'],
+   ['sys','The channel and monthly budget move by the same amount; big change → type the amount','Flight planner'],
+   ['sys','Saved, written to HubSpot, logged','Change log'],
+   ['sl','FYI in the budget-alerts channel','Budget alerts channel'],
+   ['ed','Link campaigns to the Extra with tick boxes','Flight planner','nice'],
+   ['sys','Pacing line and forecast follow the plan from now on','Client page']],
+   notes:['Normal-budget amounts are changed in Edit budget, not the planner','Every Extra and its reason is visible to the whole team, not just the AM']},
+  {t:'Extra ends',tg:'co',who:'System',trig:'An Extra\'s end date passes',freq:'As it happens',steps:[
+   ['sys','Close the Extra: spent vs planned (combined unless campaigns are linked)','Client page'],
+   ['sl','One line: "Extra \'2027 launch\' ended · $2,140 underspent" in the summary and AM thread','Pacing channel'],
+   ['sys','Rest of the month paced on the normal budget only; shortfall not carried forward','—']]},
+  {t:'Month rollover (1st of the month)',tg:'co',who:'System → AMs',trig:'Midnight on the 1st',freq:'Monthly',steps:[
+   ['sys','Normal budget carries over; last month\'s Extras end','Pacing board (Budgets view)'],
+   ['sys','Scheduled next-month changes applied and written to HubSpot','Change log'],
+   ['sys','Budget missing check: anything that spent last month with no budget now','Alerts'],
+   ['sl','Budget missing listed in the 9:00 summary','Pacing channel'],
+   ['ed','Plan this month\'s Extras','Flight planner']],
+   q:'Do the AMs want a heads-up a few days before month end ("plan January flights for 6 clients")?'},
+ ]},
+ {id:'setup',t:'Setup and admin',wf:[
+  {t:'One-off budget sheet import',tg:'sow',who:'Admin',trig:'Go-live, to bring the existing budget sheet in',freq:'Once',steps:[
+   ['ed','Upload the budget sheet on the import card','Clients & accounts'],
+   ['sys','Preview: rows matched to clients and channels, problems listed (unknown client, missing channel)','Clients & accounts'],
+   ['ed','Fix or skip problems, then confirm','Clients & accounts'],
+   ['sys','Budgets loaded and logged; check them in the Budgets view','Pacing board (Budgets view)']]},
+  {t:'New client',tg:'sow',who:'Editor',trig:'Client signed; ad accounts connected in Windsor.ai',freq:'2–3 a month',steps:[
+   ['ed','Connect the client\'s ad accounts in Windsor.ai','Windsor.ai (outside app)'],
+   ['sys','Next daily load: the app captures the new account under Needs mapping; no matching client, so "Looks like a new client"','Clients & accounts'],
+   ['ed','Add as new client: name filled from the account, HubSpot company found by name with its monthly budget','Clients & accounts'],
+   ['ed','Pick the AM (and backup), then Add and map account','Clients & accounts'],
+   ['sys','Client created with its HubSpot link and budget; account mapped; both logged','Change log'],
+   ['ed','Map the client\'s other accounts (suggested from the name)','Clients & accounts'],
+   ['sys','Client page shows "Waiting for data" until the first load at 6:00 am','Client page'],
+   ['ed','Apply a KPI template, add targets where known','KPI targets','co'],
+   ['ed','Plan flights if the first month isn\'t even','Flight planner']]},
+  {t:'Add a client before its accounts are in Windsor',tg:'sow',who:'Editor',trig:'Client signed, ad accounts not connected yet',freq:'Occasional',steps:[
+   ['ed','Clients & accounts, Clients tab: Add client','Clients & accounts'],
+   ['ed','Name, HubSpot company (search by name or ID, shows the monthly budget), AM and backup','Clients & accounts'],
+   ['sys','Client created with its HubSpot link and budget; logged','Change log'],
+   ['sys','Client page shows "Waiting for data" with a setup checklist','Client page'],
+   ['sys','When its accounts reach Windsor, they show under Needs mapping with this client suggested','Clients & accounts'],
+   ['ed','Map them; pacing starts from the next load at 6:00 am','Clients & accounts']]},
+  {t:'Archive a client who has left',tg:'sow',who:'Admin',trig:'Contract ended (client usually Offboarding or Churned first)',freq:'1–2 a month',steps:[
+   ['ed','Set status to Offboarding while the last spend runs out','Clients & accounts'],
+   ['adm','Edit the client, then Archive client','Clients & accounts'],
+   ['adm','Read what happens (leaves every list, no alerts, accounts unmapped and ignored, history kept); add a reason','Clients & accounts'],
+   ['sys','Removed from the board, Budgets view, KPI targets, Winners and Slack; ad accounts unmapped and ignored; logged','Change log'],
+   ['sys','Listed under Clients & accounts, Archived; its page shows the reason and history','Clients & accounts']]},
+  {t:'Restore an archived client',tg:'sow',who:'Admin',trig:'Client comes back',freq:'Rare',steps:[
+   ['adm','Clients & accounts, Archived: Restore (or Restore client on its page)','Clients & accounts'],
+   ['sys','Back on every list with its budget lines; its ad accounts mapped again; logged','Change log'],
+   ['ed','Check the budget in HubSpot and the status','Client page']]},
+  {t:'Unmapped account appears',tg:'sow',who:'System → Editor',trig:'A Windsor.ai account not linked to a client',freq:'As it happens',steps:[
+   ['sys','Flag it; its spend isn\'t paced','Clients & accounts'],
+   ['sl','Listed in the 9:00 summary every day until mapped','Pacing channel'],
+   ['ed','Map to the suggested client, pick another, add as a new client, or ignore','Clients & accounts'],
+   ['sys','Spend joins pacing from the next load','—']]},
+  {t:'Set and maintain KPI targets',tg:'sow',who:'Any Editor',trig:'New client, new objective, or a target that\'s wrong',freq:'Ongoing (Aperitif\'s task)',steps:[
+   ['ed','Open KPI targets on the Incomplete tab, filter to my clients','KPI targets'],
+   ['ed','Tick clients and apply the client type template, or press Set up on one client','KPI targets','co'],
+   ['ed','In the panel: main KPI per channel, targets, alert rules; reason required','KPI targets'],
+   ['sys','Every change logged','Change log']]},
+  {t:'Client paused, offboarded or muted',tg:'sow',who:'Any Editor',trig:'Client pauses or leaves',freq:'Monthly-ish',steps:[
+   ['ed','Edit the client: change status (paused / offboarding / churned) or set "mute until"','Clients & accounts'],
+   ['sys','Alerts stop for that client; history kept','Alerts'],
+   ['sys','Spend while paused or churned still flags "spend with no budget"','Alerts']],
+   q:'Should "mute until" exist, or is changing status enough?'},
+  {t:'Team change (new starter or AM leaves)',tg:'sow',who:'Admin',trig:'Staff change',freq:'Occasional',steps:[
+   ['adm','Invite by Google email, set role, link Slack user','Team'],
+   ['adm','Reassign clients to a new AM (in HubSpot; app follows)','HubSpot / Clients & accounts','co'],
+   ['adm','Turn Escalation contact on or off in the row','Team'],
+   ['adm','Deactivate leavers (signs them out)','Team']]},
+  {t:'Change a setting',tg:'sow',who:'Admin (Editors for client-level)',trig:'Too many or too few alerts, new rule',freq:'Occasional',steps:[
+   ['adm','Change a threshold at global, size band, client or client+channel level','Settings'],
+   ['sys','See where a value comes from ("inherited from Large band")','Settings'],
+   ['sys','Every change logged; one-click restore','Settings → history']],
+   notes:['UAT note: count alerts per AM per day; above ~5 a day, raise thresholds']},
+ ]},
+ {id:'ondemand',t:'On demand',wf:[
+  {t:'Quick check in Slack',tg:'sow',who:'Anyone',trig:'A question about a client',freq:'Any time',steps:[
+   ['am','/pacing, /pacing [client] or /pacing [manager]','Slack'],
+   ['am','/performance (same forms) for KPIs vs targets','Slack'],
+   ['am','/pacing refresh [client] for today\'s spend so far (may be up to 6 h old)','Slack'],
+   ['am','/pacing ask "…" plain-English question; figures checked against the database','Slack'],
+   ['am','Follow the link for detail','Client page']],
+   notes:['No /updatebudget command, on purpose']},
+  {t:'Leadership and team overview',tg:'sow',who:'Head of CS, PPC Director, Joe',trig:'Weekly check, or before a meeting',freq:'Weekly',steps:[
+   ['lead','Pacing board: how many clients need attention, spend vs expected, forecast','Pacing board'],
+   ['lead','Filter by AM or channel','Pacing board'],
+   ['lead','Check big HubSpot changes waiting and anything escalated','Budget changes'],
+   ['lead','Open any client to read the plan and reasons (no campaign detail needed)','Client page']]},
+ ]},
+ {id:'system',t:'System',wf:[
+  {t:'Something breaks',tg:'sow',who:'System → system owner',trig:'Failed run, missed job, stale data, AI spend cap',freq:'Rare',steps:[
+   ['sys','Maintenance agent checks every run; AI only once a problem is found','System health'],
+   ['sl','Alert to the system owner (and Transpera during the warranty)','System owner DM / channel'],
+   ['adm','Run diagnose: gets a fix brief','Slack / System health'],
+   ['adm','Approve any fix; the agent never changes code on its own','—']]},
+  {t:'Emergency cut-off',tg:'sow',who:'Admin',trig:'Something is badly wrong',freq:'Hopefully never',steps:[
+   ['adm','Type CUT OFF to confirm','System health'],
+   ['sys','System pauses, signs users out, disables its keys (monitoring stops)','—'],
+   ['adm','Switch back on when ready','System health']]},
+ ]}
+];
+const notes=[
+ ['No data','Connector failed or account sent nothing for yesterday','Immediate','Pacing','Client\'s AM','—','Next good load','sow','Immediate'],
+ ['Critical overspend','> +15% vs line, or forecast > 110%','Immediate','Pacing','Client\'s AM','None yet (question 1)','Back in range on a load','sow','Immediate'],
+ ['Spend stopped','No spend yesterday, budget left, spent in prior 3 days','Immediate','Pacing','Client\'s AM','None yet (question 1)','Spend resumes','sow','Immediate'],
+ ['Spend with no budget','Spend on a client+channel with no budget','Immediate','Pacing','Client\'s AM','None yet','Budget added or spend stops','sow','Immediate'],
+ ['Daily summary','Every weekday at 9:00','9:00','Pacing','—','Daily','—','sow','9:00'],
+ ['AM thread','With the summary','9:00','Pacing (thread)','Each AM','Daily','—','sow','9:00'],
+ ['Underpacing / overpacing','Outside the on-track band','9:00','AM thread','In thread','Daily while open','Back in range','sow','9:00'],
+ ['Critical underpacing','Below −25%','9:00','AM thread, highlighted','In thread','Daily while open','Back in range','sow','9:00'],
+ ['Performance alert','KPI drift for 2 days','9:00','AM thread','In thread','Daily while open','KPI back inside threshold','sow','9:00'],
+ ['Winners','Monday scan','Monday 9:00','AM thread','In thread','Weekly','—','sow','9:00'],
+ ['Unmapped account','New Windsor account not linked','9:00','Pacing summary','—','Daily until mapped','Mapped or ignored','sow','9:00'],
+ ['Budget missing','Day 1, spent last month, no budget','9:00 on the 1st','Pacing summary','—','Daily until set','Budget added','sow','9:00'],
+ ['Confirmed budget changes','Any confirmed change since last summary','9:00','Pacing summary','—','Once','—','co','9:00'],
+ ['Extra ended','Extra end date passes','9:00','Summary + AM thread','In thread','Once','—','co','9:00'],
+ ['Big HubSpot change','A HubSpot budget change over the client band\'s big-change rule','Immediate','PPC chat','Client\'s AM','Escalate at 24 h; remind every 3 days','Confirmed or kept','co','Budget'],
+ ['Small HubSpot change (FYI)','A HubSpot budget change under the big-change rule, applied automatically','Immediate','PPC chat','Client\'s AM','Once','—','co','Budget'],
+ ['Escalation','Big HubSpot change unconfirmed for 24 h','Immediate','PPC chat','Head of CS, PPC Director (setting)','Remind every 3 days','Confirmed or kept','co','Budget'],
+ ['Reminder','Still open after 3 days','Every 3 days','PPC chat','AM + escalation contacts','Every 3 days','Confirmed or kept','co','Budget'],
+ ['Budget out of sync','HubSpot write failed','Immediate','PPC chat','Client\'s AM','Same as big change','Retried','co','Budget'],
+ ['New campaign, link to Extra?','New campaign during an active Extra','Immediate','AM thread','Client\'s AM','Once','Linked or dismissed','nice','Budget'],
+ ['System problem','Failed run, missed job, stale data, AI cap','Immediate','System owner','System owner (+ Transpera in warranty)','Daily review on a bad day','Fixed','sow','System'],
+ ['Weekly maintenance report','Regression, security scan, key expiry','Weekly','System owner','System owner','Weekly','—','sow','System']
+];
+const qs=[
+ ['Should critical pacing alerts re-ping and escalate if still open after 1–2 days?','Today only budget-change alerts re-ping (every 3 days). A critical overspend could sit open with no follow-up.'],
+ ['Who covers a client when the AM is on leave?','Option: a backup AM per client who is tagged instead, or tagged too.'],
+ ['Should alerts post on weekends, or wait for Monday?','The summary is weekdays only; immediate alerts currently go out any day.'],
+ ['Month-end planning nudge?','e.g. on the 25th: "6 of your clients had flights or Extras this month; plan January".'],
+ ['Is "mute until" needed, or is client status enough?',''],
+ ['Budget changes: should the AM be the default confirmer of big HubSpot changes, with any Editor as fallback?','Currently any Editor can confirm.'],
+ ['Where should system alerts go: a DM to the system owner, or a private channel?',''],
+ ['Do leads want a weekly digest instead of opening the portfolio?','e.g. Monday: clients off pace all week, escalations, budget changes. Could be a Slack post.']
+];
+const groupsEl=document.getElementById('groups');
+let nSteps=0,nSl=0;
+let wi=0;
+groupsEl.innerHTML=groups.map(g=>`<section class="group" id="${g.id}"><h2>${esc(g.t)}</h2>${g.wf.map(w=>{nSteps+=w.steps.length;nSl+=w.steps.filter(s=>s[0]==='sl').length;const i=wi++;return `<article class="wf"><h3>${esc(w.t)}${tag(w.tg)}</h3>
+ <div class="meta"><span><b>Who:</b> ${esc(w.who)}</span><span><b>Trigger:</b> ${esc(w.trig)}</span><span><b>How often:</b> ${esc(w.freq)}</span></div>
+ <div class="dia" data-i="${i}" role="img" aria-label="Flow diagram: ${esc(w.t)}"><div class="loading">Drawing the flow…</div></div>
+ <details class="det"><summary>Step list with screens</summary><ol class="steps">${w.steps.map(s=>`<li class="${s[0]==='sl'?'sl':''}"><span class="who chip ${A[s[0]][1]}">${A[s[0]][0]}</span><span class="txt">${esc(s[1])}${tag(s[3])}</span><span class="scr">${s[2]==='—'?'':esc(s[2])}</span></li>`).join('')}</ol></details>
+ ${w.notes?`<div class="notes">${w.notes.map(n=>`<div>${esc(n)}</div>`).join('')}</div>`:''}
+ ${w.q?`<div class="q"><b>Question:</b> ${esc(w.q)}</div>`:''}</article>`}).join('')}</section>`).join('');
+const nWf=groups.reduce((a,g)=>a+g.wf.length,0);
+document.getElementById('stats').innerHTML=`<span><b>${nWf}</b>workflows</span><span><b>${notes.length}</b>Slack notification types</span><span><b>${nSteps}</b>steps</span>`;
+
+const mrows=document.getElementById('mrows');
+function renderM(f){mrows.innerHTML=notes.filter(n=>f==='all'||n[8]===f).map(n=>`<tr><td>${esc(n[0])}</td><td>${esc(n[1])}</td><td>${esc(n[2])}</td><td>${esc(n[3])}</td><td>${esc(n[4])}</td><td>${esc(n[5])}</td><td>${esc(n[6])}</td><td>${tag(n[7])}</td></tr>`).join('')}
+renderM('all');
+document.querySelector('.matrix-filter').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('.matrix-filter button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderM(b.dataset.f)});
+
+/* screens: count workflows touching each screen */
+const scr={};
+groups.forEach(g=>g.wf.forEach(w=>{const set=new Set(w.steps.map(s=>s[2].split(/ → | \/ | · /)[0].trim()).filter(x=>x&&x!=='—'));set.forEach(x=>{(scr[x]=scr[x]||[]).push(w.t)})}));
+const purpose={
+ 'Client page':['Account managers (main), anyone reading a plan','Where the work happens: Plan & pacing, Campaigns, KPIs, Activity (open alerts and history) and Settings (this client\'s overrides).'],
+
+ 'Budget changes':['Editors, leads','Big HubSpot changes waiting for confirmation, and HubSpot write errors. Scheduled and done tabs.'],
+ 'Alerts':['AMs, leads','Open alerts with reference IDs; mark known, history.'],
+ 'Flight planner':['AMs','Add and edit Extras on top of the normal budget, with reasons.'],
+ 'Edit budget':['Editors','Change the whole client budget or one channel, from today or a date, with the big-change check.'],
+ 'KPI targets':['AMs, leads','Setup progress (Complete / Incomplete per client), bulk template, pop-up per client with Overall and channel tabs.'],
+ 'Winners':['AMs','Monday winners with what they beat.'],
+ 'Clients & accounts':['Editors','Clients tab (who looks after each client, edit pop-up, Add client), Ad accounts tab (Needs mapping, mapped accounts), Budget sheet import.'],
+ 'Alerts log':['Everyone','Every alert with its reference: Open, Known and Closed tabs. A row opens the client\'s Activity tab.'],
+ 'Change log':['Everyone','One row per change (when, client, old → new, who, status); View opens before/after, why and details, with Restore for settings.'],
+ 'Settings':['Admins','Every threshold and rule, layered.'],
+ 'System health':['System owner','Loads, sync, AI spend, cut-off.'],
+ 'Team':['Admins','Role cards, one row per person with role, clients, Account manager and Escalation toggles; Edit pop-up for the rest.'],
+ 'Pacing board':['Everyone','Pacing view: who needs attention. Budgets view: the budget register next to what\'s set in the ad platforms, with HubSpot sync.']
+};
+const max=Math.max(...Object.values(scr).map(a=>a.length));
+const order=Object.keys(purpose).filter(k=>scr[k]).sort((a,b)=>scr[b].length-scr[a].length);
+document.getElementById('scards').innerHTML=order.map(k=>`<div class="scard"><h3>${esc(k)}</h3><div class="who">${esc(purpose[k][0])} · used in ${scr[k].length} workflow${scr[k].length>1?'s':''}</div><div class="bar" aria-hidden="true"><i style="width:${scr[k].length/max*100}%"></i></div><p style="margin:0 0 8px;font-size:14px">${esc(purpose[k][1])}</p><ul>${scr[k].map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`).join('');
+
+document.getElementById('qlist').innerHTML=qs.map(q=>`<li>${esc(q[0])}${q[1]?`<span>${esc(q[1])}</span>`:''}</li>`).join('');
+document.getElementById('copyQ').addEventListener('click',async()=>{const t=qs.map((q,i)=>`${i+1}. ${q[0]}`).join('\n');try{await navigator.clipboard.writeText(t);document.getElementById('copied').textContent='Copied'}catch(e){document.getElementById('copied').textContent='Copy blocked here; select the text instead'}});
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+{
+const boxes=[...document.querySelectorAll('.dia')];
+if(!window.mermaid){boxes.forEach(b=>b.querySelector('.loading').textContent='The diagram library did not load; the step list below has the same flow.');}
+else{
+  mermaid.initialize({startOnLoad:false,securityLevel:'loose',theme:'base',flowchart:{htmlLabels:true,curve:'basis',useMaxWidth:true,nodeSpacing:28,rankSpacing:36},
+    themeVariables:{fontFamily:'Hanken Grotesk, system-ui, sans-serif',fontSize:'14px',lineColor:'#7a8ea6',primaryTextColor:'#13243a',edgeLabelBackground:'#fbfdff'}});
+  (async()=>{for(const b of boxes){const i=+b.dataset.i;try{const {svg}=await mermaid.render('d'+i,window.__DIAG[i]+'\n'+window.__CD);b.innerHTML=svg}catch(e){b.querySelector('.loading').textContent='This diagram could not be drawn; see the step list below.';console.warn(e)}}})();
+}
+}
+</script>
+</body>
+</html>

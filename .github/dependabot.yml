@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"   # also covers pnpm lockfiles
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 30         # ordinary updates wait 30 days (does not apply to security updates)
+    open-pull-requests-limit: 5
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 30
