@@ -1,11 +1,17 @@
-# Runbook: <build name>
+# Runbook: Aperitif PPC Pacing Tool
 
 Kept beside the code and updated by every change that makes a section wrong. A pull request check fails if code changes and neither this file nor the changelog does (unless marked "no docs change" with a reason).
 
 ## 1. Set-up
-- Repo: <owner/repo> · Hosting: <project> · Database: <project> · Sign-in: <service>
-- Where secrets live: <hosting secrets store>. Never in code.
-- How to run locally and in test mode: <steps>
+- Repo: transperaai/ppc-pacing (moving to Aperitif's org later) · Hosting: Vercel Pro, Sydney (preview per branch) · Database: Supabase Pro, Sydney · Sign-in: Supabase Auth with Google
+- Where secrets live: Vercel project environment variables (see `.env.example` for the names). Never in code; gitleaks scans every pull request.
+- Database changes: SQL files in `supabase/migrations/`, applied in order with `supabase db push`.
+- Sign-in rules: Google only. People on `ALLOWED_SIGN_IN_DOMAINS` (default aperitif.agency) get in as Viewer on first sign-in; anyone else must be invited on the Team screen first. Emails in `BOOTSTRAP_ADMIN_EMAILS` become Admin on first sign-in (used once, to create the first Admin).
+- Google sign-in set-up: Google Cloud console → OAuth client (Web), authorised redirect URI `https://<supabase-project>.supabase.co/auth/v1/callback`; paste the client ID and secret into Supabase → Authentication → Providers → Google; add the Vercel production and preview URLs (`https://*-transpera-ai.vercel.app/auth/callback`) to Supabase → Authentication → URL configuration → Redirect URLs.
+- Temporary Google client (to swap before go-live): the OAuth client lives in Transpera's own Google Cloud project for now, because we have no access to Aperitif's. Its consent screen is "External"; publish it ("In production") or only listed test users can sign in. Basic scopes (email, profile) need no Google review. Swap: create a Web OAuth client in Aperitif's Google Cloud (consent screen "Internal"), paste its ID and secret into Supabase → Authentication → Providers → Google, test a sign-in, then delete the old client. No code change and no one loses access, because users are matched by email.
+- Deactivating someone (Team screen): bans their Supabase auth user so their session can't refresh, and every open page checks in every 30 seconds, so they are signed out within a minute.
+- How to run locally: `pnpm install`, copy `.env.example` to `.env.local` and fill it, `pnpm dev`. Tests: `pnpm test`. Test mode arrives in ticket #3.
+- Dependency updates: pnpm refuses releases under 30 days old (`pnpm-workspace.yaml`). A security fix under 30 days old is taken in the monthly round once it is 7 days old, by adding it to `minimumReleaseAgeExclude` for that release only.
 
 ## 2. Scheduled jobs
 See `maintenance/registers/jobs.md`. To pause a job: <steps>. To run one in test mode: <steps>.
@@ -39,4 +45,18 @@ Keys a program cannot disable (from `maintenance/registers/keys.md`), with the m
 All in `maintenance/registers/`: jobs, sources, keys, credentials, dependencies, limits, features. Acceptance criteria: `maintenance/acceptance-criteria.md`.
 
 ## 9. Rollback
-In the hosting dashboard, promote the previous deployment: <steps>. Then raise an alert so the cause is diagnosed.
+In Vercel → the project → Deployments, open the previous production deployment and choose Promote (Instant Rollback). Then raise an alert so the cause is diagnosed.
+
+## 10. Handover to Aperitif's accounts
+Built on Transpera's accounts for now. At handover, move each piece in this order, then test a sign-in end to end on production. Nobody loses access, because app users are matched by email.
+
+Current set-up: Supabase project `ppc-pacing` (ref `trlerrzghbznesqnhthf`, Sydney) in the Transpera AI org · Vercel project `ppc-pacing` in Transpera's team · Sentry project `ppc-pacing` in the `transpera` org · Google OAuth client in Transpera's Google Cloud (External consent screen).
+
+1. **Google sign-in.** In Aperitif's Google Cloud, set the consent screen to "Internal" and create a Web OAuth client with the redirect URI `https://trlerrzghbznesqnhthf.supabase.co/auth/v1/callback` (unchanged by the Supabase transfer, since the project ref stays). Paste its ID and secret into Supabase → Authentication → Providers → Google, test a sign-in, then delete Transpera's client.
+2. **Supabase.** Supabase → Project settings → General → Transfer project, to Aperitif's org (the person transferring must be Owner of both orgs; check Aperitif's org is on Pro first). The URL, keys, data and auth users carry over, so no env var changes. Then remove Transpera's members from Aperitif's org if they no longer need access.
+3. **Repository.** Transfer transperaai/ppc-pacing to Aperitif's GitHub org, then reconnect the Git repository in Vercel → Project → Settings → Git.
+4. **Vercel.** Vercel → Project → Settings → General → Transfer, to Aperitif's team (Pro). Afterwards check: every variable in `.env.example` is still set for production and preview; domains are attached and verified; preview URLs follow the new team's pattern, so update `https://*-<team>.vercel.app/auth/callback` in Supabase → Authentication → URL configuration and the Site URL.
+5. **Sentry.** Create a Next.js project in Aperitif's Sentry org (history in Transpera's project stays behind). In Vercel, replace `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` with the new project's values, redeploy, and check a test error arrives. Then delete Transpera's project.
+6. **Rotate every key.** Supabase: roll the service role key (and JWT secret if anon is rolled), update `SUPABASE_SERVICE_ROLE_KEY` in Vercel. Revoke the Transpera Sentry auth token. Re-issue any Slack, Windsor, HubSpot and OpenRouter keys under Aperitif's accounts. Record each in `maintenance/registers/keys.md` and `credentials.md`.
+7. Redeploy production, sign in as the first Admin, and check the sign-in log shows it.
+8. **Deferred QA from ticket #1:** sign in with a real aperitif.agency Google account that has not been invited. It should land on the Pacing board as a Viewer without an invite, and the sign-in log should show it. This couldn't be tried before handover because no aperitif.agency account was available; automated tests cover it until then.

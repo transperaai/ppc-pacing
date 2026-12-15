@@ -1,0 +1,8 @@
+# A21: stay one step behind on releases. pnpm will not install a version
+# published less than 30 days ago (43200 minutes). Security fixes are taken
+# after 7 days in the monthly dependency round (see docs/RUNBOOK.md).
+minimumReleaseAge: 43200
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
+  - unrs-resolver

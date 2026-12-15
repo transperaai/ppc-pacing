@@ -2,7 +2,7 @@
 
 Daily pacing and performance alerts for every PPC client and channel, in a dashboard and in Slack. Built by Transpera AI under SOW-2026-APE002 (Build 1, phase 1), with the Transpera maintenance agent kit.
 
-Status: planning. No application code yet.
+Status: building. Next.js (TypeScript) app in `src/`, database migrations in `supabase/migrations/`, tests in `tests/`. Set-up steps: `docs/RUNBOOK.md` §1.
 
 | Where | What |
 | --- | --- |
