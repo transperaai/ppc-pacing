@@ -1,4 +1,8 @@
 import type { Role } from "@/lib/auth/permissions";
+import type { Client } from "@/lib/clients";
+import type { RunResult } from "@/lib/runs/outcome";
+import type { SettingValue } from "@/lib/settings/catalogue";
+import type { StoredSetting, Target } from "@/lib/settings/resolve";
 
 /** A person in the Team list (F-23). Invited people have no authUserId until they first sign in. */
 export type AppUser = {
@@ -59,6 +63,87 @@ export interface Settings {
   allowedDomains(): Promise<string[]>;
 }
 
+export type ChangeSource = "app" | "hubspot" | "system";
+
+/** One row of the change log (F-22). Append-only: a restore is a new row pointing at the one it undid. */
+export type ChangeEntry = {
+  id: number;
+  at: string;
+  source: ChangeSource;
+  actorId: string | null;
+  actorName: string;
+  /** What kind of thing changed: "setting" now; budgets, links, statuses and KPI targets in later tickets. */
+  kind: string;
+  /** "changed", "removed" (back to the normal value) or "restored". */
+  action: "changed" | "removed" | "restored";
+  subject: string;
+  scopeLabel: string;
+  clientId: string | null;
+  before: unknown;
+  after: unknown;
+  reason: string;
+  settingKey: string | null;
+  settingTarget: Target | null;
+  /** The row this one restored. */
+  restoresId: number | null;
+  /** The later row that restored this one, if any. */
+  restoredById: number | null;
+};
+
+export type SettingSave = {
+  key: string;
+  target: Target;
+  /** null removes the value at this scope, so the next one down applies. */
+  value: SettingValue | null;
+  actor: { id: string; name: string };
+  reason: string;
+  subject: string;
+  scopeLabel: string;
+  clientId: string | null;
+  restoresId?: number | null;
+};
+
+export interface SettingsStore {
+  list(): Promise<StoredSetting[]>;
+  /** Writes the value and its change-log row together; returns the log row. */
+  save(input: SettingSave): Promise<ChangeEntry>;
+}
+
+export interface ChangeLog {
+  list(filter?: { source?: ChangeSource; limit?: number }): Promise<ChangeEntry[]>;
+  get(id: number): Promise<ChangeEntry | null>;
+}
+
+export interface ClientStore {
+  list(): Promise<Client[]>;
+  get(id: string): Promise<Client | null>;
+}
+
+export type Run = {
+  id: number;
+  job: string;
+  startedAt: string;
+  finishedAt: string | null;
+  result: RunResult;
+  recordCount: number | null;
+  expectsRecords: boolean;
+  message: string | null;
+  isTest: boolean;
+};
+
+export interface RunStore {
+  start(input: { job: string; expectsRecords: boolean; isTest: boolean }): Promise<Run>;
+  finish(id: number, input: { result: Exclude<RunResult, "running">; recordCount: number; message: string | null }): Promise<Run>;
+  list(limit?: number): Promise<Run[]>;
+}
+
+export type ErrorReport = { step: string; userId?: string | null; input?: unknown };
+
+export interface ErrorReporter {
+  /** Send to Sentry with the step, user, version and masked input. */
+  report(error: unknown, ctx: ErrorReport): void;
+}
+
 /** Everything a server handler touches outside itself. Real ones in supabase-deps.ts. */
 export type Deps = {
   currentAuthUser(): Promise<{ id: string; email: string } | null>;
@@ -66,4 +151,9 @@ export type Deps = {
   signInLog: SignInLog;
   authAdmin: AuthAdmin;
   settings: Settings;
+  settingsStore: SettingsStore;
+  changeLog: ChangeLog;
+  clients: ClientStore;
+  runs: RunStore;
+  errors: ErrorReporter;
 };

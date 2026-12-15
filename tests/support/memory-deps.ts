@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { Role } from "@/lib/auth/permissions";
 import type { AppUser, Deps, NewAppUser, SignInLogEntry, UserPatch } from "@/server/deps";
+import { memoryRecords } from "./memory-records";
 
 export function memoryDeps(opts: { allowedDomains?: string[] } = {}) {
   const rows = new Map<string, AppUser>();
@@ -10,6 +11,7 @@ export function memoryDeps(opts: { allowedDomains?: string[] } = {}) {
   const revokedSessions: string[] = [];
   const discardedAuthUsers: string[] = [];
   let current: { id: string; email: string } | null = null;
+  const records = memoryRecords();
 
   const users = {
     async findById(id: string) {
@@ -67,6 +69,7 @@ export function memoryDeps(opts: { allowedDomains?: string[] } = {}) {
       discardAuthUser: async (id) => void discardedAuthUsers.push(id),
     },
     settings: { allowedDomains: async () => opts.allowedDomains ?? ["aperitif.agency"] },
+    ...records.stores,
   };
 
   return {
@@ -75,6 +78,7 @@ export function memoryDeps(opts: { allowedDomains?: string[] } = {}) {
     log: signInLog,
     revokedSessions,
     discardedAuthUsers,
+    records,
     /** Add a person who has signed in before (so has an auth user). */
     seed(u: { email: string; role: Role; active?: boolean }) {
       const id = randomUUID();
