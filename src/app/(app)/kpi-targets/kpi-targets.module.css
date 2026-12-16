@@ -21,7 +21,7 @@
 @media (max-width: 720px) {
   .bar { flex-direction: column; align-items: stretch; }
   .filters { flex-wrap: wrap; }
-  /* On a phone: client, status and the button; the channel icons show what's missing. */
+  /* On a phone: the client and its button (Set up while incomplete); greyed channel icons show what is missing. */
   .wide { display: none; }
   .table { min-width: 0; }
 }

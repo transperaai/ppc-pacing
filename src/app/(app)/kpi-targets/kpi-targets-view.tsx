@@ -117,7 +117,7 @@ export function KpiTargetsView({ rows, canEdit }: { rows: KpiTargetRow[]; canEdi
                 <th className={styles.wide}>Type</th>
                 <th className={styles.wide}>Main KPI</th>
                 <th className={styles.wide}>Channels</th>
-                <th>Status</th>
+                <th className={styles.wide}>Status</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
@@ -155,7 +155,7 @@ export function KpiTargetsView({ rows, canEdit }: { rows: KpiTargetRow[]; canEdi
                         {r.have} of {r.of}
                       </span>
                     </td>
-                    <td>
+                    <td className={styles.wide}>
                       {r.complete ? <Pill status="on-track">Complete</Pill> : <span title={`${missing.map((c) => c.label).join(", ")} need${missing.length === 1 ? "s" : ""} a main KPI`}><Pill status="over">Incomplete</Pill></span>}
                     </td>
                     <td className={tableStyles.num}>
