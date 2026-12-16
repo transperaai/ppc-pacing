@@ -3,6 +3,7 @@
 //        budget match (Meta's cents converted to dollars, Microsoft's daily cap as is).
 // AC-03: every check from ticket #5 applies per channel, and one channel failing leaves
 //        the others loading.
+import { noDataAlerts } from "../support/no-data-alerts";
 import { describe, expect, it } from "vitest";
 import { fakeWindsorResponse, META_CENTS_SCENARIO, type ConnectorRow } from "@/lib/test-mode/fake-windsor";
 import { SEED } from "@/lib/test-mode/seed";
@@ -245,7 +246,7 @@ describe("AC-03 · scenario 4: a failure on one channel leaves the others runnin
     expect(easy).toEqual({ google_ads: "ok", meta: "no_data", microsoft: "ok", linkedin: "ok", chatgpt: "ok" });
     // Only that one client channel stopped; the other Meta clients loaded.
     expect(results.filter((r) => r.state === "no_data").map((r) => `${r.clientName} ${r.channel}`)).toEqual(["easyaml.com meta"]);
-    const alerts = await deps.alerts.list({ status: "open" });
+    const alerts = await noDataAlerts(deps, { status: "open" });
     expect(alerts.map((a) => [a.clientId, a.channel, a.accountManager])).toEqual([[EASYAML.id, "meta", "Shrishti"]]);
     expect(campaignSpend(deps, account("easyaml.com", "meta"))).toBe(before); // kept, labelled out of date
     const feeds = await deps.feeds.list();
@@ -289,7 +290,7 @@ describe("AC-03: every check from ticket #5 applies per channel", () => {
         expect(own.every((r) => r.state === "no_data" && r.reason!.includes(words))).toBe(true);
         expect(results.filter((r) => r.channel !== channel).every((r) => r.state === "ok")).toBe(true);
         expect(stored(deps).map(({ loadedAt: _, ...m }) => m).filter((m) => m.channel === channel)).toEqual(before.filter((m) => m.channel === channel));
-        const alerts = await deps.alerts.list({ status: "open" });
+        const alerts = await noDataAlerts(deps, { status: "open" });
         expect(alerts.every((a) => a.channel === channel)).toBe(true);
         expect(alerts).toHaveLength(own.length);
       });

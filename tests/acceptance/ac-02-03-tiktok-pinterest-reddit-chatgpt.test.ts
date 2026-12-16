@@ -3,6 +3,7 @@
 //        status and current budget match (Reddit's micros converted; lifetime budgets kept as lifetime).
 // AC-03: every check from ticket #5 applies per channel, and one channel failing leaves the others loading.
 // AC-09 (fallback case): ChatGPT ads with no budget set paces on HubSpot's budget and shows no suggestion.
+import { noDataAlerts } from "../support/no-data-alerts";
 import { describe, expect, it } from "vitest";
 import { fakeWindsorResponse, TIKTOK_LIFETIME_SCENARIO, type ConnectorRow } from "@/lib/test-mode/fake-windsor";
 import { SEED } from "@/lib/test-mode/seed";
@@ -236,7 +237,7 @@ describe("AC-03: every check from ticket #5 applies per channel", () => {
         expect(own.every((r) => r.state === "no_data" && r.reason!.includes(words))).toBe(true);
         expect(results.filter((r) => r.channel !== channel).every((r) => r.state === "ok")).toBe(true);
         expect(stored(deps).map(({ loadedAt: _, ...m }) => m).filter((m) => m.channel === channel)).toEqual(before.filter((m) => m.channel === channel));
-        const alerts = await deps.alerts.list({ status: "open" });
+        const alerts = await noDataAlerts(deps, { status: "open" });
         expect(alerts.every((a) => a.channel === channel)).toBe(true);
         expect(alerts).toHaveLength(own.length);
       });

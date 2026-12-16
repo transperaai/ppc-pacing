@@ -395,47 +395,85 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     },
   };
 
+  const strip = ({ isTest: _, ...rest }: Alert & { isTest: boolean }): Alert => ({ ...rest });
   const alertStore: AlertStore = {
     open: async (a) => {
       const t = await testMode();
-      const existing = alerts.find((x) => x.isTest === t && x.clientId === a.clientId && x.channel === a.channel && x.type === a.type && x.status !== "closed");
+      const existing = alerts.find(
+        (x) => x.isTest === t && x.clientId === a.clientId && x.channel === a.channel && (x.accountId ?? null) === (a.accountId ?? null) && x.type === a.type && x.status !== "closed",
+      );
       if (existing) {
-        existing.detail = a.detail;
-        const { isTest: _, ...rest } = existing;
-        return { alert: rest, created: false };
+        Object.assign(existing, {
+          detail: a.detail,
+          title: a.title,
+          accountManager: a.accountManager,
+          route: a.route ?? "immediate",
+          severity: a.severity ?? "high",
+          lastSeenAt: clock.now.toISOString(),
+          timesSeen: existing.timesSeen + 1,
+        });
+        return { alert: strip(existing), created: false };
       }
-      const alert = {
+      const alert: Alert & { isTest: boolean } = {
         id: alerts.length + 1,
         ref: `${a.prefix}-${++alertSeq}`,
         type: a.type,
         clientId: a.clientId,
         channel: a.channel,
+        accountId: a.accountId ?? null,
         accountManager: a.accountManager,
         title: a.title,
         detail: a.detail,
-        status: "open" as const,
+        status: "open",
+        route: a.route ?? "immediate",
+        severity: a.severity ?? "high",
         openedAt: clock.now.toISOString(),
+        lastSeenAt: clock.now.toISOString(),
+        timesSeen: 1,
+        knownAt: null,
+        knownBy: null,
+        knownNote: null,
         closedAt: null,
         closedReason: null,
+        closedBy: null,
         isTest: t,
       };
       alerts.push(alert);
-      const { isTest: _, ...rest } = alert;
-      return { alert: rest, created: true };
+      return { alert: strip(alert), created: true };
     },
     close: async (q) => {
       const t = await testMode();
       const a = alerts.find((x) => x.isTest === t && x.clientId === q.clientId && x.channel === q.channel && x.type === q.type && x.status !== "closed");
       if (!a) return null;
       Object.assign(a, { status: "closed", closedAt: clock.now.toISOString(), closedReason: q.reason });
-      const { isTest: _, ...rest } = a;
-      return rest;
+      return strip(a);
+    },
+    closeById: async (id, q) => {
+      const t = await testMode();
+      const a = alerts.find((x) => x.isTest === t && x.id === id && x.status !== "closed");
+      if (!a) return null;
+      Object.assign(a, { status: "closed", closedAt: clock.now.toISOString(), closedReason: q.reason, closedBy: q.by });
+      return strip(a);
+    },
+    markKnown: async (id, q) => {
+      const t = await testMode();
+      const a = alerts.find((x) => x.isTest === t && x.id === id && x.status === "open");
+      if (!a) return null;
+      if (!q.note.trim()) throw new Error("note required");
+      Object.assign(a, { status: "known", knownAt: clock.now.toISOString(), knownBy: q.by, knownNote: q.note });
+      return strip(a);
+    },
+    get: async (id) => {
+      const t = await testMode();
+      const a = alerts.find((x) => x.isTest === t && x.id === id);
+      return a ? strip(a) : null;
     },
     list: async (f = {}) => {
       const t = await testMode();
+      const statuses = f.status === undefined ? null : Array.isArray(f.status) ? f.status : [f.status];
       return alerts
-        .filter((a) => a.isTest === t && (!f.status || a.status === f.status) && (!f.clientId || a.clientId === f.clientId))
-        .map(({ isTest: _, ...a }) => a)
+        .filter((a) => a.isTest === t && (!statuses || statuses.includes(a.status)) && (!f.clientId || a.clientId === f.clientId))
+        .map(strip)
         .reverse();
     },
   };

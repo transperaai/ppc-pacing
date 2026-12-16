@@ -32,7 +32,7 @@ export default async function BoardPage() {
     pacingWorld(deps),
     globalThresholds(deps),
   ]);
-  const noData = alerts.filter((a) => a.type === "no_data");
+  const noData = alerts.filter((a): a is typeof a & { clientId: string } => a.type === "no_data" && a.clientId !== null);
   const day = world.today;
 
   const rows: BoardClient[] = world.clients.map(({ client: c, channels, liveLines: allDeals }) => {
