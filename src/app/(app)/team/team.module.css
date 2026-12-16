@@ -1,6 +1,21 @@
 .stack { display: flex; flex-direction: column; gap: var(--space-5); }
-.invite { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
-.inviteField { flex: 1 1 280px; max-width: 420px; }
+.roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+@media (max-width: 900px) { .roles { grid-template-columns: minmax(0, 1fr); } }
+.roleCard { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); cursor: pointer; transition: border-color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out); }
+.roleCard:hover { border-color: var(--border-strong); }
+.roleCard:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.roleCard[aria-pressed="true"] { border-color: var(--brand-ink); background: var(--brand-tint); }
+.roleHead { display: flex; align-items: center; gap: var(--space-2); }
+.roleName { font: var(--text-label); color: var(--ink); }
+.roleCount { font: var(--text-small); min-width: 20px; height: 20px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--ink-muted); }
 .person { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .personText { min-width: 0; }
 .personName { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font: var(--text-label); }
+.you { font: var(--text-small); color: var(--ink-muted); }
+.summary { margin-right: auto; align-self: center; }
+.roleList { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.legend { font: var(--text-label); margin-bottom: var(--space-2); padding: 0; }
+.roleOption { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); cursor: pointer; }
+.roleOption[data-on] { border-color: var(--brand-ink); background: var(--brand-tint); }
+.roleOption input { margin-top: 3px; accent-color: var(--brand); }
+.danger { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--border); }

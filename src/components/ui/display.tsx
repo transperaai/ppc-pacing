@@ -72,10 +72,12 @@ export function Card({ title, description, actions, padded = true, as: Tag = "se
 /**
  * A card that starts closed and opens on click, for things kept for the record but out of
  * the way, such as the "Not active" list. Built on <details>, so it works without script.
+ * With `flush` it sits at the foot of another card instead.
  */
-export function Collapsible({ title, count, description, children }: { title: ReactNode; count?: number; description?: ReactNode; children: ReactNode }) {
+export function Collapsible({ title, count, description, flush, children }: { title: ReactNode; count?: number; description?: ReactNode; flush?: boolean; children: ReactNode }) {
+  // flush: the last part of a card (such as Team's "Deactivated" list), not a card of its own.
   return (
-    <details className={cx(styles.card, styles.collapsible)}>
+    <details className={cx(flush ? styles.collapsibleFlush : styles.card, styles.collapsible)}>
       <summary className={styles.collapsibleHead}>
         <ChevronRight size={16} className={styles.collapsibleChevron} aria-hidden />
         <span className={styles.cardTitle}>{title}</span>

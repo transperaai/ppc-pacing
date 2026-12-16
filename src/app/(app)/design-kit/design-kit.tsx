@@ -2,14 +2,14 @@
 import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import {
-  Badge, Button, Card, Collapsible, DetailList, LinkTabs, Textarea, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
+  Badge, Button, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
   MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, Tag, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
 import { TestModeBanner } from "@/components/test-mode-banner";
 import styles from "./kit.module.css";
 
-const SECTIONS = ["Colours", "Type", "Spacing", "Radius and shadow", "Motion", "Buttons", "Fields", "Status", "Stat tiles", "Progress", "Tables", "Tabs", "Menus and dialogs", "Feedback", "Channels"];
+const SECTIONS = ["Colours", "Type", "Spacing", "Radius and shadow", "Motion", "Buttons", "Fields", "Status", "Stat tiles", "Progress", "Tables", "Tabs", "List toolbars", "Section nav", "Menus and dialogs", "Feedback", "Channels"];
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, "-");
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
@@ -32,6 +32,7 @@ export function DesignKit() {
   const toast = useToast();
   const [sw, setSw] = useState(true);
   const [filter, setFilter] = useState("all");
+  const [seg, setSeg] = useState<"mine" | "all">("all");
   const [dialog, setDialog] = useState(false);
   const [replay, setReplay] = useState(0);
 
@@ -239,7 +240,30 @@ export function DesignKit() {
           ]}
         />
         <p className={styles.note}>Link tabs look the same but are links, for a filter kept in the address (like the Change log&apos;s source filter).</p>
-        <LinkTabs label="Filter changes (sample)" tabs={[{ href: "/design-kit", label: "All", current: true }, { href: "/design-kit?source=app", label: "App", current: false }, { href: "/design-kit?source=hubspot", label: "HubSpot", current: false }]} />
+        <LinkTabs label="Filter changes (sample)" tabs={[{ href: "/design-kit", label: <>All <TabCount>20</TabCount></>, current: true }, { href: "/design-kit?source=app", label: <>App <TabCount>13</TabCount></>, current: false }, { href: "/design-kit?source=hubspot", label: <>HubSpot <TabCount>5</TabCount></>, current: false }]} />
+      </Section>
+
+      <Section title="List toolbars" description="From the prototype: filters on the left; the count, search and main action on the right. Segmented switches flip between views of one list (Mine / All AMs). Inset, the toolbar sits inside a card above its table.">
+        <Toolbar
+          start={<><Segmented label="Whose clients (sample)" items={[{ label: "Mine", current: seg === "mine", onSelect: () => setSeg("mine") }, { label: "All AMs", current: seg === "all", onSelect: () => setSeg("all") }]} /><Select aria-label="Status (sample)" defaultValue="" style={{ width: 180 }}><option value="">Any status</option><option>Active</option></Select></>}
+          end={<><Count>8 clients</Count><SearchField placeholder="Search clients" aria-label="Search clients (sample)" /></>}
+        />
+        <Card padded={false} as="div">
+          <Toolbar inset start={<Count>9 active</Count>} end={<SearchField size="sm" placeholder="Search people" aria-label="Search people (sample)" />} />
+          <p className={styles.note} style={{ padding: "var(--space-4)" }}>The table goes here.</p>
+          <Collapsible flush title="Deactivated" count={1}>
+            <p className={styles.note} style={{ padding: "0 var(--space-5) var(--space-4)" }}>A flush collapsible closes off a card, like Team&apos;s deactivated people.</p>
+          </Collapsible>
+        </Card>
+      </Section>
+
+      <Section title="Section nav" description="From the prototype's Settings: the groups on the left, the chosen group on the right. Each group is a link, so the choice survives a reload. A count marks groups with changed values.">
+        <SectionNav
+          label="Settings groups (sample)"
+          groups={[[{ href: "/design-kit#section-nav", label: "Pacing", count: 1, current: true }, { href: "/design-kit?g=connections#section-nav", label: "Connections and safety", current: false }], [{ href: "/design-kit?g=overrides#section-nav", label: "Overrides", count: 2, current: false }]]}
+        >
+          <Card as="div" title="Pacing" description="When a client counts as off pace, and what gets flagged."><p className={styles.note}>The group&apos;s settings go here.</p></Card>
+        </SectionNav>
       </Section>
 
       <Section title="Menus and dialogs" description="Menus for a short list of actions; dialogs for a focused task or a confirmation.">

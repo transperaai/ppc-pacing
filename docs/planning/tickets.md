@@ -10,7 +10,7 @@ Each ticket below becomes one GitHub issue. Sections:
 - **QA checklist**: what you (or Joe) click through on the preview link before merging, each under a minute.
 - **Covers / Blocked by**.
 
-**Design:** every ticket builds its screens from the design system (`docs/design-system.md`): tokens, `@/components/ui` and the app shell, checked on the Design kit page. "What to build" names the kit components a screen uses; a ticket that needs a new component adds it to the kit in the same PR. Pacing status in tables is a pill, never a small bar; the big `ProgressBar` is for the client page. QA checklists include a quick look at new screens in dark mode and at phone width.
+**Design:** every ticket lays its screens out exactly as the matching prototype screen (placement, order, grouping, controls, columns; map and reference shots in `docs/reference/prototype/screens/`) and builds them from the design system (`docs/design-system.md`): tokens, `@/components/ui` and the app shell, checked on the Design kit page. The PR shows each built screen next to its prototype screen and lists any departure from the prototype's layout, with the reason, for Austin to approve. "What to build" names the kit components a screen uses; a ticket that needs a new component adds it to the kit in the same PR. Pacing status in tables is a pill, never a small bar; the big `ProgressBar` is for the client page. QA checklists include a quick look at new screens in dark mode and at phone width.
 
 Terminology: **client level** = HubSpot company; **channel deal level** = one Performance Pipeline deal per channel; **linked account** = a Windsor ad account confirmed against a channel deal.
 

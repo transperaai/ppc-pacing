@@ -82,6 +82,8 @@ button.tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset
 
 /* Collapsible: a card that starts closed (the "Not active" list). */
 .collapsible { overflow: hidden; }
+.collapsibleFlush { border-top: 1px solid var(--border); }
+.collapsibleCount::before { content: "("; } .collapsibleCount::after { content: ")"; }
 .collapsibleHead { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-5); cursor: pointer; list-style: none; user-select: none; }
 .collapsibleHead::-webkit-details-marker { display: none; }
 .collapsibleHead:hover { background: var(--surface-sunken); }
