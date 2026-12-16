@@ -95,7 +95,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           </span>
         }
         description={`${client.accountManager ?? "No AM in HubSpot"} · ${money(client.totalBudget)} a month in HubSpot`}
-        actions={can(user.role, "clients.write") && v.active ? <MuteDialog clientId={client.id} name={client.name} current={client.muteUntil ?? null} today={today} linked={linked} /> : undefined}
+        actions={can(user.role, "clients.write") && v.active ? <MuteDialog clientId={client.id} name={client.name} current={client.muteUntil ?? null} today={today} /> : undefined}
       />
       <div className={styles.stack}>
         {!v.active && (
