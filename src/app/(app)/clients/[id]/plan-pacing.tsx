@@ -1,6 +1,8 @@
 import { BarChart3, Pencil } from "lucide-react";
 import { Button, Card, ChannelIcon, Notice, Pending, Pill, ProgressBar, SplitBar } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
+import { LinePill } from "@/components/client-bits";
+import { lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
 import { addDays, feedLabel } from "@/lib/windsor-load";
@@ -101,7 +103,8 @@ export async function PlanPacing({ deps, client, deals }: { deps: Deps; client: 
                     {CHANNEL_LABELS[d.channel!]}
                   </h3>
                   <span className={styles.muted}>{money(budget)} budget</span>
-                  {feed.label === "Up to date" ? <Pending title={SOON.pace}>Pace</Pending> : <Pill status={feed.tone}>{feed.label}</Pill>}
+                  {/* A paused channel (Paused deal stage in HubSpot) says so, whatever its data feed is doing (AC-18). */}
+                  {lineState(client, d, { today }).status === "paused" ? <LinePill label="Paused" /> : feed.label === "Up to date" ? <Pending title={SOON.pace}>Pace</Pending> : <Pill status={feed.tone}>{feed.label}</Pill>}
                   <Pending title={SOON.forecast}>Forecast</Pending>
                   <span className={styles.spacer} />
                   <span className={styles.doThis}>
@@ -111,7 +114,9 @@ export async function PlanPacing({ deps, client, deals }: { deps: Deps; client: 
                 </div>
                 {spent === null ? (
                   <p className={styles.muted}>
-                    {feed.label === "Waiting for data"
+                    {lineState(client, d, { today }).status === "paused"
+                      ? "Paused in HubSpot: shown here with no alerts until the deal is back to Closed won."
+                      : feed.label === "Waiting for data"
                       ? "Waiting for data: spend shows here after the first 6:00 load once the Windsor account is linked."
                       : "No spend has loaded for this channel yet."}
                   </p>
