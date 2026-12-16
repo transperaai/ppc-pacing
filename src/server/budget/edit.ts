@@ -62,6 +62,8 @@ export type EditWorld = {
   held: HeldChange[];
   writeBackOff: boolean;
   monthLabel: string;
+  /** Who last changed each channel's budget this month, so a stale-form message can say where the change came from. */
+  lastSource: Map<string, "hubspot" | "app">;
 };
 
 export async function editWorld(deps: Deps, client: Client, today?: string): Promise<EditWorld> {
@@ -98,8 +100,11 @@ export async function editWorld(deps: Deps, client: Client, today?: string): Pro
     };
   });
   const splitLocked = resolveSetting(SPLIT_LOCKED_KEY, stored, { clientId: client.id, sizeBand: client.sizeBand }).value === true;
+  const lastSource = new Map<string, "hubspot" | "app">();
+  for (const c of [...changes].sort((a, b) => (a.recordedAt ?? "").localeCompare(b.recordedAt ?? ""))) lastSource.set(c.dealId, c.source);
   return {
     client,
+    lastSource,
     deals: editDeals.map(({ edit: _, ...d }) => d),
     ctx: {
       sizeBand: client.sizeBand,
@@ -191,6 +196,8 @@ function logLines(w: EditWorld, plan: EditPlan, lineSets: SaveBudgetEdit["lineSe
   for (const s of lineSets) {
     const d = w.ctx.deals.find((x) => x.id === s.dealId)!;
     const after = s.lines.length ? s.lines : [{ start: w.ctx.monthStart, end: w.ctx.monthEnd, amount: plan.changes.find((c) => c.dealId === d.id)?.after ?? d.budget ?? 0 }];
+    // One whole-month line before and after says no more than the Client Channel Budget row.
+    if (d.lines.length <= 1 && after.length <= 1 && plan.changes.some((c) => c.dealId === d.id)) continue;
     out.push({ subject: `${w.client.name} · ${d.label}`, scopeLabel: "Budget lines", before: linesText(d.lines), after: linesText(after) });
   }
   return out;
@@ -360,11 +367,12 @@ export const saveBudgetEdit = guarded("budgets.write", async (req, { user, deps 
 
   // Stale-form check, the app's side: what the form opened with must still be what the app has.
   const stale: StaleItem[] = [];
-  const labelOf = (dealId: string | null) => (dealId ? `${w.deals.find((d) => d.id === dealId)?.label ?? "The channel"} budget` : "The monthly budget");
+  const labelOf = (dealId: string | null) => (dealId ? `The ${w.deals.find((d) => d.id === dealId)?.label ?? "channel"} budget` : "The monthly budget");
   if (!sameMoney(b.base.total, client.totalBudget) || (b.base.total === null) !== (client.totalBudget == null)) stale.push({ label: labelOf(null), was: b.base.total, now: client.totalBudget ?? null, where: "app" });
   for (const x of b.base.deals) {
     const d = w.deals.find((y) => y.id === x.dealId);
-    if (d && !sameMoney(x.budget, d.monthlyBudget)) stale.push({ label: labelOf(d.id), was: x.budget, now: d.monthlyBudget, where: "app" });
+    // A HubSpot change the sync already took in shows here too: say it came from HubSpot.
+    if (d && !sameMoney(x.budget, d.monthlyBudget)) stale.push({ label: labelOf(d.id), was: x.budget, now: d.monthlyBudget, where: w.lastSource.get(d.id) === "hubspot" ? "hubspot" : "app" });
   }
   if (stale.length) return jsonResponse({ error: staleMessage(stale), stale }, 409);
 

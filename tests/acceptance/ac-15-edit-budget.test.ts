@@ -136,6 +136,19 @@ describe("Story 2 · two edits can't collide", () => {
     expect((await deps.changeLog.list()).filter((e) => e.kind === "budget")).toHaveLength(0);
   });
 
+  it("scenario 4: HubSpot changed while the form was open and the webhook already brought it in: still says HubSpot", async () => {
+    const { deps, joe } = await world();
+    const google = seed("Aussie Buckets").deals.find((d) => d.channel === "google_ads")!;
+    const f = await form(deps, "Aussie Buckets");
+    deps.signInAs(joe);
+    await portalAction(post("/api/test-mode/hubspot", { action: "update_deal", dealId: google.hubspotDealId, budget: 6800, webhook: "send" }), deps);
+    deps.signInAs((await deps.users.findByEmail("shrishti@aperitif.agency"))!);
+    const d = f.w.ctx.deals.find((x) => x.id === google.id)!;
+    const res = await saveBudgetEdit(post("/api/budget/edit", { clientId: f.c.id, mode: "channel", dealId: d.id, lines: [{ ...d.lines[0], amount: 7000 }], reason: "x", retype: "7000", clientApproved: false, base: f.base }), deps);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/^The Google Ads budget changed to \$6,800 in HubSpot while you were editing/);
+  });
+
   it("scenario 4: another person saved in the app while the form was open: blocked with their value", async () => {
     const { deps } = await world();
     const f = await form(deps, "Aussie Buckets");
