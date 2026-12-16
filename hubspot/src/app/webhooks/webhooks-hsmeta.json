@@ -14,7 +14,6 @@
         { "subscriptionType": "company.merge", "active": true },
         { "subscriptionType": "company.propertyChange", "propertyName": "name", "active": true },
         { "subscriptionType": "company.propertyChange", "propertyName": "client_total_budget", "active": true },
-        { "subscriptionType": "company.propertyChange", "propertyName": "ppc_status", "active": true },
         { "subscriptionType": "company.propertyChange", "propertyName": "hubspot_owner_id", "active": true },
         { "subscriptionType": "deal.creation", "active": true },
         { "subscriptionType": "deal.deletion", "active": true },
@@ -24,7 +23,7 @@
         { "subscriptionType": "deal.propertyChange", "propertyName": "pipeline", "active": true },
         { "subscriptionType": "deal.propertyChange", "propertyName": "performance_channel", "active": true },
         { "subscriptionType": "deal.propertyChange", "propertyName": "client_channel_budget", "active": true },
-        { "subscriptionType": "deal.propertyChange", "propertyName": "ppc_status", "active": true },
+        { "subscriptionType": "deal.propertyChange", "propertyName": "dealstage", "active": true },
         { "subscriptionType": "deal.propertyChange", "propertyName": "account_manager", "active": true }
       ]
     }

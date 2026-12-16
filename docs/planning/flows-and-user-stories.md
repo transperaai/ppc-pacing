@@ -23,7 +23,7 @@ A channel deal with a budget but no linked account is flagged "Budget but nothin
 - Useful because: catches the "we forgot to connect LinkedIn" gap that started this project.
 
 **F-04 Pause, end or bring back a channel or client**
-Set PPC Status on the deal or company (Active / Paused / Ended) in HubSpot or in the app (synced both ways).
+Move the channel deal's stage in HubSpot's Performance Pipeline (agreed with Joe, 15 Dec 2026): Closed won = Active, Paused = Paused, Closed lost / Cancelled / Project Complete = Ended. Sales stages before Closed won are not a client yet. A client's status follows its deals. HubSpot has no PPC Status field, so the app reads the stage and doesn't write it.
 - Paused: still shown, no alerts. Spend while paused raises "spend with no budget".
 - Ended: moves to the always-collapsed "Not active" list; history kept; accounts stop being paced.
 - When every channel of a client is Ended, the client moves to "Not active".

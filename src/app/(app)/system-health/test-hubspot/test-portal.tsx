@@ -58,7 +58,7 @@ export function TestPortal({ companies, missingSeed, ams }: { companies: PortalC
         {webhook === "drop" && <Notice tone="info">Webhooks are being dropped. Changes stay in this portal until you run the 15-minute check (on production it also runs on its own every 15 minutes).</Notice>}
       </Card>
 
-      <Card title="Add a client in HubSpot" description="A client is a company with at least one deal in the Performance Pipeline.">
+      <Card title="Add a client in HubSpot" description="A client is a company with at least one Closed won or Paused deal in the Performance Pipeline. Choose Ended to add one as a lost client, which the app should leave out.">
         <div className={styles.row}>
           {missingSeed.map((s) => (
             <Button key={s.id} variant="primary" icon={<Plus size={14} />} loading={busy === `seed-${s.id}`} disabled={busy !== null} onClick={() => act(`seed-${s.id}`, { action: "add_seed_company", clientId: s.id }, `${s.name} created`)}>
@@ -77,7 +77,7 @@ export function TestPortal({ companies, missingSeed, ams }: { companies: PortalC
       <Card title="Companies and Performance Pipeline deals" padded={false}>
         <Table>
           <thead>
-            <tr><th>Company or deal</th><th>Performance Channel</th><th>PPC Status</th><th>Account Manager</th><th className={tableStyles.num}>Budget</th><th><span className="sr-only">Actions</span></th></tr>
+            <tr><th>Company or deal</th><th>Performance Channel</th><th>Status (deal stage)</th><th>Account Manager</th><th className={tableStyles.num}>Budget</th><th><span className="sr-only">Actions</span></th></tr>
           </thead>
           <tbody>
             {companies.map((c) => (
@@ -136,7 +136,7 @@ function CompanyRows({ c, busy, act, onAm }: { c: PortalCompany; busy: string | 
                 <Button variant="ghost" size="sm" aria-label={`Change ${c.name}`} loading={busy?.endsWith(c.id)} disabled={busy !== null}><MoreHorizontal size={16} /></Button>
               </MenuTrigger>
               <MenuContent>
-                <MenuLabel>Company PPC Status</MenuLabel>
+                <MenuLabel>Move every deal to</MenuLabel>
                 {STATUSES.map(([v, l]) => (
                   <MenuItem key={v} checked={c.status === l} onSelect={() => act(`co-${c.id}`, { action: "update_company", companyId: c.id, ppcStatus: v }, `${c.name} set to ${l}`)}>{l}</MenuItem>
                 ))}
@@ -165,7 +165,7 @@ function CompanyRows({ c, busy, act, onAm }: { c: PortalCompany; busy: string | 
                   <Button variant="ghost" size="sm" aria-label={`Change ${d.name}`} loading={busy === `deal-${d.id}`} disabled={busy !== null}><MoreHorizontal size={16} /></Button>
                 </MenuTrigger>
                 <MenuContent>
-                  <MenuLabel>Deal PPC Status</MenuLabel>
+                  <MenuLabel>Move the deal to</MenuLabel>
                   {STATUSES.map(([v, l]) => (
                     <MenuItem key={v} checked={d.status === l} onSelect={() => act(`deal-${d.id}`, { action: "update_deal", dealId: d.id, ppcStatus: v }, `${d.name} set to ${l}`)}>{l}</MenuItem>
                   ))}

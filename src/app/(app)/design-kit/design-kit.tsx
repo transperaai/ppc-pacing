@@ -331,7 +331,7 @@ export function DesignKit() {
           />
           <TaskRow tone="info" icon={<ChannelIcon channel="meta" size={20} />} title="Harbour Physio" meta="Meta act_7712093345 · first seen 15 Dec" hint="No channel deal matches. Link it to one, or ignore it." actions={<Button size="sm" variant="ghost">Ignore</Button>} />
           <Collapsible title="Not active" count={2} description="Ended or removed in HubSpot. Kept for the record, never paced, and closed until you open it.">
-            <p className={styles.note} style={{ padding: "0 var(--space-5) var(--space-4)" }}>MUJI · Whole client, PPC Status Ended in HubSpot</p>
+            <p className={styles.note} style={{ padding: "0 var(--space-5) var(--space-4)" }}>MUJI · Whole client, every deal Ended in HubSpot</p>
           </Collapsible>
           <Card as="div"><EmptyState icon={<Search size={22} />} title="No clients match" action={<Button size="sm" onClick={() => setFilter("all")}>Clear filters</Button>}>Try another status or AM.</EmptyState></Card>
         </div>

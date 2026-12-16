@@ -1,5 +1,5 @@
 import { CHANNEL_LABELS, PPC_STATUS_LABELS, type ChannelDeal, type Client, type PpcStatus, type RemovedReason } from "@/lib/clients";
-import { COMPANY_PROPS, DEAL_PROPS, mergedIds, parseChannel, parseMoney, parseStatus, text } from "./fields";
+import { COMPANY_PROPS, DEAL_PROPS, mergedIds, parseChannel, parseMoney, text } from "./fields";
 
 // Bring the app's clients and channel deals in line with what HubSpot holds (F-01,
 // F-04, F-05). Pure: it takes what HubSpot said and what the app has, and returns the
@@ -7,10 +7,18 @@ import { COMPANY_PROPS, DEAL_PROPS, mergedIds, parseChannel, parseMoney, parseSt
 // check both use it, so a change caught late looks exactly like one caught on time.
 //
 // Rules:
-// - A client is a HubSpot company with at least one deal in the Performance Pipeline.
-//   Companies with none (SEO-only and so on) are ignored.
-// - Each Performance Pipeline deal is one channel line. A deal with no Performance
-//   Channel, or "Other", is kept and flagged Needs setup (channel null).
+// - The deal stage is the status (agreed with Joe, 15 Dec 2026; see stageStatuses):
+//   Closed won is active, Paused is paused, Closed lost / Cancelled / Project Complete
+//   are ended, and open sales stages are not a client channel yet.
+// - A client is a HubSpot company with at least one Closed won or Paused deal in the
+//   Performance Pipeline. Lost, cancelled and open deals the app has never had are
+//   ignored, so old and prospective clients don't come in. A deal the app already has
+//   that moves to such a stage is kept as Ended, with its history.
+// - The client's status follows its channel deals: Active if any is active, else
+//   Paused if any is paused, else Ended. HubSpot has no client-level status.
+// - Each counted deal is one channel line. A deal with no Performance Channel, or
+//   "Other", is kept and flagged Needs setup (channel null). Amount (the retainer) is
+//   never read.
 // - Nothing is ever deleted. A deal deleted or moved out of the pipeline, or a company
 //   deleted, is marked Removed in HubSpot (treated as Ended) and listed once in the
 //   next summary. If it comes back, it is restored with its history.
@@ -55,6 +63,8 @@ export type ReconcileInput = {
   amFromCompanyOwner: boolean;
   /** HubSpot owner id → name, for owner fields and Account Manager values that are owner ids. */
   ownerNames: Record<string, string>;
+  /** Performance Pipeline stage id → status (stageStatuses). A stage not listed counts as null. */
+  stages: Record<string, PpcStatus | null>;
   newId: () => string;
   /** Test mode: the seed's fixed id for a HubSpot company or deal, so a seeded client re-created in the fake portal gets its seed id back. */
   knownId?: (kind: "company" | "deal", hubspotId: string) => string | undefined;
@@ -136,14 +146,24 @@ export function reconcile(input: ReconcileInput): SyncPlan {
   const seenDeals = new Set(snap.deals.map((d) => d.id));
 
   // 2. Companies HubSpot still has.
+  const dealStatus = (d: HsDeal) => input.stages[text(d.properties[DEAL_PROPS.stage]) ?? ""] ?? null;
+  // A deal counts when it is Closed won or Paused, or when the app already has it (then a
+  // lost, cancelled or reopened deal is Ended).
+  const counted = (d: HsDeal): PpcStatus | null => {
+    const st = dealStatus(d);
+    if (st === "active" || st === "paused") return st;
+    return dealByHs.has(d.id) ? "ended" : null;
+  };
+  const rollUp = (statuses: PpcStatus[]): PpcStatus => (statuses.includes("active") ? "active" : statuses.includes("paused") ? "paused" : "ended");
+
   for (const co of snap.companies) {
-    const own = snap.deals.filter((d) => d.companyId === co.id);
+    const own = snap.deals.filter((d) => d.companyId === co.id && counted(d) !== null);
     const p = co.properties;
     let client = byCompany().get(co.id);
     if (!client && own.length === 0) continue; // not a client
     const name = text(p[COMPANY_PROPS.name]) ?? `HubSpot company ${co.id}`;
     const total = parseMoney(p[COMPANY_PROPS.totalBudget]);
-    const status = parseStatus(p[COMPANY_PROPS.status]);
+    const status = rollUp(own.map((d) => counted(d)!));
     if (!client) {
       client = {
         id: input.knownId?.("company", co.id) ?? input.newId(),
@@ -176,7 +196,7 @@ export function reconcile(input: ReconcileInput): SyncPlan {
       }
       setClient(client, "name", name, "Name");
       setClient(client, "totalBudget", total, "Client Total Budget", money);
-      setClient(client, "ppcStatus", status, "PPC Status", statusLabel);
+      setClient(client, "ppcStatus", status, "Status", statusLabel);
     }
 
     for (const hd of own) {
@@ -186,7 +206,7 @@ export function reconcile(input: ReconcileInput): SyncPlan {
         channel: parseChannel(dp[DEAL_PROPS.channel]),
         performanceChannel: text(dp[DEAL_PROPS.channel]),
         monthlyBudget: parseMoney(dp[DEAL_PROPS.budget]),
-        ppcStatus: parseStatus(dp[DEAL_PROPS.status]),
+        ppcStatus: counted(hd)!,
         accountManager: ownerName(text(dp[DEAL_PROPS.accountManager])),
       };
       let deal = dealByHs.get(hd.id);
@@ -216,7 +236,7 @@ export function reconcile(input: ReconcileInput): SyncPlan {
       setDeal(deal, "performanceChannel", next.performanceChannel, "Performance Channel");
       setDeal(deal, "channel", next.channel, "Channel", (v) => (v ? CHANNEL_LABELS[v] : "Needs setup"));
       setDeal(deal, "monthlyBudget", next.monthlyBudget, "Client Channel Budget", money);
-      setDeal(deal, "ppcStatus", next.ppcStatus, "PPC Status", statusLabel);
+      setDeal(deal, "ppcStatus", next.ppcStatus, "Deal stage", statusLabel);
       setDeal(deal, "accountManager", next.accountManager, "Account Manager");
     }
   }

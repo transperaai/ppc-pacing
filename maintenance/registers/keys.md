@@ -4,7 +4,7 @@ Never the secret value.
 | Key | Vendor | Account owner | Created | Permissions and why | Can a program disable it? | How (or manual steps) |
 | --- | --- | --- | --- | --- | --- | --- |
 | Windsor.ai API key | Windsor.ai | Aperitif | | Read only; write actions off | To confirm | To confirm in the build |
-| HubSpot app token | HubSpot | Aperitif | | Read companies, deals, owners; write Client Channel Budget, Client Total Budget, PPC Status | To confirm | Uninstall or rotate the app token |
+| HubSpot app token | HubSpot | Aperitif | | Read companies, deals, owners; write Client Channel Budget, Client Total Budget | To confirm | Uninstall or rotate the app token |
 | Slack bot token | Slack | Aperitif | | Post messages, slash commands, read users | To confirm | Revoke in Slack app settings |
 | OpenRouter key (ppc-pacing) | OpenRouter | Aperitif | | AI calls for /pacing ask; daily cap US$1.50 | Yes | Management API (watchdog) |
 | Supabase service key | Supabase | Aperitif | | App database | To confirm | Rotate in Supabase |
