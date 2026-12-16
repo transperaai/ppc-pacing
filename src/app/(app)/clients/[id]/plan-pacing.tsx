@@ -1,3 +1,4 @@
+import { BUDGET_MISMATCH, RECONCILE_DRIFT } from "@/lib/budget-check";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LineChart, Pencil } from "lucide-react";
@@ -23,6 +24,9 @@ const pct = (n: number) => `${Math.round(n * 100)}%`;
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /* Which ticket brings each figure the prototype shows that the build can't work out yet. */
+/** Alerts the page's "Things need attention" card already shows (tickets #13 and #15), so they aren't listed twice. */
+const IN_ATTENTION_CARD = new Set([BUDGET_MISMATCH, RECONCILE_DRIFT, "out_of_sync"]);
+
 export const SOON = {
   kpis: "KPIs come with ticket #17 (KPI alerts and targets)",
 };
@@ -48,7 +52,7 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
 
   return (
     <>
-      {alerts.map((a) => (
+      {alerts.filter((a) => !IN_ATTENTION_CARD.has(a.type)).map((a) => (
         <Notice key={a.ref} tone="critical" role="alert">
           <strong>{a.ref} · {a.title}</strong> · opened {formatWhen(a.openedAt)}{a.accountManager ? ` · ${a.accountManager} tagged` : ""}. {a.detail}
         </Notice>
