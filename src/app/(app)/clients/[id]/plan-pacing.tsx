@@ -102,7 +102,7 @@ export async function PlanPacing({ deps, client, deals }: { deps: Deps; client: 
                   </h3>
                   <span className={styles.muted}>{money(budget)} budget</span>
                   {feed.label === "Up to date" ? <Pending title={SOON.pace}>Pace</Pending> : <Pill status={feed.tone}>{feed.label}</Pill>}
-                  <span className={styles.muted}>Forecast</span> <Pending title={SOON.forecast}>Forecast</Pending>
+                  <Pending title={SOON.forecast}>Forecast</Pending>
                   <span className={styles.spacer} />
                   <span className={styles.doThis}>
                     <Pending title={SOON.doThis}>Daily spend to land on budget</Pending>
