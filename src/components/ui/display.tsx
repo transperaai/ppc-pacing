@@ -1,5 +1,5 @@
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
-import { CircleAlert, CircleCheck, Info } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, ChevronRight } from "lucide-react";
 import { cx } from "./cx";
 import styles from "./display.module.css";
 
@@ -66,6 +66,24 @@ export function Card({ title, description, actions, padded = true, as: Tag = "se
       )}
       {children}
     </Tag>
+  );
+}
+
+/**
+ * A card that starts closed and opens on click, for things kept for the record but out of
+ * the way, such as the "Not active" list. Built on <details>, so it works without script.
+ */
+export function Collapsible({ title, count, description, children }: { title: ReactNode; count?: number; description?: ReactNode; children: ReactNode }) {
+  return (
+    <details className={cx(styles.card, styles.collapsible)}>
+      <summary className={styles.collapsibleHead}>
+        <ChevronRight size={16} className={styles.collapsibleChevron} aria-hidden />
+        <span className={styles.cardTitle}>{title}</span>
+        {count !== undefined && <span className={styles.collapsibleCount}>{count}</span>}
+      </summary>
+      {description && <p className={cx(styles.cardSub, styles.collapsibleSub)}>{description}</p>}
+      {children}
+    </details>
   );
 }
 

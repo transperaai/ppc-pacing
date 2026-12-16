@@ -2,11 +2,12 @@
 // src/server/records-supabase.ts, including save_setting's rules: the value and its
 // change-log row are written together, and a restore is a new row.
 import { randomUUID } from "node:crypto";
-import type { Channel, ChannelDeal, Client, SizeBand } from "@/lib/clients";
+import type { Channel, ChannelDeal, Client, PpcStatus, SizeBand } from "@/lib/clients";
+import type { PortalObject } from "@/lib/test-mode/fake-hubspot";
 import { TEST_MODE_KEY } from "@/lib/settings/catalogue";
 import { resolveSetting } from "@/lib/settings/resolve";
 import { targetKey, type StoredSetting } from "@/lib/settings/resolve";
-import type { ChangeEntry, ChangeLog, ClientStore, DealStore, ErrorReport, ErrorReporter, Run, RunStore, SettingsStore, TestSeedStore } from "@/server/deps";
+import type { ChangeEntry, ChangeLog, ClientStore, DealStore, ErrorReport, ErrorReporter, HubspotSyncStore, Run, RunStore, SettingsStore, TestPortalStore, TestSeedStore } from "@/server/deps";
 import type { OutboundCall, OutboundLog } from "@/server/outbound/http";
 
 /**
@@ -59,7 +60,11 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
   };
 
   const changeLog: ChangeLog = {
-    list: async (f = {}) => log.filter((e) => !f.source || e.source === f.source).reverse().map(withRestoredBy),
+    list: async (f = {}) =>
+      log
+        .filter((e) => (!f.source || e.source === f.source) && (!f.clientIds || (e.clientId !== null && f.clientIds.includes(e.clientId))))
+        .reverse()
+        .map(withRestoredBy),
     get: async (id) => {
       const e = log.find((r) => r.id === id);
       return e ? withRestoredBy(e) : null;
@@ -89,8 +94,8 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     },
   };
 
-  type ClientSeedRow = { id: string; name: string; size_band: SizeBand; channels: Channel[]; account_manager: string; total_budget: number; currency: string };
-  type DealSeedRow = { id: string; client_id: string; hubspot_deal_id: string; deal_name: string; channel: Channel | null; monthly_budget: number | null; ppc_status: ChannelDeal["ppcStatus"] };
+  type ClientSeedRow = { id: string; name: string; size_band: SizeBand; channels: Channel[]; account_manager: string; total_budget: number; currency: string; hubspot_company_id: string; ppc_status: PpcStatus };
+  type DealSeedRow = { id: string; client_id: string; hubspot_deal_id: string; deal_name: string; channel: Channel | null; monthly_budget: number | null; ppc_status: PpcStatus; account_manager: string; performance_channel: string };
 
   // Same rules as load_test_seed(): every test client goes (with its deals and client
   // settings), then the seed is written again with its fixed ids.
@@ -111,6 +116,13 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
           accountManager: r.account_manager,
           totalBudget: r.total_budget,
           currency: r.currency,
+          hubspotCompanyId: r.hubspot_company_id,
+          ppcStatus: r.ppc_status,
+          muteUntil: null,
+          removedInHubspotAt: null,
+          removedReason: null,
+          removalReportedAt: null,
+          mergedInto: null,
         });
       }
       for (const r of rows.deals as DealSeedRow[]) {
@@ -123,6 +135,11 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
           monthlyBudget: r.monthly_budget,
           ppcStatus: r.ppc_status,
           isTest: true,
+          accountManager: r.account_manager,
+          performanceChannel: r.performance_channel,
+          removedInHubspotAt: null,
+          removedReason: null,
+          removalReportedAt: null,
         });
       }
       return { clients: rows.clients.length, deals: rows.deals.length };
@@ -168,10 +185,91 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     list: async () => [...runs].reverse(),
   };
 
+  // Same rules as apply_hubspot_sync() and set_client_mute(): rows and their log lines together.
+  const nextLogId = () => log.length + 1;
+  const hubspotSync: HubspotSyncStore = {
+    apply: async (plan, reason) => {
+      for (const c of plan.clients) {
+        const was = clients.get(c.id);
+        clients.set(c.id, { ...c, muteUntil: was?.muteUntil ?? null, removalReportedAt: c.removedInHubspotAt ? (was?.removalReportedAt ?? null) : null });
+      }
+      for (const d of plan.deals) {
+        const was = deals.get(d.id);
+        deals.set(d.id, { ...d, removalReportedAt: d.removedInHubspotAt ? (was?.removalReportedAt ?? null) : null });
+      }
+      for (const x of plan.changes) {
+        log.push({
+          id: nextLogId(),
+          at: new Date((tick += 60_000)).toISOString(),
+          source: "hubspot",
+          actorId: null,
+          actorName: "HubSpot",
+          kind: x.kind,
+          action: x.action,
+          subject: x.subject,
+          scopeLabel: x.scopeLabel,
+          clientId: x.clientId,
+          before: x.before ?? null,
+          after: x.after ?? null,
+          reason,
+          settingKey: null,
+          settingTarget: null,
+          restoresId: null,
+          restoredById: null,
+        });
+      }
+    },
+    setMute: async (m) => {
+      if (!m.reason.trim()) throw new Error("reason required");
+      const c = clients.get(m.clientId);
+      if (!c) throw new Error("No such client");
+      const before = c.muteUntil ?? null;
+      clients.set(c.id, { ...c, muteUntil: m.until });
+      const entry: ChangeEntry = {
+        id: nextLogId(),
+        at: new Date((tick += 60_000)).toISOString(),
+        source: "app",
+        actorId: m.actor.id,
+        actorName: m.actor.name,
+        kind: "client",
+        action: m.until === null ? "removed" : "changed",
+        subject: c.name,
+        scopeLabel: "Mute alerts until",
+        clientId: c.id,
+        before,
+        after: m.until,
+        reason: m.reason,
+        settingKey: null,
+        settingTarget: null,
+        restoresId: null,
+        restoredById: null,
+      };
+      log.push(entry);
+      return entry;
+    },
+    markRemovalsReported: async ({ clientIds, dealIds, at }) => {
+      for (const id of clientIds) clients.set(id, { ...clients.get(id)!, removalReportedAt: at });
+      for (const id of dealIds) deals.set(id, { ...deals.get(id)!, removalReportedAt: at });
+    },
+  };
+
+  const portal = new Map<string, PortalObject>();
+  const testPortal: TestPortalStore = {
+    list: async () => [...portal.values()].map((o) => structuredClone(o)),
+    save: async (objects) => {
+      for (const o of objects) portal.set(`${o.type}:${o.id}`, structuredClone(o));
+    },
+    replace: async (objects) => {
+      portal.clear();
+      for (const o of objects) portal.set(`${o.type}:${o.id}`, structuredClone(o));
+    },
+  };
+
   const reporter: ErrorReporter = { report: (error, ctx) => void errors.push({ error, ctx }) };
 
   return {
-    stores: { settingsStore, changeLog, clients: clientStore, deals: dealStore, runs: runStore, errors: reporter, testMode, outboundLog, testSeed },
+    stores: { settingsStore, changeLog, clients: clientStore, deals: dealStore, runs: runStore, errors: reporter, testMode, outboundLog, testSeed, hubspotSync, testPortal },
+    portal,
     log,
     calls,
     deals,

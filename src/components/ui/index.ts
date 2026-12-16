@@ -2,7 +2,7 @@
 // src/styles/tokens.css. See docs/design-system.md before adding a new one.
 export { Button, buttonClass, type ButtonVariant } from "./button";
 export { Field, Input, Select, Switch, Textarea } from "./forms";
-export { Pill, Tag, Badge, KpiChip, Card, StatTile, Skeleton, EmptyState, Notice, Avatar, ProgressBar, DetailList, initials, type Status } from "./display";
+export { Pill, Tag, Badge, Collapsible, KpiChip, Card, StatTile, Skeleton, EmptyState, Notice, Avatar, ProgressBar, DetailList, initials, type Status } from "./display";
 export { LinkTabs } from "./link-tabs";
 export { ChannelIcon, CHANNELS, CHANNEL_NAMES, type Channel } from "./channel-icon";
 export { Table, tableStyles, SubText } from "./table";

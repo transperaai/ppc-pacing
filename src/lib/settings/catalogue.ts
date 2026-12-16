@@ -13,7 +13,7 @@ export type SettingDef = {
   key: string;
   label: string;
   help: string;
-  section: "Pacing thresholds" | "Sign-in" | "Protections and system";
+  section: "Pacing thresholds" | "Sign-in" | "HubSpot" | "Protections and system";
   kind: Kind;
   default: SettingValue;
   scopes: readonly Scope[];
@@ -79,6 +79,15 @@ export const CATALOGUE: readonly SettingDef[] = [
     scopes: ["global"],
   },
   {
+    key: "hubspot.amFromCompanyOwner",
+    label: "Account manager comes from",
+    help: "Off: each channel deal's Account Manager field in HubSpot. On: the company owner in HubSpot. A change in HubSpot moves the client to the new AM from the next summary.",
+    section: "HubSpot",
+    kind: "onOff",
+    default: false,
+    scopes: ["global"],
+  },
+  {
     key: "system.testMode",
     label: "Test mode",
     help: "Runs the real app on the seeded pilot clients with saved fake HubSpot, Windsor and Slack responses. Nothing real is read or written while it is on.",
@@ -90,6 +99,7 @@ export const CATALOGUE: readonly SettingDef[] = [
 ];
 
 export const TEST_MODE_KEY = "system.testMode";
+export const AM_FROM_OWNER_KEY = "hubspot.amFromCompanyOwner";
 
 export const SETTING_KEYS = CATALOGUE.map((d) => d.key);
 

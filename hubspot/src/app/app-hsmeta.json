@@ -1,0 +1,25 @@
+{
+  "uid": "aperitif_ppc_pacing",
+  "type": "app",
+  "config": {
+    "name": "Aperitif PPC Pacing",
+    "description": "Reads PPC clients (companies) and their Performance Pipeline deals for the PPC pacing tool, and writes back only Client Channel Budget, Client Total Budget and PPC Status.",
+    "distribution": "private",
+    "auth": {
+      "type": "static",
+      "requiredScopes": [
+        "crm.objects.companies.read",
+        "crm.objects.companies.write",
+        "crm.objects.deals.read",
+        "crm.objects.deals.write",
+        "crm.objects.owners.read"
+      ]
+    },
+    "permittedUrls": { "fetch": [], "iframe": [], "img": [] },
+    "support": {
+      "supportEmail": "support@transpera.ai",
+      "documentationUrl": "https://ppc-pacing.vercel.app",
+      "supportUrl": "https://ppc-pacing.vercel.app"
+    }
+  }
+}

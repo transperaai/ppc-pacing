@@ -1,9 +1,10 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Channel, ChannelDeal, Client, PpcStatus, SizeBand } from "@/lib/clients";
+import type { Channel, ChannelDeal, Client, PpcStatus, RemovedReason, SizeBand } from "@/lib/clients";
+import { seedPortal, type PortalObject } from "@/lib/test-mode/fake-hubspot";
 import type { SettingValue } from "@/lib/settings/catalogue";
 import { targetKey, type StoredSetting, type Target } from "@/lib/settings/resolve";
-import type { ChangeEntry, ChangeLog, ClientStore, DealStore, Run, RunStore, SettingsStore, TestSeedStore } from "./deps";
+import type { ChangeEntry, ChangeLog, ClientStore, DealStore, HubspotSyncStore, Run, RunStore, SettingsStore, TestPortalStore, TestSeedStore } from "./deps";
 import type { OutboundCall, OutboundLog } from "./outbound/http";
 
 // Supabase adapters for ticket #2's records: clients, settings, change log, runs.
@@ -30,6 +31,13 @@ type ClientRow = {
   account_manager: string | null;
   total_budget: number | string | null;
   currency: string | null;
+  hubspot_company_id: string | null;
+  ppc_status: PpcStatus;
+  mute_until: string | null;
+  removed_in_hubspot_at: string | null;
+  removed_reason: RemovedReason | null;
+  removal_reported_at: string | null;
+  merged_into: string | null;
 };
 const num = (v: number | string | null) => (v === null ? null : Number(v));
 const toClient = (r: ClientRow): Client => ({
@@ -41,6 +49,13 @@ const toClient = (r: ClientRow): Client => ({
   accountManager: r.account_manager,
   totalBudget: num(r.total_budget),
   currency: r.currency,
+  hubspotCompanyId: r.hubspot_company_id,
+  ppcStatus: r.ppc_status,
+  muteUntil: r.mute_until,
+  removedInHubspotAt: r.removed_in_hubspot_at,
+  removedReason: r.removed_reason,
+  removalReportedAt: r.removal_reported_at,
+  mergedInto: r.merged_into,
 });
 
 /** Only the current world's clients: test ones in test mode, real ones otherwise. */
@@ -65,6 +80,11 @@ type DealRow = {
   monthly_budget: number | string | null;
   ppc_status: PpcStatus;
   is_test: boolean;
+  account_manager: string | null;
+  performance_channel: string | null;
+  removed_in_hubspot_at: string | null;
+  removed_reason: RemovedReason | null;
+  removal_reported_at: string | null;
 };
 
 export function dealStore(db: SupabaseClient, testMode: () => Promise<boolean>): DealStore {
@@ -80,6 +100,11 @@ export function dealStore(db: SupabaseClient, testMode: () => Promise<boolean>):
           monthlyBudget: num(r.monthly_budget),
           ppcStatus: r.ppc_status,
           isTest: r.is_test,
+          accountManager: r.account_manager,
+          performanceChannel: r.performance_channel,
+          removedInHubspotAt: r.removed_in_hubspot_at,
+          removedReason: r.removed_reason,
+          removalReportedAt: r.removal_reported_at,
         }),
       ),
   };
@@ -278,6 +303,7 @@ export function changeLog(db: SupabaseClient): ChangeLog {
     list: async (filter = {}) => {
       let q = db.from("change_log").select("*").order("at", { ascending: false }).order("id", { ascending: false }).limit(filter.limit ?? 200);
       if (filter.source) q = q.eq("source", filter.source);
+      if (filter.clientIds) q = q.in("client_id", filter.clientIds);
       const rows = (check(await q) ?? []) as ChangeRow[];
       const by = await restoredBy(db, rows.map((r) => Number(r.id)));
       return rows.map((r) => toEntry(r, by.get(Number(r.id)) ?? null));
@@ -331,4 +357,115 @@ export function runStore(db: SupabaseClient): RunStore {
     list: async (limit = 50) =>
       ((check(await db.from("runs").select("*").order("started_at", { ascending: false }).limit(limit)) ?? []) as RunRow[]).map(toRun),
   };
+}
+
+export function hubspotSyncStore(db: SupabaseClient): HubspotSyncStore {
+  return {
+    apply: async (plan, reason) => {
+      check(
+        await db.rpc("apply_hubspot_sync", {
+          p_clients: plan.clients.map((c) => ({
+            id: c.id,
+            name: c.name,
+            size_band: c.sizeBand,
+            channels: c.channels,
+            is_test: c.isTest,
+            account_manager: c.accountManager ?? null,
+            total_budget: c.totalBudget ?? null,
+            currency: c.currency ?? "AUD",
+            hubspot_company_id: c.hubspotCompanyId ?? null,
+            ppc_status: c.ppcStatus ?? "active",
+            removed_in_hubspot_at: c.removedInHubspotAt ?? null,
+            removed_reason: c.removedReason ?? null,
+            merged_into: c.mergedInto ?? null,
+          })),
+          p_deals: plan.deals.map((d) => ({
+            id: d.id,
+            client_id: d.clientId,
+            hubspot_deal_id: d.hubspotDealId,
+            deal_name: d.dealName,
+            channel: d.channel,
+            monthly_budget: d.monthlyBudget,
+            ppc_status: d.ppcStatus,
+            is_test: d.isTest,
+            account_manager: d.accountManager ?? null,
+            performance_channel: d.performanceChannel ?? null,
+            removed_in_hubspot_at: d.removedInHubspotAt ?? null,
+            removed_reason: d.removedReason ?? null,
+          })),
+          p_changes: plan.changes.map((x) => ({
+            kind: x.kind,
+            action: x.action,
+            subject: x.subject,
+            scope_label: x.scopeLabel,
+            client_id: x.clientId,
+            before: x.before ?? null,
+            after: x.after ?? null,
+          })),
+          p_reason: reason,
+        }),
+      );
+    },
+    setMute: async (m) =>
+      toEntry(
+        checkOne(
+          await db
+            .rpc("set_client_mute", { p_client_id: m.clientId, p_until: m.until, p_actor_id: m.actor.id, p_actor_name: m.actor.name, p_reason: m.reason })
+            .single<ChangeRow>(),
+        ),
+        null,
+      ),
+    markRemovalsReported: async ({ clientIds, dealIds, at }) => {
+      if (clientIds.length) check(await db.from("clients").update({ removal_reported_at: at }).in("id", clientIds));
+      if (dealIds.length) check(await db.from("channel_deals").update({ removal_reported_at: at }).in("id", dealIds));
+    },
+  };
+}
+
+type PortalRow = {
+  object_type: PortalObject["type"];
+  id: string;
+  properties: Record<string, string | null>;
+  company_id: string | null;
+  deleted_at: string | null;
+  merged_into: string | null;
+};
+const toPortalRow = (o: PortalObject): PortalRow => ({
+  object_type: o.type,
+  id: o.id,
+  properties: o.properties,
+  company_id: o.companyId,
+  deleted_at: o.deletedAt,
+  merged_into: o.mergedInto,
+});
+
+export function testPortalStore(db: SupabaseClient): TestPortalStore {
+  const store: TestPortalStore = {
+    list: async () => {
+      const rows = (check(await db.from("test_hubspot_objects").select("*").order("object_type").order("id")) ?? []) as PortalRow[];
+      // A test world loaded before ticket #4 has no portal yet: start it as the seed, so the
+      // fake HubSpot never reads as empty (which would mark every test client removed).
+      if (rows.length === 0) {
+        const seeded = seedPortal();
+        await store.replace(seeded);
+        return seeded;
+      }
+      return rows.map((r) => ({
+        type: r.object_type,
+        id: r.id,
+        properties: r.properties,
+        companyId: r.company_id,
+        deletedAt: r.deleted_at,
+        mergedInto: r.merged_into,
+      }));
+    },
+    save: async (objects) => {
+      if (objects.length) check(await db.from("test_hubspot_objects").upsert(objects.map(toPortalRow), { onConflict: "object_type,id" }));
+    },
+    replace: async (objects) => {
+      check(await db.from("test_hubspot_objects").delete().neq("id", ""));
+      if (objects.length) check(await db.from("test_hubspot_objects").insert(objects.map(toPortalRow)));
+    },
+  };
+  return store;
 }

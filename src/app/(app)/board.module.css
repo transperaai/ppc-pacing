@@ -1,2 +1,4 @@
 .row td { vertical-align: top; }
 .tags { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.name { color: var(--ink); font-weight: 600; text-decoration: none; }
+.name:hover { color: var(--brand-ink); text-decoration: underline; }

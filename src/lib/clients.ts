@@ -30,6 +30,29 @@ export type Client = {
   /** HubSpot's Client Total Budget per month. */
   totalBudget?: number | null;
   currency?: string | null;
+  /** HubSpot company id (client level). */
+  hubspotCompanyId?: string | null;
+  /** HubSpot's PPC Status on the company. A Paused or Ended client overrides its channel deals. */
+  ppcStatus?: PpcStatus;
+  /** App only: alerts stay quiet up to and including this date (YYYY-MM-DD). */
+  muteUntil?: string | null;
+  /** Set when the company was deleted in HubSpot or merged away. Treated as Ended; nothing is deleted here. */
+  removedInHubspotAt?: string | null;
+  removedReason?: RemovedReason | null;
+  /** The client this one was merged into in HubSpot (it follows the surviving company). */
+  mergedInto?: string | null;
+  /** When the removal was listed in a summary ("Removed in HubSpot" is listed once). */
+  removalReportedAt?: string | null;
+};
+
+/** Why a client or channel deal left HubSpot. */
+export type RemovedReason = "deleted" | "left_pipeline" | "company_deleted" | "merged";
+
+export const REMOVED_REASON_LABELS: Record<RemovedReason, string> = {
+  deleted: "Deleted in HubSpot",
+  left_pipeline: "No longer in the Performance Pipeline (deleted or moved)",
+  company_deleted: "Company deleted in HubSpot",
+  merged: "Merged into another company in HubSpot",
 };
 
 export type PpcStatus = "active" | "paused" | "ended";
@@ -47,4 +70,12 @@ export type ChannelDeal = {
   monthlyBudget: number | null;
   ppcStatus: PpcStatus;
   isTest: boolean;
+  /** HubSpot's Account Manager on the deal. */
+  accountManager?: string | null;
+  /** HubSpot's Performance Channel as typed there ("Other", "" or a channel name). */
+  performanceChannel?: string | null;
+  /** Set when the deal was deleted in HubSpot or left the Performance Pipeline. Treated as Ended; nothing is deleted here. */
+  removedInHubspotAt?: string | null;
+  removedReason?: RemovedReason | null;
+  removalReportedAt?: string | null;
 };
