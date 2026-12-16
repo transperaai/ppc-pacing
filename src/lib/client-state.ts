@@ -69,9 +69,10 @@ export type ClientView = {
   endedLines: ChannelDeal[];
 };
 
-export function clientView(client: Client, deals: ChannelDeal[], today: string): ClientView {
+/** `linkedDealIds`: channel deals with a linked Windsor account (ticket #5), so they aren't "Waiting for data". */
+export function clientView(client: Client, deals: ChannelDeal[], today: string, linkedDealIds?: ReadonlySet<string>): ClientView {
   const own = deals.filter((d) => d.clientId === client.id);
-  const states = own.map((d) => ({ d, s: lineState(client, d, { today }) }));
+  const states = own.map((d) => ({ d, s: lineState(client, d, { today, hasLinkedAccount: linkedDealIds?.has(d.id) }) }));
   const live = states.filter((x) => x.s.status !== "ended");
   const top = clientStatus(client);
   const notActive = top === "ended" || live.length === 0;

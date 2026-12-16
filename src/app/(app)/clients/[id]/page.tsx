@@ -79,7 +79,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   const linked = new Set(links.map((l) => l.dealId));
   if (!client) notFound();
   const today = agencyToday();
-  const v = clientView(client, deals, today);
+  const v = clientView(client, deals, today, linked);
   const mergedFrom = all.filter((c) => c.mergedInto === client.id);
   const mergedInto = client.mergedInto ? all.find((c) => c.id === client.mergedInto) : null;
   const history = await deps.changeLog.list({ clientIds: [client.id, ...mergedFrom.map((c) => c.id)], limit: 100 });
