@@ -15,3 +15,4 @@ Every scheduled job, including the kit's own checks and the watchdog. Each job w
 | maintenance-weekly | weekly (Monday) | | | n/a | yes |
 | maintenance-monthly | monthly | | | n/a | yes |
 | maintenance-quarterly | quarterly | | | n/a | yes |
+| test-load (fake data) | on demand, Admin on System health | n/a | seconds | 1 per seeded client channel (0 when the empty response is chosen, which is marked failed) | yes (writes only its run row) |

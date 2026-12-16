@@ -23,9 +23,10 @@ const ADMIN_ONLY_ACTIONS = [
   "settings.view",
   "systemHealth.view",
   "team.view",
+  "jobs.runTest",
 ] as const;
 
-const EVERYONE_ACTIONS = ["board.view"] as const;
+const EVERYONE_ACTIONS = ["board.view", "changeLog.view"] as const;
 
 export type Action =
   | (typeof EDITOR_ACTIONS)[number]

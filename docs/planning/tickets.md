@@ -1,6 +1,7 @@
 # Tickets: full specs (draft for approval, 15 Dec 2026)
 
 Each ticket below becomes one GitHub issue. Sections:
+- **What was built** (added when the ticket is finished, at the top of the issue and its pull request): plain English on what Joe or a consultant can now do, which part of the vision it delivers, why it matters and what isn't there yet.
 - **User stories**: who it's for, what they want and why, what it should feel like, and things to explore on your own. QA starts here.
 - **What to build**: the end-to-end behaviour.
 - **Logic baked in**: every rule the code enforces, so you can see exactly what was built.

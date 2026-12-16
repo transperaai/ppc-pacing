@@ -69,3 +69,9 @@ button.tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset
 .fillUnder { background: var(--under); }
 .fillOnTrack { background: var(--on-track); }
 .fillNeutral { background: var(--ink-muted); }
+
+.details { display: grid; grid-template-columns: max-content 1fr; margin: 0; font: var(--text-body); }
+.detailRow { display: contents; }
+.detailRow dt { color: var(--ink-muted); padding: var(--space-2) var(--space-4) var(--space-2) 0; border-bottom: 1px solid var(--border); }
+.detailRow dd { margin: 0; padding: var(--space-2) 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.detailRow:last-child dt, .detailRow:last-child dd { border-bottom: 0; }

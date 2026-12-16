@@ -51,6 +51,7 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 | --- | --- | --- |
 | `Button` (`primary`, `secondary`, `ghost`, `danger`, `danger-ghost`; `sm`/`md`; `loading`, `icon`) | Every action | One primary per view. Labels start with a verb and run 1 to 3 words. For links styled as buttons use `buttonClass()`. |
 | `Field` + `Input` / `Select` | Forms | Label above, then a hint or an error below. Errors say what happened, then what to do. `Select` is the native select, styled. |
+| `Textarea` | Several lines of text, such as the reason for a change | Use it inside a `Field`, like `Input`. |
 | `Switch` | Settings that apply straight away | For choices saved with a button, use a checkbox. |
 | `Pill` | Status: critical, over, under, on-track, neutral, brand | Always a word as well as the colour. |
 | `Badge` | Counts waiting on someone (nav, tabs) | Coral. |
@@ -60,10 +61,12 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 | `ProgressBar` | Spend against budget, with the plan marker | The client page, one per channel. Never put it in a table cell. |
 | `Table`, `tableStyles.num`, `SubText` | Data tables | Numbers are right-aligned. Rows fade in and highlight on hover. |
 | `Tabs` | Views of one thing (client: Plan, Campaigns, KPIs, Activity) | |
+| `LinkTabs` | A filter kept in the address, such as the Change log's source filter | It looks like `Tabs`, but each tab is a link, so the filter survives a reload and can be shared. |
 | `Menu`, `MenuItem`, … | Short action lists, the avatar menu | Built on Radix, so keyboard support comes with it. |
 | `Dialog` | A focused task or a confirmation | Cancel plus one primary action. |
 | `Tooltip` | Explaining a term or an icon-only button | Never use it to hide something the person needs. |
 | `useToast()` | Confirming something just happened | Past tense, e.g. "Role changed". Gone after 4 s. |
+| `DetailList` | One record's fields, such as a change's before, after and reason | Labels are muted on the left. |
 | `Notice` | A message in the page (info, critical, success, neutral) | |
 | `Skeleton` | Holding space while data loads | Size it like what will replace it. |
 | `EmptyState` | A screen or list with nothing in it | Say what will appear and how it gets there. |

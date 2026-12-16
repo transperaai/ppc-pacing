@@ -1,5 +1,5 @@
 "use client";
-import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { Switch as RadixSwitch } from "radix-ui";
 import { cx } from "./cx";
 import styles from "./forms.module.css";
@@ -28,6 +28,11 @@ export const Input = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLI
 /** Native select, styled. Keeps the phone's own picker and full keyboard support. */
 export const Select = forwardRef<HTMLSelectElement, Omit<SelectHTMLAttributes<HTMLSelectElement>, "size"> & Size>(function Select({ className, size = "md", ...rest }, ref) {
   return <select ref={ref} className={cx(styles.control, styles.select, size === "sm" && styles.sm, className)} {...rest} />;
+});
+
+/** Several lines of text, such as the reason for a change. Grows with its content up to a few lines. */
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, rows = 3, ...rest }, ref) {
+  return <textarea ref={ref} rows={rows} className={cx(styles.control, styles.textarea, className)} {...rest} />;
 });
 
 type SwitchProps = { checked: boolean; onCheckedChange: (checked: boolean) => void; label: ReactNode; disabled?: boolean };

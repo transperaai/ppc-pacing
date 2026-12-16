@@ -6,6 +6,7 @@ export type MenuItem = { href: string; label: string; needs: Action; group: "wor
 /** Screens built so far. Later tickets add theirs here with the action that gates them. */
 export const MENU: MenuItem[] = [
   { href: "/", label: "Pacing board", needs: "board.view", group: "workspace" },
+  { href: "/change-log", label: "Change log", needs: "changeLog.view", group: "workspace" },
   { href: "/settings", label: "Settings", needs: "settings.view", group: "admin" },
   { href: "/system-health", label: "System health", needs: "systemHealth.view", group: "admin" },
   { href: "/team", label: "Team", needs: "team.view", group: "admin" },

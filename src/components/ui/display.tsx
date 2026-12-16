@@ -162,3 +162,17 @@ export function ProgressBar({ value, max, plan, planLabel, status = "on-track", 
     </div>
   );
 }
+
+/** Label and value pairs, such as the details of one change. Labels muted on the left, values on the right. */
+export function DetailList({ items }: { items: { label: ReactNode; value: ReactNode }[] }) {
+  return (
+    <dl className={styles.details}>
+      {items.map((it, i) => (
+        <div key={i} className={styles.detailRow}>
+          <dt>{it.label}</dt>
+          <dd>{it.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

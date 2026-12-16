@@ -1,0 +1,119 @@
+import { z } from "zod";
+
+// The settings the app reads, with defaults from the settings inventory
+// (docs/reference/prototype/docs/PPC-Pacing-Settings-and-Channels.md).
+// Later tickets add their settings here. A setting's scopes say where it may be set:
+// G global, B size band, C client, CC client + channel. The most specific value wins.
+export const SCOPES = ["global", "size_band", "client", "client_channel"] as const;
+export type Scope = (typeof SCOPES)[number];
+
+type Kind = "percent" | "domains";
+
+export type SettingDef = {
+  key: string;
+  label: string;
+  help: string;
+  section: "Pacing thresholds" | "Sign-in";
+  kind: Kind;
+  default: SettingValue;
+  scopes: readonly Scope[];
+};
+
+export type SettingValue = number | string[];
+
+const ALL: readonly Scope[] = SCOPES;
+
+export const CATALOGUE: readonly SettingDef[] = [
+  {
+    key: "pacing.onTrackLower",
+    label: "On track from",
+    help: "Below this vs expected spend is underpacing.",
+    section: "Pacing thresholds",
+    kind: "percent",
+    default: -10,
+    scopes: ALL,
+  },
+  {
+    key: "pacing.onTrackUpper",
+    label: "On track up to",
+    help: "Above this vs expected spend is overpacing.",
+    section: "Pacing thresholds",
+    kind: "percent",
+    default: 5,
+    scopes: ALL,
+  },
+  {
+    key: "pacing.criticalUnderpacing",
+    label: "Critical underpacing below",
+    help: "Below this vs expected spend is critical underpacing.",
+    section: "Pacing thresholds",
+    kind: "percent",
+    default: -25,
+    scopes: ALL,
+  },
+  {
+    key: "pacing.criticalOverspend",
+    label: "Critical overspend above",
+    help: "Above this vs expected spend is critical overspend.",
+    section: "Pacing thresholds",
+    kind: "percent",
+    default: 15,
+    scopes: ALL,
+  },
+  {
+    key: "pacing.forecastOverspend",
+    label: "Critical overspend on forecast above",
+    help: "A month-end forecast above this share of budget is critical overspend (+10% = forecast over 110%).",
+    section: "Pacing thresholds",
+    kind: "percent",
+    default: 10,
+    scopes: ALL,
+  },
+  {
+    key: "signIn.allowedDomains",
+    label: "Who can sign in without an invite",
+    help: "Google Workspace domains whose staff get in as Viewers. Anyone else needs an invite on Team.",
+    section: "Sign-in",
+    kind: "domains",
+    default: ["aperitif.agency"],
+    scopes: ["global"],
+  },
+];
+
+export const SETTING_KEYS = CATALOGUE.map((d) => d.key);
+
+export function settingDef(key: string): SettingDef | undefined {
+  return CATALOGUE.find((d) => d.key === key);
+}
+
+const valueSchemas: Record<Kind, z.ZodType<SettingValue>> = {
+  percent: z.number().finite().min(-100).max(1000),
+  domains: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, "Enter domains like aperitif.agency"),
+    )
+    .min(1, "Keep at least one domain"),
+};
+
+/** Check a value for a setting. Returns the cleaned value or a plain error. */
+export function parseValue(def: SettingDef, raw: unknown): { ok: true; value: SettingValue } | { ok: false; error: string } {
+  const res = valueSchemas[def.kind].safeParse(raw);
+  if (res.success) return { ok: true, value: res.data };
+  return { ok: false, error: res.error.issues[0]?.message ?? "Check the value." };
+}
+
+/** "+15%", "−10%", "aperitif.agency, example.com". */
+export function formatValue(def: SettingDef | undefined, value: unknown): string {
+  if (value === null || value === undefined) return "—";
+  if (!def) return JSON.stringify(value);
+  if (def.kind === "percent" && typeof value === "number") {
+    if (value === 0) return "0%";
+    return `${value > 0 ? "+" : "−"}${Math.abs(value)}%`;
+  }
+  if (def.kind === "domains" && Array.isArray(value)) return value.join(", ");
+  return String(value);
+}

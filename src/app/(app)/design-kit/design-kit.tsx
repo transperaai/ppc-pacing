@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import {
-  Badge, Button, Card, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
+  Badge, Button, Card, DetailList, LinkTabs, Textarea, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
   MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
@@ -142,6 +142,7 @@ export function DesignKit() {
           <div className={styles.col}>
             <Field label="Role">{(id) => <Select id={id} defaultValue="editor"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Admin</option></Select>}</Field>
             <Field label="Disabled">{(id) => <Input id={id} disabled defaultValue="Read only" />}</Field>
+            <Field label="Why are you changing it?" hint="Saved in the change log with the change.">{(id, d) => <Textarea id={id} aria-describedby={d} defaultValue="MUJI is in a sale month, so a bigger swing is normal." />}</Field>
             <Switch checked={sw} onCheckedChange={setSw} label="Send Slack alerts for this client" />
             <Switch checked={false} onCheckedChange={() => {}} label="Disabled switch" disabled />
           </div>
@@ -231,6 +232,8 @@ export function DesignKit() {
             { value: "activity", label: <>Activity <Badge>1</Badge></>, content: <p className={styles.note}>Change log goes here.</p> },
           ]}
         />
+        <p className={styles.note}>Link tabs look the same but are links, for a filter kept in the address (like the Change log&apos;s source filter).</p>
+        <LinkTabs label="Filter changes (sample)" tabs={[{ href: "/design-kit", label: "All", current: true }, { href: "/design-kit?source=app", label: "App", current: false }, { href: "/design-kit?source=hubspot", label: "HubSpot", current: false }]} />
       </Section>
 
       <Section title="Menus and dialogs" description="Menus for a short list of actions; dialogs for a focused task or a confirmation.">
@@ -254,6 +257,8 @@ export function DesignKit() {
             footer={<><DialogClose asChild><Button>Cancel</Button></DialogClose><Button variant="danger" onClick={() => { setDialog(false); toast("Sam Lee deactivated"); }}>Deactivate</Button></>}
           />
         </div>
+        <p className={styles.note}>A detail list shows one record&apos;s fields, such as a change in the change log.</p>
+        <DetailList items={[{ label: "Where", value: "MUJI: Meta only" }, { label: "Before", value: "20%" }, { label: "After", value: <strong>35%</strong> }, { label: "Why", value: "Sale month, bigger swings are normal." }]} />
       </Section>
 
       <Section title="Feedback" description="Toasts confirm what just happened, in past tense. Notices sit in the page. Skeletons hold space while data loads. Empty states say what will appear.">

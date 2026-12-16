@@ -1,0 +1,140 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { Target } from "@/lib/settings/resolve";
+import { Button, Dialog, DialogClose, Field, Input, Notice, Select, Textarea, useToast, type ButtonVariant } from "@/components/ui";
+
+export type DialogSetting = { key: string; label: string; kind: "percent" | "domains" };
+export type DialogTarget = { id: string; label: string; target: Target; current: Record<string, string | null> };
+
+/** Change a setting at one scope, with a required reason (F-22). */
+export function SettingDialog(props: {
+  trigger: string;
+  title: string;
+  settings: DialogSetting[];
+  targets: DialogTarget[];
+  /** Offer "Use the normal value" to remove the value at this scope. */
+  canRemove?: boolean;
+  primary?: boolean;
+  triggerVariant?: ButtonVariant;
+}) {
+  const router = useRouter();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [key, setKey] = useState(props.settings[0].key);
+  const [targetId, setTargetId] = useState(props.targets[0]?.id ?? "");
+  const [value, setValue] = useState("");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"save" | "remove" | null>(null);
+
+  const setting = props.settings.find((s) => s.key === key)!;
+  const target = props.targets.find((t) => t.id === targetId);
+  const current = target?.current[key] ?? null;
+  const percent = setting.kind === "percent";
+
+  const submit = async (remove: boolean) => {
+    if (!target) return;
+    setError(null);
+    if (!reason.trim()) return setError("Say why you're changing it. It's saved in the change log.");
+    const parsed = remove
+      ? null
+      : percent
+        ? Number(value.replace("%", "").replace("−", "-").trim())
+        : value.split(",").map((d) => d.trim()).filter(Boolean);
+    if (!remove && percent && (value.trim() === "" || Number.isNaN(parsed))) return setError("Enter a number, like 20 or -10.");
+    setBusy(remove ? "remove" : "save");
+    const res = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ key, target: target.target, value: parsed, reason }),
+    });
+    setBusy(null);
+    if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't save. Try again.");
+    setOpen(false);
+    setValue("");
+    setReason("");
+    toast(remove ? `${target.label} uses the normal ${setting.label.toLowerCase()} again` : `${setting.label} saved for ${target.label.toLowerCase().startsWith("everyone") ? "everyone" : target.label}`);
+    router.refresh();
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) setError(null);
+      }}
+      trigger={
+        <Button variant={props.triggerVariant ?? (props.primary ? "primary" : "secondary")} size={props.primary ? "md" : "sm"}>
+          {props.trigger}
+        </Button>
+      }
+      title={props.title}
+      description={<>Now: <strong>{current ?? "uses the normal value"}</strong></>}
+      footer={
+        <>
+          {props.canRemove && current !== null && target?.target.scope !== "global" && (
+            <Button variant="ghost" loading={busy === "remove"} disabled={busy !== null} onClick={() => void submit(true)}>
+              Use the normal value
+            </Button>
+          )}
+          <DialogClose asChild>
+            <Button>Cancel</Button>
+          </DialogClose>
+          <Button variant="primary" type="submit" form={`setting-${props.title}`} loading={busy === "save"} disabled={busy !== null}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={`setting-${props.title}`}
+        style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit(false);
+        }}
+      >
+        {props.settings.length > 1 && (
+          <Field label="Setting">
+            {(id) => (
+              <Select id={id} value={key} onChange={(e) => setKey(e.target.value)}>
+                {props.settings.map((s) => (
+                  <option key={s.key} value={s.key}>{s.label}</option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+        {props.targets.length > 1 && (
+          <Field label="Where">
+            {(id) => (
+              <Select id={id} value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+                {props.targets.map((t) => (
+                  <option key={t.id} value={t.id}>{t.label}</option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+        <Field label={percent ? "New value (%)" : "New value"} hint={percent ? undefined : "Separate domains with commas."}>
+          {(id, d) => (
+            <Input
+              id={id}
+              aria-describedby={d}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              inputMode={percent ? "decimal" : undefined}
+              placeholder={percent ? "e.g. 20" : "aperitif.agency"}
+            />
+          )}
+        </Field>
+        <Field label="Why are you changing it?" hint="Saved in the change log with the change.">
+          {(id, d) => <Textarea id={id} aria-describedby={d} value={reason} onChange={(e) => setReason(e.target.value)} />}
+        </Field>
+        {error && <Notice tone="critical" role="alert">{error}</Notice>}
+      </form>
+    </Dialog>
+  );
+}
