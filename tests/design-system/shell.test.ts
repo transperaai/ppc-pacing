@@ -38,3 +38,12 @@ describe("avatar initials", () => {
     expect(initials("priya.nair@aperitif.agency")).toBe("PN");
   });
 });
+
+import { isSidebarCollapsed } from "@/lib/theme";
+describe("collapsible sidebar", () => {
+  it("is expanded unless the person collapsed it", () => {
+    expect(isSidebarCollapsed(undefined)).toBe(false);
+    expect(isSidebarCollapsed("expanded")).toBe(false);
+    expect(isSidebarCollapsed("collapsed")).toBe(true);
+  });
+});

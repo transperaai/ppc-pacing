@@ -17,6 +17,8 @@
   --surface-raised: light-dark(#ffffff, #33302d);
   --border: light-dark(#e8e4da, #3a3734);
   --border-strong: light-dark(#8a857c, #8f8a82);
+  --sidebar: light-dark(#f1eee6, #181716);
+  --sidebar-hover: light-dark(#e7e3d8, #2a2826);
   --scrim: light-dark(rgb(31 30 29 / 0.4), rgb(0 0 0 / 0.6));
 
   /* Text */
@@ -96,6 +98,7 @@
   --control-height: 36px;
   --row-padding: 14px 16px;
   --sidebar-width: 248px;
+  --sidebar-collapsed-width: 68px;
   --content-max: 100%; /* Pages fill the width beside the sidebar (Austin, 16 Dec). */
 
   /* Motion: quick and calm; never in the way of work */

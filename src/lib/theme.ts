@@ -11,3 +11,8 @@ export function parseTheme(value: string | undefined): Theme {
 
 /** The value for <html data-theme>: none for "system", so the CSS follows prefers-color-scheme. */
 export const themeAttribute = (theme: Theme) => (theme === "system" ? undefined : theme);
+
+// The sidebar can collapse to an icon rail. The choice is saved in a cookie, so
+// the server renders it the same way on the next visit with no jump.
+export const SIDEBAR_COOKIE = "ap-sidebar";
+export const isSidebarCollapsed = (value: string | undefined) => value === "collapsed";

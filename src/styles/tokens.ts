@@ -11,6 +11,8 @@ export const COLOR_GROUPS: { title: string; tokens: TokenDoc[] }[] = [
       { name: "surface", usage: "Cards, tables, inputs, menus." },
       { name: "surface-sunken", usage: "Hover rows, read-only areas, progress tracks, skeletons." },
       { name: "surface-raised", usage: "Menus, dialogs, toasts: anything floating. Pair with a shadow." },
+      { name: "sidebar", usage: "The left navigation: a shade darker than the canvas so it stands apart." },
+      { name: "sidebar-hover", usage: "Hover on sidebar items." },
       { name: "border", usage: "1px hairlines between and around surfaces." },
       { name: "border-strong", usage: "Edges of form controls. Meets 3:1." },
     ],

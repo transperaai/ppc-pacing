@@ -60,13 +60,13 @@ export const DialogClose = RadixDialog.Close;
 
 /* ---------- Tooltip ---------- */
 /** Explains a term or an icon-only button. Never hide something the person needs to act. */
-export function Tooltip({ content, children }: { content: ReactNode; children: ReactNode }) {
+export function Tooltip({ content, children, side = "top" }: { content: ReactNode; children: ReactNode; side?: "top" | "right" | "bottom" | "left" }) {
   return (
     <RadixTooltip.Provider delayDuration={300}>
       <RadixTooltip.Root>
         <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
         <RadixTooltip.Portal>
-          <RadixTooltip.Content className={styles.tooltip} sideOffset={6}>{content}</RadixTooltip.Content>
+          <RadixTooltip.Content className={styles.tooltip} side={side} sideOffset={6}>{content}</RadixTooltip.Content>
         </RadixTooltip.Portal>
       </RadixTooltip.Root>
     </RadixTooltip.Provider>

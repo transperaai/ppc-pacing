@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { menuFor } from "@/lib/auth/menu";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { designKitAvailable } from "@/lib/design-kit";
-import { parseTheme, THEME_COOKIE } from "@/lib/theme";
+import { isSidebarCollapsed, parseTheme, SIDEBAR_COOKIE, THEME_COOKIE } from "@/lib/theme";
 import { SessionCheck } from "@/components/session-check";
 import { Sidebar } from "@/components/shell/sidebar";
 import { UserMenu } from "@/components/shell/user-menu";
@@ -14,10 +14,12 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await pageUser();
-  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+  const jar = await cookies();
+  const theme = parseTheme(jar.get(THEME_COOKIE)?.value);
+  const collapsed = isSidebarCollapsed(jar.get(SIDEBAR_COOKIE)?.value);
   return (
-    <div className={styles.shell}>
-      <Sidebar items={menuFor(user.role)} showKit={designKitAvailable(process.env.VERCEL_ENV, user.role)} />
+    <div className={styles.shell} data-shell data-sidebar={collapsed ? "collapsed" : "expanded"}>
+      <Sidebar items={menuFor(user.role)} showKit={designKitAvailable(process.env.VERCEL_ENV, user.role)} collapsed={collapsed} />
       <div className={styles.main}>
         <header className={styles.topbar}>
           <Link href="/" className={styles.mobileBrand}>

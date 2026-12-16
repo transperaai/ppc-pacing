@@ -75,7 +75,7 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 
 ## Shell
 
-A sidebar sits on the canvas: logo, Workspace items, then an Admin section. The active item gets a brand tint and a coral bar. A sticky, translucent top bar holds a status slot and the avatar menu (name, role, theme, sign out). Content fills the full width beside the sidebar, with `space-6` padding (`space-4` on phones), so boards and tables use the whole screen. There's no centred column or maximum width. Keep long paragraphs readable by their own max width (page descriptions already have one). Under 900 px the sidebar becomes a drawer behind a menu button.
+A sidebar sits beside the canvas in `sidebar`, a shade darker than the canvas with a hairline border, so it stands apart (Austin, 16 Dec): logo, Workspace items, then an Admin section. "Collapse menu" at its foot shrinks it to a 68 px icon rail with the names in tooltips; it slides smoothly, and the choice is saved in the `ap-sidebar` cookie, so it stays the same on that computer. The active item gets a brand tint and a coral bar. A sticky, translucent top bar holds a status slot and the avatar menu (name, role, theme, sign out). Content fills the full width beside the sidebar, with `space-6` padding (`space-4` on phones), so boards and tables use the whole screen. There's no centred column or maximum width. Keep long paragraphs readable by their own max width (page descriptions already have one). Under 900 px the sidebar becomes a drawer behind a menu button.
 
 To add a screen, add it to `MENU` in `src/lib/auth/menu.ts` (with its action and group) and add its icon in `src/components/shell/sidebar.tsx`.
 
