@@ -1,4 +1,4 @@
-import { fakeHubspotAnswer, type PortalObject } from "@/lib/test-mode/fake-hubspot";
+import { fakeHubspotAnswer, fakeHubspotWrite, type PortalObject } from "@/lib/test-mode/fake-hubspot";
 import { fakeWindsorAccountList, fakeWindsorResponse, type FakeWindsorVariant } from "@/lib/test-mode/fake-windsor";
 import type { FakeAnswer, OutboundRequest } from "./http";
 
@@ -51,4 +51,21 @@ export function fakeResponse(req: OutboundRequest, portal: PortalObject[] = [], 
   }
 
   return null;
+}
+
+/**
+ * The fake answer, with the fake HubSpot portal kept up to date: a write the app makes in
+ * test mode (an Edit budget save) is stored in the portal, so reading it back shows it,
+ * exactly as HubSpot would.
+ */
+export async function answerFake(
+  req: OutboundRequest,
+  stores: { portal: { list(): Promise<PortalObject[]>; save(o: PortalObject[]): Promise<void> }; windsorConnected: () => Promise<ConnectedLater[]> },
+): Promise<FakeAnswer | null> {
+  if (req.service === "hubspot" && req.method === "PATCH") {
+    const w = fakeHubspotWrite(await stores.portal.list(), req);
+    if (w.saved) await stores.portal.save([w.saved]);
+    return w.answer;
+  }
+  return fakeResponse(req, req.service === "hubspot" ? await stores.portal.list() : [], req.url.includes("/ds-accounts") ? await stores.windsorConnected() : []);
 }

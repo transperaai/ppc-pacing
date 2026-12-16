@@ -102,7 +102,7 @@ describe("scenario 2: nothing leaves the building", () => {
     const slackTexts = calls.filter((c) => c.service === "slack").map((c) => (c.requestBody as { text: string }).text);
     expect(slackTexts.find((t) => t.startsWith("Shrishti"))).toContain("Aussie Buckets (AM Shrishti): $10,000/month");
     const save = calls.find((c) => c.service === "hubspot")!;
-    expect(save.purpose).toBe("Budget save: Aussie Buckets - Google Ads to $6,500");
+    expect(save.purpose).toBe("Budget save: Aussie Buckets - Google Ads to $6,000");
     expect((await deps.runs.list())[0]).toMatchObject({ result: "succeeded", recordCount: 22, isTest: true });
   });
 

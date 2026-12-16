@@ -4,6 +4,7 @@ import type { SyncPlan } from "@/lib/hubspot/reconcile";
 import type { PortalObject } from "@/lib/test-mode/fake-hubspot";
 import type { Outbound, OutboundLog } from "./outbound/http";
 import type { RunResult } from "@/lib/runs/outcome";
+import type { StoredLine } from "@/lib/budget-edit";
 import type { FeedState, MetricRow } from "@/lib/windsor-load";
 import type { WindsorAccount } from "@/lib/linking";
 import type { SettingValue } from "@/lib/settings/catalogue";
@@ -93,6 +94,8 @@ export type ChangeEntry = {
   restoresId: number | null;
   /** The later row that restored this one, if any. */
   restoredById: number | null;
+  /** Budget saves (ticket #13): what happened in HubSpot, e.g. "HubSpot: written". */
+  hubspotResult?: string | null;
 };
 
 export type SettingSave = {
@@ -292,12 +295,132 @@ export interface AlertStore {
 }
 
 /** A change to a channel deal's monthly budget, from the day it takes effect (ticket #9; ticket #13 adds the app's own). */
-export type BudgetChange = { dealId: string; effectiveFrom: string; monthlyBudget: number | null; previousBudget: number | null; source: "hubspot" | "app" };
+export type BudgetChange = {
+  dealId: string;
+  effectiveFrom: string;
+  monthlyBudget: number | null;
+  previousBudget: number | null;
+  source: "hubspot" | "app";
+  /** When it was recorded. A channel's dated lines already include every change recorded before they were saved. */
+  recordedAt?: string;
+};
 
 export interface BudgetChangeStore {
   /** The current world's changes taking effect on or after a day, oldest first. */
   list(fromDate: string): Promise<BudgetChange[]>;
   record(changes: BudgetChange[]): Promise<void>;
+}
+
+// ---------- Ticket #13: Edit budget ----------
+
+export type BudgetEditStatus = "scheduled" | "written" | "not_written" | "failed" | "cancelled";
+
+/** A channel's dated lines for a month (F-10), as stored. */
+export type StoredBudgetLine = StoredLine & { dealId: string; month: string; savedAt: string };
+
+/** One Edit budget save. */
+export type BudgetEdit = {
+  id: number;
+  clientId: string;
+  mode: "client" | "channel";
+  dealId: string | null;
+  effectiveFrom: string;
+  status: BudgetEditStatus;
+  /** A failed save that was retried, or a scheduled one that has applied. */
+  resolvedFrom: "failed" | "scheduled" | null;
+  reason: string;
+  clientApproved: boolean;
+  big: boolean;
+  totalBefore: number | null;
+  totalAfter: number | null;
+  channels: { dealId: string; label: string; before: number | null; after: number }[];
+  /** One channel: the lines saved (null: no dated lines). */
+  lines: unknown;
+  hubspotResult: string;
+  error: string | null;
+  actorId: string | null;
+  actorName: string;
+  createdAt: string;
+  resolvedAt: string | null;
+};
+
+export type SaveBudgetEdit = {
+  /** Resolve this scheduled or failed save instead of adding a new one. */
+  editId?: number;
+  clientId: string;
+  mode: "client" | "channel";
+  dealId: string | null;
+  effectiveFrom: string;
+  status: BudgetEditStatus;
+  reason: string;
+  clientApproved: boolean;
+  big: boolean;
+  totalBefore: number | null;
+  totalAfter: number | null;
+  channels: BudgetEdit["channels"];
+  lines: unknown;
+  hubspotResult: string;
+  error: string | null;
+  actor: { id: string | null; name: string };
+  /** Logged as System (a scheduled change applying on its day). */
+  system?: boolean;
+  /** Change the app's budgets (false: only record the save, e.g. HubSpot refused it, or it waits for its day). */
+  apply: boolean;
+  /** Stale-form check: the values the form opened with. Left out: not checked. */
+  expectTotal?: number | null;
+  expectDeals: { dealId: string; budget: number | null }[];
+  budgetChanges: Omit<BudgetChange, "source" | "recordedAt">[];
+  /** Each deal's dated lines for the month after the save; an empty list removes them. */
+  lineSets: { dealId: string; month: string; lines: StoredLine[] }[];
+  log: { subject: string; scopeLabel: string; before: unknown; after: unknown }[];
+};
+
+/** The form's values changed under it: nothing was saved. */
+export class StaleBudget extends Error {
+  constructor(public readonly now: { field: "total" | "channel"; dealId?: string; now: number | null }[]) {
+    super("The budget changed while the form was open.");
+  }
+}
+
+/** The app's own HubSpot budget values, so the sync can tell them from a change made in HubSpot. */
+export type HubspotMark = {
+  id: number;
+  kind: "writing" | "local";
+  objectType: "company" | "deal";
+  objectId: string;
+  appValue: number | null;
+  hubspotValue: number | null;
+  clientId: string | null;
+  dealId: string | null;
+  editId: number | null;
+  createdAt: string;
+};
+
+/** A big budget change made in HubSpot, held until it is confirmed or the old value kept (F-07; ticket #14 adds the rest). */
+export type HeldChange = {
+  id: number;
+  clientId: string;
+  dealId: string | null;
+  field: "channel" | "total";
+  oldValue: number | null;
+  newValue: number | null;
+  status: "waiting" | "confirmed" | "kept";
+  changedBy: string | null;
+  createdAt: string;
+};
+
+export interface BudgetEditStore {
+  /** The save, its change-log lines and (when `apply`) the new budgets, in one transaction. Throws StaleBudget when the form is out of date. */
+  save(input: SaveBudgetEdit): Promise<number>;
+  list(filter?: { clientId?: string; statuses?: BudgetEditStatus[] }): Promise<BudgetEdit[]>;
+  get(id: number): Promise<BudgetEdit | null>;
+  /** The current world's dated lines for a month (YYYY-MM-01). */
+  lines(month: string): Promise<StoredBudgetLine[]>;
+  marks(): Promise<HubspotMark[]>;
+  addMarks(marks: Omit<HubspotMark, "id" | "createdAt">[]): Promise<number[]>;
+  removeMarks(ids: number[]): Promise<void>;
+  held(filter?: { status?: HeldChange["status"] }): Promise<HeldChange[]>;
+  addHeld(h: Omit<HeldChange, "id" | "createdAt" | "status">): Promise<HeldChange>;
 }
 
 export type ErrorReport = { step: string; userId?: string | null; input?: unknown };
@@ -339,4 +462,5 @@ export type Deps = {
   windsorAccounts: WindsorAccountStore;
   testWindsor: TestWindsorStore;
   budgetChanges: BudgetChangeStore;
+  budgetEdits: BudgetEditStore;
 };

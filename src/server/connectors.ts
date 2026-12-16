@@ -107,6 +107,18 @@ export const hubspot = {
       },
       who,
     ),
+  /** Write a company's Client Total Budget back to HubSpot (the other budget field the app may write). */
+  saveClientTotal: (outbound: Outbound, q: { companyId: string; name: string; amount: number }, who: Who = {}) =>
+    outbound.call(
+      {
+        service: "hubspot",
+        method: "PATCH",
+        url: `${HS}/crm/v3/objects/companies/${q.companyId}`,
+        body: { properties: { client_total_budget: q.amount.toFixed(2) } },
+        purpose: `Budget save: ${q.name} Client Total Budget to $${q.amount.toLocaleString("en-AU")}`,
+      },
+      who,
+    ),
 };
 
 export const slack = {
