@@ -40,3 +40,7 @@
 
 .tabCount { font: var(--text-small); min-width: 20px; height: 20px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--ink-muted); }
 .tabCountWarn { background: var(--over-tint); color: var(--over-ink); }
+
+.segItem[data-disabled] { cursor: not-allowed; opacity: 0.55; }
+.buttonTab:disabled { cursor: not-allowed; opacity: 0.55; }
+.tabsEnd { margin-left: auto; display: flex; align-items: center; gap: var(--space-4); padding-left: var(--space-4); }

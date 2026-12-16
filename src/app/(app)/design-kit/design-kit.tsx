@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import {
-  Badge, Button, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
+  Badge, Button, ButtonTabs, Pending, SortHeader, Twisty, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
   MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, Tag, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
@@ -33,6 +33,7 @@ export function DesignKit() {
   const [sw, setSw] = useState(true);
   const [filter, setFilter] = useState("all");
   const [seg, setSeg] = useState<"mine" | "all">("all");
+  const [twisty, setTwisty] = useState(true);
   const [dialog, setDialog] = useState(false);
   const [replay, setReplay] = useState(0);
 
@@ -255,6 +256,20 @@ export function DesignKit() {
             <p className={styles.note} style={{ padding: "0 var(--space-5) var(--space-4)" }}>A flush collapsible closes off a card, like Team&apos;s deactivated people.</p>
           </Collapsible>
         </Card>
+      </Section>
+
+      <Section title="Expanding rows and placeholders" description="From the prototype's pacing board. A twisty opens a row to show the rows under it; sort headings sort the table. Pending stands in for a figure a later ticket builds, so the layout matches the prototype without faking data: dashed, muted, and its tooltip names the ticket.">
+        <ButtonTabs label="Pace status (sample)" items={[{ label: <>All <TabCount>8</TabCount></>, current: true }, { label: <>Critical <TabCount>–</TabCount></>, current: false, disabled: true, title: "Comes with ticket #9" }]} end={<Pending title="Comes with ticket #17">KPI alerts</Pending>} />
+        <Card padded={false} as="div">
+          <Table>
+            <thead><tr><th aria-label="Open" /><th>Client / channel</th><th className={tableStyles.num}><SortHeader dir="desc" onSort={() => {}}>Spent / budget</SortHeader></th><th><SortHeader disabled title="Comes with ticket #9">Pace</SortHeader></th></tr></thead>
+            <tbody>
+              <tr><td><Twisty open={twisty} label="Aussie Buckets (sample)" onToggle={() => setTwisty(!twisty)} /></td><td>Aussie Buckets</td><td className={tableStyles.num}>$4,334 / $10k</td><td><Pending title="Comes with ticket #9">Pace</Pending></td></tr>
+              {twisty && <tr><td /><td>Google Ads</td><td className={tableStyles.num}>$2,650 / $6k</td><td><Pill status="critical">Out of date</Pill></td></tr>}
+            </tbody>
+          </Table>
+        </Card>
+        <p className={styles.note}>Segmented and tab items can be disabled with a title saying which ticket brings them (the board&apos;s Budgets view and status tabs).</p>
       </Section>
 
       <Section title="Section nav" description="From the prototype's Settings: the groups on the left, the chosen group on the right. Each group is a link, so the choice survives a reload. A count marks groups with changed values.">

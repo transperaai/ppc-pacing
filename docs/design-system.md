@@ -86,6 +86,9 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 | `Table`, `tableStyles.num`, `SubText` | Data tables | Numbers are right-aligned. Rows fade in and highlight on hover. |
 | `Tabs` | Views of one thing (client: Plan, Campaigns, KPIs, Activity) | |
 | `Toolbar`, `Count` | The row above a list: filters on the left, then the count, search and main action on the right | From the prototype. `inset` puts it inside a card above its table (Team). Added in the prototype layout PR. |
+| `ButtonTabs` | Tabs that filter the list under them on the same page (the board's All / Critical / Over / Under / On track) | Look like `Tabs`. An `end` slot holds shortcuts on the right. A tab can be `disabled` with a title naming the ticket that brings it. Added in the prototype layout PR. |
+| `Twisty`, `SortHeader` | A row that opens to show the rows under it (board clients and their channels); a column heading that sorts | From the prototype's board. A disabled `SortHeader` shows the arrows but can't sort yet. Added in the prototype layout PR. |
+| `Pending` | A figure or control from the prototype that a later ticket builds (the board's Pace, Forecast and KPIs until #9 and #17) | Dashed and muted so it never reads as data; its title names the ticket. Use it instead of dropping a prototype column. Remove it in the ticket that builds the figure. `Segmented` items can also be `disabled` with a title. Added in the prototype layout PR. |
 | `Segmented` | Switching between views of one list, such as Mine / All AMs or Pacing / Budgets | Links when each option has an href, buttons otherwise. |
 | `SearchField` | Searching a list | Input with the magnifier. In a `FilterForm` it applies on Enter. |
 | `FilterForm` | A list's filters kept in the address | A select applies at once; search applies on Enter. |

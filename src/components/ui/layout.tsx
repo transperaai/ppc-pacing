@@ -3,6 +3,7 @@ import type { InputHTMLAttributes, ReactNode } from "react";
 import { Search } from "lucide-react";
 import { cx } from "./cx";
 import styles from "./layout.module.css";
+import tabStyles from "./overlay.module.css";
 
 /**
  * A row of controls above a list: filters on the left, then the count, search and the
@@ -23,7 +24,7 @@ export function Count({ children }: { children: ReactNode }) {
   return <span className={styles.count}>{children}</span>;
 }
 
-type SegItem = { label: ReactNode; current: boolean; href?: string; onSelect?: () => void };
+type SegItem = { label: ReactNode; current: boolean; href?: string; onSelect?: () => void; disabled?: boolean; title?: string };
 
 /**
  * A small switch between two to five views of the same list, such as Mine / All AMs or
@@ -33,12 +34,16 @@ export function Segmented({ label, items }: { label: string; items: SegItem[] })
   return (
     <div className={styles.seg} role="group" aria-label={label}>
       {items.map((it, i) =>
-        it.href !== undefined ? (
+        it.disabled ? (
+          <span key={i} className={styles.segItem} aria-disabled="true" title={it.title} data-disabled>
+            {it.label}
+          </span>
+        ) : it.href !== undefined ? (
           <Link key={i} href={it.href} className={styles.segItem} aria-current={it.current ? "true" : undefined} data-on={it.current || undefined}>
             {it.label}
           </Link>
         ) : (
-          <button key={i} type="button" className={styles.segItem} aria-pressed={it.current} data-on={it.current || undefined} onClick={it.onSelect}>
+          <button key={i} type="button" className={styles.segItem} aria-pressed={it.current} data-on={it.current || undefined} onClick={it.onSelect} title={it.title}>
             {it.label}
           </button>
         ),
@@ -88,4 +93,34 @@ export function SectionNav({ label, groups, top, children }: { label: string; gr
 /** A count beside a tab or heading label, such as "All 20" on the Change log tabs. */
 export function TabCount({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "warn" }) {
   return <span className={cx(styles.tabCount, tone === "warn" && styles.tabCountWarn)}>{children}</span>;
+}
+
+type TabItem = { label: ReactNode; current: boolean; onSelect?: () => void; disabled?: boolean; title?: string };
+
+/**
+ * Tabs that filter the list under them without leaving the page, such as the board's
+ * All / Critical / Over / Under / On track. Looks like Tabs. A `disabled` tab is shown but
+ * can't be picked yet (its title says why).
+ */
+export function ButtonTabs({ label, items, end }: { label: string; items: TabItem[]; end?: ReactNode }) {
+  return (
+    <div className={tabStyles.tabs} role="tablist" aria-label={label}>
+      {items.map((it, i) => (
+        <button
+          key={i}
+          type="button"
+          role="tab"
+          aria-selected={it.current}
+          disabled={it.disabled}
+          title={it.title}
+          className={cx(tabStyles.tab, styles.buttonTab)}
+          data-state={it.current ? "active" : "inactive"}
+          onClick={it.onSelect}
+        >
+          {it.label}
+        </button>
+      ))}
+      {end && <div className={styles.tabsEnd}>{end}</div>}
+    </div>
+  );
 }

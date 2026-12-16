@@ -34,6 +34,19 @@ export function Tag({ icon, tone = "neutral", title, children }: { icon?: ReactN
   );
 }
 
+/**
+ * Stands in for a figure or control that a later ticket builds, so the screen keeps the
+ * prototype's layout without faking the data. Dashed and muted so it never reads as real.
+ * `title` says which ticket brings it.
+ */
+export function Pending({ children, title }: { children: ReactNode; title: string }) {
+  return (
+    <span className={styles.pending} title={title} aria-label={`${typeof children === "string" ? children : ""} (${title})`.trim()}>
+      {children}
+    </span>
+  );
+}
+
 /** A count on coral, for things waiting on someone (nav items, tabs). */
 export function Badge({ children, label }: { children: ReactNode; label?: string }) {
   return <span className={styles.badge} aria-label={label}>{children}</span>;
