@@ -5,6 +5,7 @@ Newest first. Every code change adds a line. Settings changes are copied in auto
 ## Code changes
 | Date | What changed | Why | Brief or alert | Pull request |
 | --- | --- | --- | --- | --- |
+| 2026-12-16 | PR template, CLAUDE.md and ticket specs: every ticket opens with a plain-English "What was built" | Austin asked, so QA knows which part of the vision is being tested | #2 | |
 | 2026-12-16 | Settings with four scopes (normal, size band, client, client + channel) and where each value comes from; every change logged with who, when, old, new and why; one-click restore; Change log screen with App/HubSpot/System filters; runs record where an empty load is a failure; errors to Sentry with masked input; 8 seeded test clients | Ticket #2 (AC-12 settings and restore, F-22, F-25, A1, A2, A7, A23) | #2 | |
 | 2026-12-15 | Runbook: handover steps to move Google sign-in, Supabase, repo, Vercel and Sentry to Aperitif's accounts | Everything is built on Transpera's accounts until handover | #1 | |
 | 2026-12-15 | App skeleton: Google sign-in limited to the allowed domain and invited people, Viewer/Editor/Admin checked on the server, sign-in log, deactivate signs out within a minute, minimal Team screen, CI tests and gitleaks scan, Sentry release per deploy | Ticket #1 (AC-12 roles, F-23, A18, A19, A21, A22) | #1 | |

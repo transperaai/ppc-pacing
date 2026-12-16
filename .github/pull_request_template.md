@@ -1,3 +1,10 @@
+## What was built
+<!-- Required, first. Plain English for Joe or a consultant, no technical words:
+- What you can now do that you couldn't before (a few sentences or bullets).
+- Which part of the vision or SOW it delivers (name the section, e.g. Vision §6, SOW D12).
+- Why it matters day to day.
+- What isn't there yet, so QA doesn't go looking for it. -->
+
 ## Tests or criteria changed: do not merge without asking
 <!-- Leave empty if no test or acceptance criterion changed. -->
 
