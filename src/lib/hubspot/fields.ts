@@ -9,14 +9,13 @@ export const DEAL_PROPS = {
   pipeline: "pipeline",
   channel: "performance_channel",
   budget: "client_channel_budget",
-  status: "ppc_status",
+  stage: "dealstage",
   accountManager: "account_manager",
 } as const;
 
 export const COMPANY_PROPS = {
   name: "name",
   totalBudget: "client_total_budget",
-  status: "ppc_status",
   owner: "hubspot_owner_id",
   mergedIds: "hs_merged_object_ids",
 } as const;
@@ -49,16 +48,47 @@ export function parseChannel(raw: unknown): Channel | null {
   return null;
 }
 
+/** A Performance Pipeline stage as HubSpot's pipelines API gives it. */
+export type PipelineStage = { id: string; label: string; metadata?: { isClosed?: string | boolean; probability?: string | number } };
+
 /**
- * PPC Status: Active, Paused, Ended. Offboarding still spends, so it is paced as Active
- * until it is set to Ended. Empty counts as Active (the field is required in HubSpot).
+ * What each Performance Pipeline stage means for pacing (F-04). Agreed with Joe on
+ * 15 Dec 2026: a Closed won deal in the Performance Pipeline is an active channel.
+ * - Closed won (closed, 100%) → active.
+ * - A stage called Paused → paused (shown, not alerted).
+ * - Any other closed stage (Closed lost, Cancelled, Project Complete) → ended.
+ * - Open sales stages (Discovery to Contract sent) → null: not a client channel yet.
+ * Aperitif's HubSpot has no PPC Status field; the deal stage is the status.
  */
-export function parseStatus(raw: unknown): PpcStatus {
-  const v = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-  if (v === "paused") return "paused";
-  if (v === "ended" || v === "churned") return "ended";
-  return "active";
+export function stageStatuses(stages: PipelineStage[]): Record<string, PpcStatus | null> {
+  const out: Record<string, PpcStatus | null> = {};
+  for (const s of stages) {
+    const closed = String(s.metadata?.isClosed ?? "").toLowerCase() === "true";
+    const p = Number(s.metadata?.probability ?? NaN);
+    if (/^\s*paused\s*$/i.test(s.label)) out[s.id] = "paused";
+    else if (closed && p >= 1) out[s.id] = "active";
+    else if (closed) out[s.id] = "ended";
+    else out[s.id] = null;
+  }
+  return out;
 }
+
+/** Test mode's fake Performance Pipeline: Aperitif's stages, with readable ids. */
+export const TEST_PIPELINE_STAGES: PipelineStage[] = [
+  { id: "discovery", label: "Discovery call scheduled", metadata: { isClosed: "false", probability: "0.2" } },
+  { id: "qualified", label: "Qualified to buy", metadata: { isClosed: "false", probability: "0.4" } },
+  { id: "proposal_meeting", label: "Proposal Meeting Scheduled", metadata: { isClosed: "false", probability: "0.6" } },
+  { id: "proposal_delivered", label: "Proposal Delivered", metadata: { isClosed: "false", probability: "0.7" } },
+  { id: "contract_sent", label: "Contract sent", metadata: { isClosed: "false", probability: "0.9" } },
+  { id: "closedwon", label: "Closed won", metadata: { isClosed: "true", probability: "1.0" } },
+  { id: "closedlost", label: "Closed lost", metadata: { isClosed: "true", probability: "0.0" } },
+  { id: "cancelled", label: "Cancelled", metadata: { isClosed: "true", probability: "0.0" } },
+  { id: "paused", label: "Paused", metadata: { isClosed: "false", probability: "0.5" } },
+  { id: "project_complete", label: "Project Complete", metadata: { isClosed: "true", probability: "0.0" } },
+];
+
+/** The fake portal's stage for a seeded status. */
+export const TEST_STAGE_FOR: Record<PpcStatus, string> = { active: "closedwon", paused: "paused", ended: "cancelled" };
 
 export function parseMoney(raw: unknown): number | null {
   if (raw === null || raw === undefined) return null;

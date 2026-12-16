@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Channel, ChannelDeal, Client, PpcStatus, RemovedReason, SizeBand } from "@/lib/clients";
-import { seedPortal, type PortalObject } from "@/lib/test-mode/fake-hubspot";
+import { seedPortal, withStage, type PortalObject } from "@/lib/test-mode/fake-hubspot";
 import type { SettingValue } from "@/lib/settings/catalogue";
 import { targetKey, type StoredSetting, type Target } from "@/lib/settings/resolve";
 import type { MetricRow } from "@/lib/windsor-load";
@@ -904,7 +904,7 @@ export function testPortalStore(db: SupabaseClient): TestPortalStore {
       return rows.map((r) => ({
         type: r.object_type,
         id: r.id,
-        properties: r.properties,
+        properties: r.object_type === "deal" ? withStage(r.properties) : r.properties,
         companyId: r.company_id,
         deletedAt: r.deleted_at,
         mergedInto: r.merged_into,

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Notice, PageHeader } from "@/components/ui";
-import { DEAL_PROPS, COMPANY_PROPS } from "@/lib/hubspot/fields";
+import { PPC_STATUS_LABELS } from "@/lib/clients";
+import { COMPANY_PROPS, DEAL_PROPS, stageStatuses, TEST_PIPELINE_ID, TEST_PIPELINE_STAGES } from "@/lib/hubspot/fields";
+import type { PortalObject } from "@/lib/test-mode/fake-hubspot";
 import { SEED } from "@/lib/test-mode/seed";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
@@ -11,6 +13,23 @@ import { TestPortal, type PortalCompany } from "./test-portal";
  * way someone would change Aperitif's HubSpot, and choose whether the webhook arrives
  * or is dropped, to see the app follow within seconds or at the 15-minute check.
  */
+const STAGE_STATUS = stageStatuses(TEST_PIPELINE_STAGES);
+
+/** Active, Paused or Ended when the stage means one; otherwise the stage's own name (a sales stage). */
+function stageLabel(stage: string | null | undefined): string {
+  const st = stage ? STAGE_STATUS[stage] : null;
+  if (st) return PPC_STATUS_LABELS[st];
+  return TEST_PIPELINE_STAGES.find((s) => s.id === stage)?.label ?? "";
+}
+
+/** A client's status follows its deals: Active if any is, else Paused, else Ended. */
+function companyStatus(portal: PortalObject[], companyId: string): string {
+  const st = portal.filter((o) => o.type === "deal" && o.companyId === companyId && !o.deletedAt && o.properties[DEAL_PROPS.pipeline] === TEST_PIPELINE_ID).map((d) => STAGE_STATUS[d.properties[DEAL_PROPS.stage] ?? ""] ?? null);
+  if (st.includes("active")) return PPC_STATUS_LABELS.active;
+  if (st.includes("paused")) return PPC_STATUS_LABELS.paused;
+  return st.includes("ended") ? PPC_STATUS_LABELS.ended : "";
+}
+
 export default async function TestHubspotPage() {
   await pageUserWith("systemHealth.view");
   const deps = await supabaseDeps();
@@ -36,7 +55,7 @@ export default async function TestHubspotPage() {
     .map((c) => ({
       id: c.id,
       name: c.properties[COMPANY_PROPS.name] ?? `Company ${c.id}`,
-      status: c.properties[COMPANY_PROPS.status] ?? "",
+      status: companyStatus(portal, c.id),
       totalBudget: c.properties[COMPANY_PROPS.totalBudget],
       gone: c.deletedAt ? "Deleted" : c.mergedInto ? `Merged into #${c.mergedInto}` : null,
       inApp: clients.find((x) => x.hubspotCompanyId === c.id && !x.mergedInto)?.id ?? null,
@@ -47,7 +66,7 @@ export default async function TestHubspotPage() {
           name: d.properties[DEAL_PROPS.name] ?? `Deal ${d.id}`,
           channel: d.properties[DEAL_PROPS.channel] ?? "",
           budget: d.properties[DEAL_PROPS.budget],
-          status: d.properties[DEAL_PROPS.status] ?? "",
+          status: stageLabel(d.properties[DEAL_PROPS.stage]),
           am: d.properties[DEAL_PROPS.accountManager] ?? "",
           inPipeline: d.properties[DEAL_PROPS.pipeline] === "performance",
           gone: d.deletedAt ? "Deleted" : null,

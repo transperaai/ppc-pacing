@@ -171,7 +171,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         <Collapsible
           title="Not active"
           count={notActiveClients.length + endedLines.length}
-          description="Ended in HubSpot, or removed from it. Nothing here is paced or alerted, and its history is kept. Set it back to Active in HubSpot and it returns."
+          description="Ended in HubSpot, or removed from it. Nothing here is paced or alerted, and its history is kept. Move its deals back to Closed won in HubSpot and it returns."
         >
           <Table>
             <thead>
@@ -189,7 +189,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                     <SubText>Whole client · {money(c.totalBudget)} a month</SubText>
                   </td>
                   <td>{c.accountManager ?? "—"}</td>
-                  <td>{c.removedReason ? REMOVED_REASON_LABELS[c.removedReason] : c.ppcStatus === "ended" ? "PPC Status Ended in HubSpot" : "Every channel Ended in HubSpot"}</td>
+                  <td>{c.removedReason ? REMOVED_REASON_LABELS[c.removedReason] : c.ppcStatus === "ended" ? "Every deal Ended in HubSpot (lost, cancelled or complete)" : "Every channel Ended in HubSpot"}</td>
                 </tr>
               ))}
               {endedLines.map(({ c, d }) => (

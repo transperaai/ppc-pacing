@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { PPC_STATUS_LABELS, type PpcStatus } from "@/lib/clients";
 import { env } from "@/lib/env";
-import { COMPANY_PROPS, DEAL_PROPS, TEST_PIPELINE_ID } from "@/lib/hubspot/fields";
+import { COMPANY_PROPS, DEAL_PROPS, TEST_PIPELINE_ID, TEST_STAGE_FOR } from "@/lib/hubspot/fields";
 import { seedCompany, seedDeals, type PortalObject } from "@/lib/test-mode/fake-hubspot";
 import { SEED } from "@/lib/test-mode/seed";
 import type { Deps } from "../deps";
@@ -60,7 +59,6 @@ export const setMute = guarded("clients.write", async (req, { user, deps }) => {
 
 const status = z.enum(["active", "paused", "ended"]);
 const webhook = z.enum(["send", "drop"]);
-const label = (s: PpcStatus) => PPC_STATUS_LABELS[s];
 
 const portalBody = z.discriminatedUnion("action", [
   z.object({ action: z.literal("update_deal"), dealId: z.string(), webhook, ppcStatus: status.optional(), accountManager: z.string().trim().min(1).optional(), channel: z.string().optional(), budget: z.number().nonnegative().nullable().optional(), pipeline: z.string().optional() }).strict(),
@@ -105,7 +103,8 @@ function change(portal: PortalObject[], b: Exclude<PortalBody, { action: "reset_
         p[k] = v;
         events.push({ subscriptionType: "deal.propertyChange", objectId: d.id });
       };
-      if (b.ppcStatus) set(DEAL_PROPS.status, label(b.ppcStatus));
+      // HubSpot has no PPC Status: the deal stage is the status (Closed won, Paused, Cancelled).
+      if (b.ppcStatus) set(DEAL_PROPS.stage, TEST_STAGE_FOR[b.ppcStatus]);
       if (b.accountManager) set(DEAL_PROPS.accountManager, b.accountManager);
       if (b.channel !== undefined) set(DEAL_PROPS.channel, b.channel || null);
       if (b.budget !== undefined) set(DEAL_PROPS.budget, b.budget === null ? null : String(b.budget));
@@ -117,10 +116,15 @@ function change(portal: PortalObject[], b: Exclude<PortalBody, { action: "reset_
       const c = find("company", b.companyId);
       if (!c) return "That company isn't in the test portal.";
       const p = { ...c.properties };
-      if (b.ppcStatus) p[COMPANY_PROPS.status] = label(b.ppcStatus);
       if (b.totalBudget !== undefined) p[COMPANY_PROPS.totalBudget] = b.totalBudget === null ? null : String(b.totalBudget);
       if (b.name) p[COMPANY_PROPS.name] = b.name;
-      return { save: [{ ...c, properties: p }], events: [{ subscriptionType: "company.propertyChange", objectId: c.id }] };
+      // A client's status is its deals' stages: pausing or ending a client moves every deal.
+      const stage = b.ppcStatus ? TEST_STAGE_FOR[b.ppcStatus] : null;
+      const moved = stage ? portal.filter((o) => o.type === "deal" && o.companyId === c.id && !o.deletedAt && o.properties[DEAL_PROPS.stage] !== stage).map((o) => ({ ...o, properties: { ...o.properties, [DEAL_PROPS.stage]: stage } })) : [];
+      return {
+        save: [{ ...c, properties: p }, ...moved],
+        events: [{ subscriptionType: "company.propertyChange", objectId: c.id }, ...moved.map((d) => ({ subscriptionType: "deal.propertyChange", objectId: d.id }))],
+      };
     }
     case "set_account_manager": {
       // How an AM handover is done in HubSpot: the Account Manager on each of the client's deals.
@@ -168,7 +172,6 @@ function change(portal: PortalObject[], b: Exclude<PortalBody, { action: "reset_
         properties: {
           [COMPANY_PROPS.name]: b.name,
           [COMPANY_PROPS.totalBudget]: b.totalBudget === null ? null : String(b.totalBudget),
-          [COMPANY_PROPS.status]: label(b.ppcStatus),
           [COMPANY_PROPS.owner]: null,
           [COMPANY_PROPS.mergedIds]: null,
         },
@@ -185,7 +188,7 @@ function change(portal: PortalObject[], b: Exclude<PortalBody, { action: "reset_
           [DEAL_PROPS.pipeline]: TEST_PIPELINE_ID,
           [DEAL_PROPS.channel]: d.channel || null,
           [DEAL_PROPS.budget]: d.budget === null ? null : String(d.budget),
-          [DEAL_PROPS.status]: label(d.ppcStatus),
+          [DEAL_PROPS.stage]: TEST_STAGE_FOR[b.ppcStatus === "active" ? d.ppcStatus : b.ppcStatus],
           [DEAL_PROPS.accountManager]: d.accountManager,
         },
         companyId: id,

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BarChart3, Pencil } from "lucide-react";
 import { Button, Card, ChannelIcon, Notice, Pending, Pill, ProgressBar, SplitBar } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
+import { LinePill } from "@/components/client-bits";
 import { agencyToday, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
@@ -92,7 +93,8 @@ export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; 
             const own = rows.filter((r) => r.dealId === d.id && r.level === "campaign");
             const feed = feedLabel(feeds.find((f) => f.clientId === client.id && f.channel === d.channel), now);
             // F-03 (ticket #8): a budget and no linked Windsor account, so nothing to pace.
-            const nothing = lineState(client, d, { today: agencyToday(now), hasLinkedAccount: linked.has(d.id) }).nothingToPace;
+            const state = lineState(client, d, { today: agencyToday(now), hasLinkedAccount: linked.has(d.id) });
+            const nothing = state.nothingToPace;
             const spent = own.length ? sum(own.map((r) => r.spend)) : null;
             const budget = d.monthlyBudget ?? 0;
             const last7 = [...new Set(own.map((r) => r.date))].sort().slice(-7);
@@ -109,7 +111,10 @@ export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; 
                     {CHANNEL_LABELS[d.channel!]}
                   </h3>
                   <span className={styles.muted}>{money(budget)} budget</span>
-                  {nothing ? (
+                  {/* A paused channel (Paused deal stage in HubSpot) says so, whatever its data feed is doing (AC-18). */}
+                  {state.status === "paused" ? (
+                    <LinePill label="Paused" />
+                  ) : nothing ? (
                     <Pill status="over">Budget but nothing to pace</Pill>
                   ) : feed.label === "Up to date" ? (
                     <Pending title={SOON.pace}>Pace</Pending>
@@ -130,7 +135,9 @@ export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; 
                 )}
                 {spent === null ? (
                   nothing ? null : <p className={styles.muted}>
-                    {feed.label === "Waiting for data"
+                    {state.status === "paused"
+                      ? "Paused in HubSpot: shown here with no alerts until the deal is back to Closed won."
+                      : feed.label === "Waiting for data"
                       ? links.some((l) => l.dealId === d.id)
                         ? "Waiting for data: the Windsor account is linked, and spend shows here after the next 6:00 load."
                         : "Waiting for data: spend shows here after the first 6:00 load once the Windsor account is linked."
