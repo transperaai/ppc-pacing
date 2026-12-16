@@ -291,8 +291,8 @@ export function DesignKit() {
             </tbody>
           </Table>
         </Card>
-        <p className={styles.note}>Split bar: how one total divides into parts (the client page&apos;s budget split). Shades of ink, not status colours.</p>
-        <SplitBar label="Budget split (sample)" total={10000} parts={[{ key: "g", label: "Google Ads", amount: 6000, note: "$6,000 · 60%" }, { key: "m", label: "Meta", amount: 3000, note: "$3,000 · 30%" }, { key: "ms", label: "Microsoft", amount: 1000, note: "$1,000 · 10%" }]} />
+        <p className={styles.note}>Split bar: how one total divides into parts (the client page&apos;s budget split). A series colour per part in a fixed order, not status colours; hover a segment to name it.</p>
+        <SplitBar label="Budget split (sample)" total={10000} parts={[{ key: "g", label: "Google Ads", amount: 6000, note: <><strong>$6,000</strong> · 60%</> }, { key: "m", label: "Meta", amount: 3000, note: <><strong>$3,000</strong> · 30%</> }, { key: "ms", label: "Microsoft", amount: 1000, note: <><strong>$1,000</strong> · 10%</> }]} />
         <p className={styles.note}>Segmented and tab items can be disabled with a title saying which ticket brings them (the board&apos;s Budgets view and status tabs).</p>
       </Section>
 
