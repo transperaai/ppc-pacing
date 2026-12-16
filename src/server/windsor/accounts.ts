@@ -151,7 +151,7 @@ export const ignoreAccount = guarded("links.write", async (req, { user, deps }) 
   // Ignore only hides an account for IGNORE_DAYS; after that it can be ignored again (Austin, 16 Dec 2026).
   if (isIgnored(account, deps.now()) === ignored) return jsonResponse({ error: ignored ? "Already ignored." : "It isn't ignored." }, 409);
   const until = formatDay(new Date(deps.now().getTime() + IGNORE_DAYS * 86_400_000));
-  const reason = parsed.data.reason?.trim() || (ignored ? "Not a client's account" : "Back on the Needs linking list");
+  const reason = parsed.data.reason?.trim() || (ignored ? `Hidden for ${IGNORE_DAYS} days` : "Back on the Needs linking list");
   const entry = await deps.windsorAccounts.setIgnored({
     connector,
     accountId,
