@@ -95,3 +95,12 @@ button.tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset
 
 /* Pending: a placeholder for a figure a later ticket builds. Dashed so it never reads as data. */
 .pending { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border: 1px dashed var(--border-strong); border-radius: var(--radius-pill); font: 500 12px/16px var(--font-sans); color: var(--ink-muted); white-space: nowrap; cursor: help; }
+
+/* SplitBar: one total divided into parts (budget split). Ink shades, not status colours. */
+.split { display: flex; flex-direction: column; gap: var(--space-3); }
+.splitBar { display: flex; gap: 2px; height: 12px; border-radius: var(--radius-pill); overflow: hidden; background: var(--surface-sunken); }
+.splitBar span { min-width: 2px; }
+.splitLegend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font: var(--text-small); color: var(--ink); }
+.splitItem { display: inline-flex; align-items: center; gap: var(--space-2); }
+.splitItem i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.splitNote { color: var(--ink-muted); font-variant-numeric: tabular-nums; }

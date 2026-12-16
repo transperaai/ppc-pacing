@@ -55,7 +55,7 @@ const budgetText = (r: StoredMetric) => (r.dailyBudget !== null ? `${money(r.dai
 const LAST_COLUMN: Record<ProfiledChannel, "lost" | "frequency"> = { google_ads: "lost", microsoft: "lost", meta: "frequency", linkedin: "frequency" };
 const freq = (n: number | null) => (n === null ? "—" : n.toFixed(2));
 
-/** "summary" is the Plan & pacing tab (state and headline figures); "campaigns" is the Campaigns tab (the table). */
+/** "campaigns" is the Campaigns tab: each channel's Windsor figures, then its campaigns. "summary" leaves the table out. */
 export type FiguresPart = "summary" | "campaigns";
 
 function ChannelCard({ deal, feed, rows, alerts, yesterday, now, part }: { deal: ChannelDeal; feed: ChannelFeed | undefined; rows: StoredMetric[]; alerts: Alert[]; yesterday: string; now: Date; part: FiguresPart }) {
@@ -88,7 +88,7 @@ function ChannelCard({ deal, feed, rows, alerts, yesterday, now, part }: { deal:
         </>
       }
     >
-      {part === "summary" && (stale || label.label === "Needs setup: currency") && (
+      {(stale || label.label === "Needs setup: currency") && (
         <div className={styles.notice}>
           {stale ? (
             <Notice tone="critical" role="alert">
@@ -115,7 +115,7 @@ function ChannelCard({ deal, feed, rows, alerts, yesterday, now, part }: { deal:
         </div>
       ) : (
         <>
-          {part === "summary" && (
+          {(
           <div className={styles.tiles}>
             <StatTile
               label={newest === yesterday ? `Yesterday (${day(newest)})` : `Spend on ${day(newest!)}`}
@@ -279,7 +279,7 @@ export async function AdFigures({ deps, client, deals, part = "summary" }: { dep
           part={part}
         />
       ))}
-      {part === "summary" && loaded.length > 0 && later.length > 0 && (
+      {loaded.length > 0 && later.length > 0 && (
         <Card title="Other channels" description="Their Windsor figures load in a later update (TikTok, Pinterest, Reddit and ChatGPT ads).">
           <div className={styles.otherList}>
             {later.map((d) => (

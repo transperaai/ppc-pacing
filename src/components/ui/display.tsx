@@ -47,6 +47,32 @@ export function Pending({ children, title }: { children: ReactNode; title: strin
   );
 }
 
+const SPLIT_SHADES = [100, 62, 38, 22, 50, 12];
+
+/**
+ * How one total divides into parts (the client page's budget split): one bar in shades of
+ * ink, then a legend with each part's own label, amount and share. Not a status, so no colour.
+ */
+export function SplitBar({ label, parts, total }: { label: string; parts: { key: string; label: ReactNode; amount: number; note: ReactNode }[]; total: number }) {
+  const shade = (i: number) => `color-mix(in srgb, var(--ink) ${SPLIT_SHADES[i % SPLIT_SHADES.length]}%, var(--surface))`;
+  return (
+    <div className={styles.split}>
+      <div className={styles.splitBar} role="img" aria-label={label}>
+        {parts.map((p, i) => <span key={p.key} style={{ flex: Math.max(p.amount, 0) / (total || 1), background: shade(i) }} />)}
+      </div>
+      <div className={styles.splitLegend}>
+        {parts.map((p, i) => (
+          <span key={p.key} className={styles.splitItem}>
+            <i style={{ background: shade(i) }} aria-hidden="true" />
+            {p.label}
+            <span className={styles.splitNote}>{p.note}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** A count on coral, for things waiting on someone (nav items, tabs). */
 export function Badge({ children, label }: { children: ReactNode; label?: string }) {
   return <span className={styles.badge} aria-label={label}>{children}</span>;

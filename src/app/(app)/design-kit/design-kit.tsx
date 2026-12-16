@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import {
-  Badge, Button, ButtonTabs, Pending, SortHeader, Twisty, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
+  Badge, Button, ButtonTabs, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
   MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, Tag, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
@@ -269,6 +269,8 @@ export function DesignKit() {
             </tbody>
           </Table>
         </Card>
+        <p className={styles.note}>Split bar: how one total divides into parts (the client page&apos;s budget split). Shades of ink, not status colours.</p>
+        <SplitBar label="Budget split (sample)" total={10000} parts={[{ key: "g", label: "Google Ads", amount: 6000, note: "$6,000 · 60%" }, { key: "m", label: "Meta", amount: 3000, note: "$3,000 · 30%" }, { key: "ms", label: "Microsoft", amount: 1000, note: "$1,000 · 10%" }]} />
         <p className={styles.note}>Segmented and tab items can be disabled with a title saying which ticket brings them (the board&apos;s Budgets view and status tabs).</p>
       </Section>
 

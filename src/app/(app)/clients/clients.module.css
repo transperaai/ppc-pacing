@@ -17,3 +17,8 @@
 .after { margin-top: var(--space-5); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-4); }
 .of { font: var(--text-body); color: var(--ink-muted); }
+.summaryTiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); }
+.tabCard > nav { padding: 0 var(--space-4); }
+.tabBody { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-5); }
+.alertLink { text-decoration: none; }
+.inCollapsible { padding: 0 var(--space-5) var(--space-5); }
