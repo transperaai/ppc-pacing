@@ -429,6 +429,8 @@ type MetricDbRow = {
   lifetime_budget: number | string | null;
   shared_budget_id: string | null;
   frequency: number | string | null;
+  budget_start: string | null;
+  budget_end: string | null;
   loaded_at: string;
 };
 
@@ -460,6 +462,8 @@ const toMetric = (r: MetricDbRow): StoredMetric => ({
   lifetimeBudget: num(r.lifetime_budget),
   sharedBudgetId: r.shared_budget_id,
   frequency: num(r.frequency),
+  budgetStart: r.budget_start ?? null,
+  budgetEnd: r.budget_end ?? null,
   loadedAt: r.loaded_at,
 });
 
@@ -506,6 +510,8 @@ export function metricStore(db: SupabaseClient, testMode: () => Promise<boolean>
         lifetime_budget: r.lifetimeBudget,
         shared_budget_id: r.sharedBudgetId,
         frequency: r.frequency,
+        budget_start: r.budgetStart,
+        budget_end: r.budgetEnd,
         run_id: runId,
         loaded_at: now,
         is_test: t,

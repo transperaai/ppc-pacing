@@ -4,10 +4,10 @@ import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
 import { LEVEL_NAMES, isProfiled, type ProfiledChannel } from "@/lib/windsor";
-import { addDays, channelDailyBudget, feedLabel } from "@/lib/windsor-load";
+import { addDays, channelDailyBudget, feedLabel, suggestionsAvailable } from "@/lib/windsor-load";
 import type { Deps, StoredMetric } from "@/server/deps";
 import { LOADED_CHANNELS, loadToday } from "@/server/windsor/daily-load";
-import { budgetText, freq, LAST_COLUMN, status, TYPE } from "./ad-figures";
+import { budgetText, freq, LAST_COLUMN, perDayText, status, TYPE } from "./ad-figures";
 import { ExpandAll } from "./expand-all";
 import styles from "./client.module.css";
 
@@ -15,7 +15,17 @@ const money = (n: number, cents = false) => `$${n.toLocaleString("en-AU", { mini
 const num = (n: number) => n.toLocaleString("en-AU", { maximumFractionDigits: 2 });
 const sum = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x * 100, 0)) / 100;
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
-const PLATFORM: Record<ProfiledChannel, string> = { google_ads: "Google Ads", meta: "Meta Ads Manager", microsoft: "Microsoft Advertising", linkedin: "LinkedIn Campaign Manager" };
+const PLATFORM: Record<ProfiledChannel, string> = {
+  google_ads: "Google Ads",
+  meta: "Meta Ads Manager",
+  microsoft: "Microsoft Advertising",
+  linkedin: "LinkedIn Campaign Manager",
+  tiktok: "TikTok Ads Manager",
+  pinterest: "Pinterest Ads Manager",
+  reddit: "Reddit Ads Manager",
+  chatgpt: "ChatGPT Ads Manager",
+};
+const NOT_AVAILABLE = "Not available for this channel";
 const SOON_NEEDED = "The spend per day this channel needs to land on plan comes with tickets #9 and #19";
 const SOON_SUGGEST = "Suggested daily budgets come with ticket #19 (budget suggestions and Campaigns tab)";
 const LIVE = new Set(["Enabled", "Active"]);
@@ -54,7 +64,7 @@ function Chips({ t, extra }: { t: Totals; extra?: { label: string; value: string
 export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; client: Client; deals: ChannelDeal[]; channel?: string }) {
   const today = await loadToday(deps);
   const monthStart = `${addDays(today, -1).slice(0, 8)}01`;
-  const [feeds, rows] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, monthStart)]);
+  const [feeds, rows, links] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, monthStart), deps.linkedAccounts.list()]);
   const lines = deals.filter((d) => d.clientId === client.id && d.channel).sort((a, b) => (b.monthlyBudget ?? 0) - (a.monthlyBudget ?? 0));
   if (lines.length === 0) return <Notice tone="neutral">No channels to show yet.</Notice>;
   const deal = lines.find((d) => d.channel === channel) ?? lines[0];
@@ -83,10 +93,12 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
         {tabs}
         <Notice tone="neutral">
           {!loaded
-            ? `${label}'s Windsor figures load in a later update (TikTok, Pinterest, Reddit and ChatGPT ads).`
+            ? `${label}'s Windsor figures aren't loaded by the 6:00 load.`
             : feed
               ? "No figures have loaded yet."
-              : "Waiting for data: the figures arrive with the next 6:00 load once a Windsor account is linked."}
+              : links.some((l) => l.dealId === deal.id)
+                ? "Waiting for data: the Windsor account is linked, and its figures arrive with the next 6:00 load."
+                : "Waiting for data: the figures arrive with the next 6:00 load once a Windsor account is linked."}
         </Notice>
       </>
     );
@@ -105,13 +117,18 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
   const top = Math.max(...list.map((x) => x.t.spend), 1);
   const groupsOf = (campaignId: string | null) => onNewest.filter((g) => g.level === "ad_group" && g.campaignId === campaignId).map((g) => ({ g, t: totals(mtdOf("ad_group", g.entityId)) })).sort((a, b) => b.t.spend - a.t.spend);
   const lastFigure = (r: StoredMetric) =>
-    LAST_COLUMN[pch] === "lost" ? (r.budgetLostImpressionShare !== null ? { label: "Lost to budget", value: `${(r.budgetLostImpressionShare * 100).toFixed(1)}%` } : undefined) : r.frequency !== null ? { label: "Frequency", value: freq(r.frequency) } : undefined;
+    LAST_COLUMN[pch] === "none" ? undefined : LAST_COLUMN[pch] === "lost" ? (r.budgetLostImpressionShare !== null ? { label: "Lost to budget", value: `${(r.budgetLostImpressionShare * 100).toFixed(1)}%` } : undefined) : r.frequency !== null ? { label: "Frequency", value: freq(r.frequency) } : undefined;
   const where = (c: StoredMetric) => {
     if (pch === "meta") return c.dailyBudget !== null || c.lifetimeBudget !== null ? "Campaign budget (Advantage+)" : "Set on each ad set";
     if (pch === "linkedin") return "Set on each ad set";
+    if (pch === "chatgpt") return c.dailyBudget !== null || c.lifetimeBudget !== null ? "Campaign spend limit" : "No spend limit set";
+    if (pch === "tiktok" || pch === "pinterest" || pch === "reddit") return c.dailyBudget !== null || c.lifetimeBudget !== null ? "Campaign budget (CBO)" : "Set on each ad group";
     return c.sharedBudgetId ? "Shared budget" : "Campaign budget";
   };
   const yest = totals(onNewest.filter((r) => r.level === "campaign"));
+  // Ticket #7: with no budget set in the platform (ChatGPT ads with no spend limit), pacing uses the HubSpot budget and suggestions are off.
+  const canSuggest = suggestionsAvailable(onNewest);
+  const suggested = canSuggest ? <Pending title={SOON_SUGGEST}>Suggested</Pending> : <span className={styles.muted}>{NOT_AVAILABLE}</span>;
 
   return (
     <>
@@ -126,21 +143,38 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
         </Notice>
       )}
 
-      <Card title={`${label} daily budgets`} description={`Do the budgets set in ${label} add up to what this channel needs per day to land on plan?`}>
-        <div className={styles.budgetHead}>
-          <Pending title={SOON_NEEDED}>Too high / too low, and by how much</Pending>
-        </div>
-        <p className={styles.budgetLine}>
-          To land on plan this channel needs about <Pending title={SOON_NEEDED}>$/day</Pending>. Active daily budgets total <strong>{active.daily > 0 ? `${money(active.daily, true)}/day` : "—"}</strong>
-          {active.lifetimeCount ? `, plus ${active.lifetimeCount} lifetime budget${active.lifetimeCount === 1 ? "" : "s"}` : ""}.
-        </p>
-        <ProgressBar value={active.daily} max={Math.max(active.daily, 1) * 1.1} status="neutral" label={`Active daily budgets ${money(active.daily, true)} a day`} />
-        <p className={styles.muted}>Active daily budgets now <strong>{money(active.daily, true)}/day</strong> · Needed to land on plan <Pending title={SOON_NEEDED}>$/day</Pending></p>
-      </Card>
+      {canSuggest ? (
+        <Card title={`${label} daily budgets`} description={`Do the budgets set in ${label} add up to what this channel needs per day to land on plan?`}>
+          <div className={styles.budgetHead}>
+            <Pending title={SOON_NEEDED}>Too high / too low, and by how much</Pending>
+          </div>
+          <p className={styles.budgetLine}>
+            To land on plan this channel needs about <Pending title={SOON_NEEDED}>$/day</Pending>. Active daily budgets total <strong>{active.daily > 0 ? `${money(active.daily, true)}/day` : "—"}</strong>
+            {active.lifetimeCount ? `, plus ${active.lifetimeCount} lifetime budget${active.lifetimeCount === 1 ? "" : "s"}` : ""}.
+          </p>
+          <ProgressBar value={active.daily} max={Math.max(active.daily, 1) * 1.1} status="neutral" label={`Active daily budgets ${money(active.daily, true)} a day`} />
+          <p className={styles.muted}>Active daily budgets now <strong>{money(active.daily, true)}/day</strong> · Needed to land on plan <Pending title={SOON_NEEDED}>$/day</Pending></p>
+        </Card>
+      ) : (
+        <Card title={`${label} daily budgets`} description={`No budget or spend limit is set in ${label}, so there are no daily budgets to compare.`}>
+          <p className={styles.budgetLine}>
+            This channel paces on its HubSpot budget{deal.monthlyBudget !== null ? <> of <strong>{money(deal.monthlyBudget)} a month</strong></> : ""} against spend. Plan &amp; pacing shows the line.
+          </p>
+        </Card>
+      )}
 
       <Card title="Campaigns" description={`Where ${label} spend is going this month and the budget set for each. Biggest spend first.`}>
         <ExpandAll className={styles.campaignList}>
           <Notice tone="info">Make changes in {PLATFORM[pch]}. This tool is read-only and never edits campaigns or budgets.</Notice>
+          {!canSuggest && (
+            <Notice tone="info">
+              <strong>Suggestions not available for this channel.</strong> No budget or spend limit is set in {label}, so this channel paces on its HubSpot budget
+              {deal.monthlyBudget !== null ? ` (${money(deal.monthlyBudget)} a month)` : ""} against spend, and the tool can&apos;t suggest daily budgets for it.
+            </Notice>
+          )}
+          {pch === "chatgpt" && (
+            <Notice tone="neutral">Windsor doesn&apos;t send ChatGPT ads&apos; account currency, so spend is taken to be in {client.currency ?? "AUD"}, the client&apos;s currency.</Notice>
+          )}
           {pch === "linkedin" && (
             <Notice tone="info">
               Named as in LinkedIn Campaign Manager: <strong>Campaign</strong> (Windsor calls it a campaign group), then <strong>Ad set</strong> (Windsor calls it a campaign), then Ad.
@@ -160,6 +194,7 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
                       {TYPE[c.campaignType ?? ""] && <Tag>{TYPE[c.campaignType ?? ""]}</Tag>}
                       {kids.length > 0 && <Tag>{kids.length} {names.ad_group.toLowerCase()}{kids.length === 1 ? "" : "s"}</Tag>}
                       {c.campaignType === "PERFORMANCE_MAX" && <Tag>No ad groups in Google&apos;s reports</Tag>}
+                      {c.campaignType === "UPGRADED_SMART_PLUS" && <Tag>Read as one campaign: TikTok automates its ad groups</Tag>}
                     </span>
                   </div>
                   <div className={styles.figure}>
@@ -171,10 +206,11 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
                     <span className={styles.figLabel}>Budget in platform</span>
                     <strong>{budgetText(c)}</strong>
                     <span className={styles.figLabel}>{c.dailyBudget !== null ? "Daily" : c.lifetimeBudget !== null ? "Lifetime" : ""} {where(c)}</span>
+                    {c.dailyBudget === null && perDayText(c) && <span className={styles.figLabel}>{perDayText(c)}</span>}
                   </div>
                   <div className={styles.figure}>
                     <span className={styles.figLabel}>Suggested daily</span>
-                    <Pending title={SOON_SUGGEST}>Suggested</Pending>
+                    {suggested}
                   </div>
                 </div>
                 <div className={styles.campaignFoot}>
@@ -193,9 +229,9 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
                           </div>
                           <div className={styles.figure}><span className={styles.figLabel}>Spent this month</span><strong>{money(gt.spend)}</strong></div>
                           <div className={styles.figure}><span className={styles.figLabel}>Budget in platform</span><strong>{g.dailyBudget !== null || g.lifetimeBudget !== null ? budgetText(g) : "—"}</strong></div>
-                          <div className={styles.figure}><span className={styles.figLabel}>Suggested daily</span><Pending title={SOON_SUGGEST}>Suggested</Pending></div>
+                          <div className={styles.figure}><span className={styles.figLabel}>Suggested daily</span>{suggested}</div>
                         </div>
-                        <Chips t={gt} extra={pch === "meta" || pch === "linkedin" ? lastFigure(g) : undefined} />
+                        <Chips t={gt} extra={LAST_COLUMN[pch] === "frequency" ? lastFigure(g) : undefined} />
                       </div>
                     ))}
                   </details>
@@ -207,7 +243,7 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
             <div className={styles.campaignTop}>
               <strong>{label} total</strong>
               <div className={styles.figure}><span className={styles.figLabel}>Spent this month</span><strong>{money(channelSpend)}</strong></div>
-              <div className={styles.figure}><span className={styles.figLabel}>Active daily budgets</span><strong>{money(active.daily, true)}/day</strong></div>
+              <div className={styles.figure}><span className={styles.figLabel}>Active daily budgets</span><strong>{canSuggest ? `${money(active.daily, true)}/day` : "None set"}</strong></div>
               <div className={styles.figure}><span className={styles.figLabel}>Needed daily</span><Pending title={SOON_NEEDED}>$/day</Pending></div>
             </div>
             <Chips t={totals(camps)} />

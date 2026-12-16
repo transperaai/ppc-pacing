@@ -1,9 +1,9 @@
 import type { ProfiledChannel } from "@/lib/windsor";
-import { addDays } from "@/lib/windsor-load";
+import { addDays, flightDays, perDayEquivalent } from "@/lib/windsor-load";
 import type { Deps, StoredMetric } from "@/server/deps";
 import { loadToday } from "@/server/windsor/daily-load";
 
-// Shared helpers for the client page's Windsor figures (F-14, tickets #5 and #6): platform
+// Shared helpers for the client page's Windsor figures (F-14, tickets #5, #6 and #7): platform
 // status and campaign-type words, how a budget reads, and month-to-date spend. The Campaigns
 // tab (campaigns.tsx) shows them.
 
@@ -21,6 +21,12 @@ const STATUS: Record<string, string> = {
   DELETED: "Deleted",
   Deleted: "Deleted",
   BudgetPaused: "Paused (budget)",
+  // TikTok's on/off, Pinterest's campaign statuses.
+  ENABLE: "Active",
+  DISABLE: "Paused",
+  RUNNING: "Active",
+  COMPLETED: "Completed",
+  NOT_STARTED: "Not started",
 };
 export const TYPE: Record<string, string> = {
   SEARCH: "Search",
@@ -35,14 +41,46 @@ export const TYPE: Record<string, string> = {
   OUTCOME_AWARENESS: "Awareness",
   OUTCOME_ENGAGEMENT: "Engagement",
   OUTCOME_APP_PROMOTION: "App promotion",
+  // TikTok objectives and Smart+.
+  REACH: "Reach",
+  WEB_CONVERSIONS: "Website conversions",
+  LEAD_GENERATION: "Leads",
+  TRAFFIC: "Traffic",
+  UPGRADED_SMART_PLUS: "Smart+",
+  // Pinterest and Reddit objectives.
+  AWARENESS: "Awareness",
+  CONSIDERATION: "Consideration",
+  CONVERSIONS: "Conversions",
+  SALES: "Sales",
+  LEADS: "Leads",
 };
 export const status = (s: string | null) => (s ? (STATUS[s] ?? s) : "—");
 
 /** Daily budget per day, or a lifetime budget, as the platform sets it. */
 export const budgetText = (r: StoredMetric) => (r.dailyBudget !== null ? `${money(r.dailyBudget)}/day` : r.lifetimeBudget !== null ? `${money(r.lifetimeBudget)} lifetime` : "—");
 
-/** The last column: Google and Microsoft report impression share lost to budget; Meta and LinkedIn report frequency. */
-export const LAST_COLUMN: Record<ProfiledChannel, "lost" | "frequency"> = { google_ads: "lost", microsoft: "lost", meta: "frequency", linkedin: "frequency" };
+/** A lifetime budget's per-day equivalent over its flight ("$50.00/day over 30 days, 1 Dec to 30 Dec"), or null when the flight isn't known. */
+export function perDayText(r: Pick<StoredMetric, "lifetimeBudget" | "budgetStart" | "budgetEnd">): string | null {
+  const perDay = perDayEquivalent(r.lifetimeBudget, r.budgetStart, r.budgetEnd);
+  if (perDay === null) return null;
+  const d = (x: string) => new Date(`${x}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
+  return `${money(perDay)}/day over ${flightDays(r.budgetStart, r.budgetEnd)} days, ${d(r.budgetStart!)} to ${d(r.budgetEnd!)}`;
+}
+
+/**
+ * The last figure: Google and Microsoft report impression share lost to budget; Meta, LinkedIn,
+ * TikTok, Pinterest and Reddit report frequency; ChatGPT ads reports neither.
+ */
+export const LAST_COLUMN: Record<ProfiledChannel, "lost" | "frequency" | "none"> = {
+  google_ads: "lost",
+  microsoft: "lost",
+  meta: "frequency",
+  linkedin: "frequency",
+  tiktok: "frequency",
+  pinterest: "frequency",
+  reddit: "frequency",
+  chatgpt: "none",
+};
 export const freq = (n: number | null) => (n === null ? "—" : n.toFixed(2));
 
 /** Month-to-date spend across the client's loaded channels, for the Spent / budget tile. */
