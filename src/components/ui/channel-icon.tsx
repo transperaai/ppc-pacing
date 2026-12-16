@@ -1,4 +1,4 @@
-import { LOGO_PATHS } from "./channel-logo-paths";
+import { GOOGLE_ADS_PARTS, LOGO_PATHS, OPENAI_PATH } from "./channel-logo-paths";
 import styles from "./display.module.css";
 
 export const CHANNELS = ["google", "meta", "microsoft", "linkedin", "tiktok", "pinterest", "reddit", "chatgpt"] as const;
@@ -15,7 +15,7 @@ export const CHANNEL_NAMES: Record<Channel, string> = {
   chatgpt: "ChatGPT ads",
 };
 
-const COLOR: Partial<Record<Channel, string>> = { google: "#4285F4", meta: "#0467DF", pinterest: "#BD081C", reddit: "#FF4500" };
+const COLOR: Partial<Record<Channel, string>> = { meta: "#0467DF", pinterest: "#BD081C", reddit: "#FF4500" };
 
 function Mark({ channel }: { channel: Channel }) {
   switch (channel) {
@@ -35,13 +35,27 @@ function Mark({ channel }: { channel: Channel }) {
           <path d="M6 9.5h2.8V18H6zM7.4 5.3a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2zM10.6 9.5h2.7v1.2c.4-.7 1.3-1.4 2.7-1.4 2.9 0 3.4 1.9 3.4 4.3V18h-2.8v-4c0-1 0-2.2-1.4-2.2s-1.6 1-1.6 2.1V18h-2.8z" fill="#fff" />
         </>
       );
-    case "chatgpt":
+    case "google":
+      // Google Ads: yellow and blue bars with the green dot, in the logo's own colours.
       return (
         <>
-          <rect x="1" y="1" width="22" height="22" rx="6" fill="#10A37F" />
-          <path d="M12 6.2a3 3 0 0 1 2.9 2.2 3 3 0 0 1 2.4 4.5 3 3 0 0 1-2.9 4.9 3 3 0 0 1-4.8 0 3 3 0 0 1-2.9-4.9 3 3 0 0 1 2.4-4.5A3 3 0 0 1 12 6.2z" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d={GOOGLE_ADS_PARTS.yellow} fill="#FBBC04" />
+          <path d={GOOGLE_ADS_PARTS.blue} fill="#4285F4" />
+          <path d={GOOGLE_ADS_PARTS.green} fill="#34A853" />
         </>
       );
+    case "tiktok":
+      // TikTok's note with its cyan and red offsets; the note itself follows the ink colour (black in light, white in dark).
+      return (
+        <>
+          <path d={LOGO_PATHS.tiktok} fill="#25F4EE" transform="translate(-0.7 -0.7)" />
+          <path d={LOGO_PATHS.tiktok} fill="#FE2C55" transform="translate(0.7 0.7)" />
+          <path d={LOGO_PATHS.tiktok} fill="currentColor" />
+        </>
+      );
+    case "chatgpt":
+      // The OpenAI knot, in ink (black in light, white in dark), as ChatGPT shows it.
+      return <path d={OPENAI_PATH} fill="currentColor" />;
     default:
       return <path d={LOGO_PATHS[channel]} fill={COLOR[channel] ?? "currentColor"} />;
   }

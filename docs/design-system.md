@@ -24,7 +24,7 @@ Modern SaaS calm (Claude, Stripe, Vercel) with Aperitif warmth. The screen is a 
 | Pacing in tables | A status pill (word + dot) and the numbers. **No small progress bars in table cells.** |
 | Big progress bars | The client page's per-channel bar with the "Plan for today" marker is the signature component (`ProgressBar`) |
 | Board filters | Clickable count tiles (`StatTile` with `onSelect`): All, Critical, Over, Under, On track |
-| Channel icons | Each platform's real logo (`ChannelIcon`), always shown with the channel name |
+| Channel icons | Each platform's real logo in its own colours (`ChannelIcon`): Google Ads in blue, yellow and green, TikTok with its cyan and red, ChatGPT as the OpenAI knot. Always shown with the channel name |
 | Top bar | Only controls that work. Data freshness, HubSpot health and "Viewing as" get added by the tickets that make them work |
 
 ## Tokens
@@ -75,7 +75,7 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 
 ## Shell
 
-A sidebar sits on the canvas: logo, Workspace items, then an Admin section. The active item gets a brand tint and a coral bar. A sticky, translucent top bar holds a status slot and the avatar menu (name, role, theme, sign out). Content is capped at 1,280 px. Under 900 px the sidebar becomes a drawer behind a menu button.
+A sidebar sits on the canvas: logo, Workspace items, then an Admin section. The active item gets a brand tint and a coral bar. A sticky, translucent top bar holds a status slot and the avatar menu (name, role, theme, sign out). Content fills the full width beside the sidebar, with `space-6` padding (`space-4` on phones), so boards and tables use the whole screen. There's no centred column or maximum width. Keep long paragraphs readable by their own max width (page descriptions already have one). Under 900 px the sidebar becomes a drawer behind a menu button.
 
 To add a screen, add it to `MENU` in `src/lib/auth/menu.ts` (with its action and group) and add its icon in `src/components/shell/sidebar.tsx`.
 

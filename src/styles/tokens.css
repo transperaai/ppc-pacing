@@ -96,7 +96,7 @@
   --control-height: 36px;
   --row-padding: 14px 16px;
   --sidebar-width: 248px;
-  --content-max: 1280px;
+  --content-max: 100%; /* Pages fill the width beside the sidebar (Austin, 16 Dec). */
 
   /* Motion: quick and calm; never in the way of work */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
