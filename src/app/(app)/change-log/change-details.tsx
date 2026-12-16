@@ -34,7 +34,7 @@ function useRestore(id: number, what: string, before: string) {
       toast(msg, "critical");
       return false;
     }
-    toast(`Restored ${what} to ${before}`);
+    toast(`${what} is back to ${before}`);
     router.refresh();
     return true;
   };
