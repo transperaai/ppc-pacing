@@ -161,7 +161,8 @@ export function BoardView({ clients, thresholds }: { clients: BoardClient[]; thr
   const sortBy = (by: "spent" | "pace" | "forecast") => setSort(sort?.by === by && sort.dir === "desc" ? { by, dir: "asc" } : { by, dir: "desc" });
   const dirOf = (by: "spent" | "pace" | "forecast") => (sort?.by === by ? sort.dir : undefined);
   // Rows that need attention start open; on-track rows start closed (the prototype).
-  const isOpenRow = (c: BoardClient) => open[c.id] ?? (() => { const t = tabOfClient(c); return t !== null && t !== "on_track"; })();
+  // With the KPI alerts shortcut on, rows open to show the channel with the alert.
+  const isOpenRow = (c: BoardClient) => open[c.id] ?? (kpiOnly || (() => { const t = tabOfClient(c); return t !== null && t !== "on_track"; })());
   const grouped = group === "am" && !am;
   const groups = grouped ? ams.concat(shown.some((c) => !c.am) ? [""] : []).map((a) => ({ a, xs: shown.filter((c) => (c.am ?? "") === a) })).filter((g) => g.xs.length) : [{ a: null as string | null, xs: shown }];
   const setAll = (v: boolean) => setOpen(Object.fromEntries(shown.map((c) => [c.id, v])));
