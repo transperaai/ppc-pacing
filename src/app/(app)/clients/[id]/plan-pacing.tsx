@@ -34,7 +34,7 @@ export const SOON = {
 export async function PlanPacing({ deps, client, deals }: { deps: Deps; client: Client; deals: ChannelDeal[] }) {
   const today = await loadToday(deps);
   const yesterday = addDays(today, -1);
-  const [feeds, rows, alerts] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, `${yesterday.slice(0, 8)}01`), deps.alerts.list({ status: "open", clientId: client.id })]);
+  const [feeds, rows, alerts, links] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, `${yesterday.slice(0, 8)}01`), deps.alerts.list({ status: "open", clientId: client.id }), deps.linkedAccounts.list()]);
   const lines = deals.filter((d) => d.clientId === client.id && d.channel).sort((a, b) => (b.monthlyBudget ?? 0) - (a.monthlyBudget ?? 0));
   const total = client.totalBudget ?? 0;
   const allocated = sum(lines.map((d) => d.monthlyBudget ?? 0));
@@ -116,7 +116,9 @@ export async function PlanPacing({ deps, client, deals }: { deps: Deps; client: 
                 {spent === null ? (
                   <p className={styles.muted}>
                     {feed.label === "Waiting for data"
-                      ? "Waiting for data: spend shows here after the first 6:00 load once the Windsor account is linked."
+                      ? links.some((l) => l.dealId === d.id)
+                        ? "Waiting for data: the Windsor account is linked, and spend shows here after the next 6:00 load."
+                        : "Waiting for data: spend shows here after the first 6:00 load once the Windsor account is linked."
                       : "No spend has loaded for this channel yet."}
                   </p>
                 ) : (

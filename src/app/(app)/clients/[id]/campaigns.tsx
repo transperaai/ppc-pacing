@@ -64,7 +64,7 @@ function Chips({ t, extra }: { t: Totals; extra?: { label: string; value: string
 export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; client: Client; deals: ChannelDeal[]; channel?: string }) {
   const today = await loadToday(deps);
   const monthStart = `${addDays(today, -1).slice(0, 8)}01`;
-  const [feeds, rows] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, monthStart)]);
+  const [feeds, rows, links] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, monthStart), deps.linkedAccounts.list()]);
   const lines = deals.filter((d) => d.clientId === client.id && d.channel).sort((a, b) => (b.monthlyBudget ?? 0) - (a.monthlyBudget ?? 0));
   if (lines.length === 0) return <Notice tone="neutral">No channels to show yet.</Notice>;
   const deal = lines.find((d) => d.channel === channel) ?? lines[0];
@@ -96,7 +96,9 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
             ? `${label}'s Windsor figures aren't loaded by the 6:00 load.`
             : feed
               ? "No figures have loaded yet."
-              : "Waiting for data: the figures arrive with the next 6:00 load once a Windsor account is linked."}
+              : links.some((l) => l.dealId === deal.id)
+                ? "Waiting for data: the Windsor account is linked, and its figures arrive with the next 6:00 load."
+                : "Waiting for data: the figures arrive with the next 6:00 load once a Windsor account is linked."}
         </Notice>
       </>
     );
