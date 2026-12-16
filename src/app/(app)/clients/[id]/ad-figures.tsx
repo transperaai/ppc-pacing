@@ -55,7 +55,10 @@ const budgetText = (r: StoredMetric) => (r.dailyBudget !== null ? `${money(r.dai
 const LAST_COLUMN: Record<ProfiledChannel, "lost" | "frequency"> = { google_ads: "lost", microsoft: "lost", meta: "frequency", linkedin: "frequency" };
 const freq = (n: number | null) => (n === null ? "—" : n.toFixed(2));
 
-function ChannelCard({ deal, feed, rows, alerts, yesterday, now }: { deal: ChannelDeal; feed: ChannelFeed | undefined; rows: StoredMetric[]; alerts: Alert[]; yesterday: string; now: Date }) {
+/** "summary" is the Plan & pacing tab (state and headline figures); "campaigns" is the Campaigns tab (the table). */
+export type FiguresPart = "summary" | "campaigns";
+
+function ChannelCard({ deal, feed, rows, alerts, yesterday, now, part }: { deal: ChannelDeal; feed: ChannelFeed | undefined; rows: StoredMetric[]; alerts: Alert[]; yesterday: string; now: Date; part: FiguresPart }) {
   const channel = deal.channel as ProfiledChannel;
   const label = feedLabel(feed, now);
   const campaigns = rows.filter((r) => r.level === "campaign");
@@ -85,7 +88,7 @@ function ChannelCard({ deal, feed, rows, alerts, yesterday, now }: { deal: Chann
         </>
       }
     >
-      {(stale || label.label === "Needs setup: currency") && (
+      {part === "summary" && (stale || label.label === "Needs setup: currency") && (
         <div className={styles.notice}>
           {stale ? (
             <Notice tone="critical" role="alert">
@@ -112,6 +115,7 @@ function ChannelCard({ deal, feed, rows, alerts, yesterday, now }: { deal: Chann
         </div>
       ) : (
         <>
+          {part === "summary" && (
           <div className={styles.tiles}>
             <StatTile
               label={newest === yesterday ? `Yesterday (${day(newest)})` : `Spend on ${day(newest!)}`}
@@ -137,7 +141,8 @@ function ChannelCard({ deal, feed, rows, alerts, yesterday, now }: { deal: Chann
             />
             <StatTile label="Reloaded each morning" value={reloaded} note={`Yesterday plus the 2 days before${loadedAt ? ` · loaded ${formatWhen(loadedAt)}` : ""}`} />
           </div>
-          {channel === "linkedin" && (
+          )}
+          {part === "campaigns" && channel === "linkedin" && (
             <div className={styles.notice}>
               <Notice tone="info">
                 Named as in LinkedIn Campaign Manager: <strong>Campaign</strong> (Windsor calls it a campaign group), then <strong>Ad set</strong> (Windsor calls it a campaign), then
@@ -145,7 +150,7 @@ function ChannelCard({ deal, feed, rows, alerts, yesterday, now }: { deal: Chann
               </Notice>
             </div>
           )}
-          <CampaignTable channel={channel} rows={rows} date={newest!} stale={stale} />
+          {part === "campaigns" && <CampaignTable channel={channel} rows={rows} date={newest!} stale={stale} />}
         </>
       )}
     </Card>
@@ -232,7 +237,13 @@ function CampaignTable({ channel, rows, date, stale }: { channel: ProfiledChanne
 }
 
 /** The loaded channels' figures and any open No data alerts, for the client page. */
-export async function AdFigures({ deps, client, deals }: { deps: Deps; client: Client; deals: ChannelDeal[] }) {
+export async function monthToDate(deps: Deps, clientId: string): Promise<{ spent: number | null; to: string | null }> {
+  const yesterday = addDays(await loadToday(deps), -1);
+  const rows = (await deps.metrics.forClient(clientId, `${yesterday.slice(0, 8)}01`)).filter((r) => r.level === "campaign");
+  return { spent: rows.length ? sum(rows.map((r) => r.spend)) : null, to: rows.map((r) => r.date).sort().at(-1) ?? null };
+}
+
+export async function AdFigures({ deps, client, deals, part = "summary" }: { deps: Deps; client: Client; deals: ChannelDeal[]; part?: FiguresPart }) {
   const today = await loadToday(deps);
   const yesterday = addDays(today, -1);
   const monthStart = `${yesterday.slice(0, 8)}01`;
@@ -242,9 +253,12 @@ export async function AdFigures({ deps, client, deals }: { deps: Deps; client: C
   const loaded = own.filter((d) => isLoaded(d) && (rows.some((r) => r.dealId === d.id) || feeds.some((f) => f.clientId === client.id && f.channel === d.channel)));
   const later = own.filter((d) => !isLoaded(d));
   const now = deps.now();
+  if (part === "campaigns" && loaded.length === 0) {
+    return <Notice tone="neutral">No campaign figures yet. They arrive with the first 6:00 load once a channel&apos;s Windsor account is linked.</Notice>;
+  }
   return (
     <>
-      {alerts.map((a) => (
+      {part === "summary" && alerts.map((a) => (
         <Notice key={a.ref} tone="critical" role="alert">
           <strong>
             {a.ref} · {a.title}
@@ -262,9 +276,10 @@ export async function AdFigures({ deps, client, deals }: { deps: Deps; client: C
           alerts={alerts.filter((a) => a.channel === d.channel)}
           yesterday={yesterday}
           now={now}
+          part={part}
         />
       ))}
-      {loaded.length > 0 && later.length > 0 && (
+      {part === "summary" && loaded.length > 0 && later.length > 0 && (
         <Card title="Other channels" description="Their Windsor figures load in a later update (TikTok, Pinterest, Reddit and ChatGPT ads).">
           <div className={styles.otherList}>
             {later.map((d) => (

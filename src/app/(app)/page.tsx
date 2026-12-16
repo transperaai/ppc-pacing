@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { LayoutGrid } from "lucide-react";
 import { agencyToday, clientView } from "@/lib/client-state";
-import { Card, ChannelIcon, EmptyState, Notice, PageHeader, Pill, SubText, Table, tableStyles, Tag } from "@/components/ui";
+import { Card, ChannelIcon, Count, EmptyState, LinkTabs, Notice, PageHeader, Pill, SubText, Table, TabCount, tableStyles, Tag, Toolbar } from "@/components/ui";
+import { loadToday } from "@/server/windsor/daily-load";
 import { CHANNEL_ICON as ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, PPC_STATUS_LABELS, SIZE_BAND_LABELS } from "@/lib/clients";
-import { feedLabel } from "@/lib/windsor-load";
+import { addDays, feedLabel } from "@/lib/windsor-load";
 import { NoDataModal } from "./no-data-modal";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
@@ -12,10 +13,15 @@ import styles from "./board.module.css";
 
 const money = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `$${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`);
 
+const k = (n: number) => (n >= 1000 ? `$${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k` : money(n));
+const longDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
 /**
- * The pacing board. For now it lists the clients with their channel deals, budgets and
- * AMs; pacing figures arrive with the pacing tickets. Only the current world shows:
- * the seeded clients in test mode, the real ones otherwise.
+ * The pacing board, laid out as the prototype's: the day as the title and how fresh the
+ * data is, the status tabs, then one row per client with its channels under it, each with
+ * spend so far against budget. Pace, forecast, KPIs and the filters arrive with ticket #9.
+ * Only the current world shows: the seeded clients in test mode, the real ones otherwise.
  */
 export default async function BoardPage() {
   await pageUserWith("board.view");
@@ -34,16 +40,21 @@ export default async function BoardPage() {
   const now = deps.now();
   const noData = alerts.filter((a) => a.type === "no_data");
   const total = clients.reduce((s, c) => s + (c.totalBudget ?? 0), 0);
+  const day = await loadToday(deps);
+  const monthStart = `${addDays(day, -1).slice(0, 8)}01`;
+  const metrics = new Map(await Promise.all(clients.map(async (c) => [c.id, await deps.metrics.forClient(c.id, monthStart)] as const)));
+  const spentOn = (clientId: string, dealId: string) => {
+    const rows = (metrics.get(clientId) ?? []).filter((r) => r.dealId === dealId && r.level === "campaign");
+    return rows.length ? Math.round(rows.reduce((t, r) => t + r.spend * 100, 0)) / 100 : null;
+  };
+  const dataTo = feeds.filter((f) => clients.some((c) => c.id === f.clientId)).map((f) => f.lastGoodDate).filter(Boolean).sort().at(-1) ?? null;
 
   return (
     <>
       <PageHeader
-        title="Pacing board"
-        description={
-          clients.length === 0
-            ? undefined
-            : `${clients.length} clients · ${money(total)} a month in total.${testMode ? " Seeded pilot data, as on 15 Dec 2026." : ""} Pacing figures arrive in a later update.`
-        }
+        eyebrow="Pacing board"
+        title={longDay(day)}
+        description={`${dataTo ? `Data up to ${shortDay(dataTo)}` : "No ad data loaded yet"} · ${clients.length} clients, ${money(total)} a month.${testMode ? " Seeded pilot data." : ""}`}
       />
       <NoDataModal
         alerts={noData.map((a) => ({
@@ -76,60 +87,66 @@ export default async function BoardPage() {
           </EmptyState>
         </Card>
       ) : (
-        <Card padded={false}>
-          <Table>
-            <thead>
-              <tr>
-                <th>Client</th>
-                <th>AM</th>
-                <th>Channels (budget a month)</th>
-                <th className={tableStyles.num}>Total a month</th>
-              </tr>
-            </thead>
-            <tbody>
-              {clients.map((c) => {
-                const own = live.find((x) => x.c.id === c.id)!.v.liveLines;
-                return (
-                  <tr key={c.id} className={styles.row}>
-                    <td>
-                      <Link href={`/clients/${c.id}`} className={styles.name}>{c.name}</Link>
-                      <SubText>{c.sizeBand ? SIZE_BAND_LABELS[c.sizeBand] : "No size band"}</SubText>
-                    </td>
-                    <td>{c.accountManager ?? <SubText>None</SubText>}</td>
-                    <td>
-                      <div className={styles.tags}>
-                        {own
-                          .filter((d) => d.channel)
-                          .sort((a, b) => (b.monthlyBudget ?? 0) - (a.monthlyBudget ?? 0))
-                          .map((d) => {
-                            const feed = feeds.find((f) => f.clientId === c.id && f.channel === d.channel);
-                            const label = feed ? feedLabel(feed, now) : null;
-                            return (
-                              <span key={d.id} className={styles.channel}>
-                                <Tag title={d.dealName} icon={<ChannelIcon channel={ICON[d.channel!]} size={20} label={CHANNEL_LABELS[d.channel!]} />}>
-                                  {CHANNEL_LABELS[d.channel!]} {money(d.monthlyBudget)}
-                                  {d.ppcStatus !== "active" ? ` · ${PPC_STATUS_LABELS[d.ppcStatus]}` : ""}
-                                </Tag>
-                                {label && label.label !== "Up to date" && <Pill status={label.tone}>{label.label}</Pill>}
-                              </span>
-                            );
-                          })}
-                        {own
-                          .filter((d) => !d.channel)
-                          .map((d) => (
+        <>
+          <LinkTabs label="Pacing status" tabs={[{ href: "/", label: <>All <TabCount>{clients.length}</TabCount></>, current: true }]} />
+          <Card padded={false} className={styles.boardCard}>
+            <Toolbar inset start={<Count>{clients.length} clients</Count>} />
+            <Table>
+              <thead>
+                <tr>
+                  <th>Client / channel</th>
+                  <th className={tableStyles.num}>Spent / budget</th>
+                  <th>Data</th>
+                </tr>
+              </thead>
+              <tbody>
+                {clients.flatMap((c) => {
+                  const own = live.find((x) => x.c.id === c.id)!.v.liveLines;
+                  const paced = own.filter((d) => d.channel).sort((a, b) => (b.monthlyBudget ?? 0) - (a.monthlyBudget ?? 0));
+                  const spends = paced.map((d) => spentOn(c.id, d.id));
+                  const spent = spends.some((x) => x !== null) ? spends.reduce<number>((t, x) => t + (x ?? 0), 0) : null;
+                  const labels = paced.map((d) => feedLabel(feeds.find((f) => f.clientId === c.id && f.channel === d.channel), now));
+                  const worst = labels.find((l) => l.outOfDate) ?? labels.find((l) => l.label === "Needs setup: currency") ?? labels.find((l) => l.label === "Up to date") ?? labels[0];
+                  return [
+                    <tr key={c.id} className={styles.clientRow}>
+                      <td>
+                        <Link href={`/clients/${c.id}`} className={styles.name}>{c.name}</Link>
+                        <span className={styles.marks}>
+                          {paced.map((d) => <ChannelIcon key={d.id} channel={ICON[d.channel!]} size={16} label={CHANNEL_LABELS[d.channel!]} />)}
+                        </span>
+                        <SubText>{c.accountManager ?? "No AM"} · {c.sizeBand ? SIZE_BAND_LABELS[c.sizeBand] : "No size band"}</SubText>
+                      </td>
+                      <td className={tableStyles.num}>{spent !== null ? money(spent) : "—"} <span className={styles.of}>/ {k(c.totalBudget ?? 0)}</span></td>
+                      <td>
+                        <span className={styles.tags}>
+                          {worst && <Pill status={worst.tone}>{worst.label}</Pill>}
+                          {own.filter((d) => !d.channel).map((d) => (
                             <Tag key={d.id} tone="warn" title="Performance Channel is empty or Other in HubSpot, so this deal isn't paced.">
                               Needs setup: {d.dealName.replace(`${c.name} - `, "")}
                             </Tag>
                           ))}
-                      </div>
-                    </td>
-                    <td className={tableStyles.num}>{money(c.totalBudget)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Table>
-        </Card>
+                        </span>
+                      </td>
+                    </tr>,
+                    ...paced.map((d, i) => (
+                      <tr key={d.id} className={styles.channelRow}>
+                        <td>
+                          <span className={styles.channel}>
+                            <ChannelIcon channel={ICON[d.channel!]} size={20} label={CHANNEL_LABELS[d.channel!]} />
+                            {CHANNEL_LABELS[d.channel!]}
+                            {d.ppcStatus !== "active" && <span className={styles.of}>· {PPC_STATUS_LABELS[d.ppcStatus]}</span>}
+                          </span>
+                        </td>
+                        <td className={tableStyles.num}>{spends[i] !== null ? money(spends[i]) : "—"} <span className={styles.of}>/ {k(d.monthlyBudget ?? 0)}</span></td>
+                        <td><Pill status={labels[i].tone}>{labels[i].label}</Pill></td>
+                      </tr>
+                    )),
+                  ];
+                })}
+              </tbody>
+            </Table>
+          </Card>
+        </>
       )}
     </>
   );

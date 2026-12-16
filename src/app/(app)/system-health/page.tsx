@@ -1,7 +1,12 @@
 import { Activity, FlaskConical, Link2, MessageSquare, Network, Play, RotateCcw, Send, Upload } from "lucide-react";
 import { SettingDialog } from "@/components/setting-dialog";
 import Link from "next/link";
-import { buttonClass, Card, EmptyState, PageHeader, Pill, SubText, Table, tableStyles } from "@/components/ui";
+import { buttonClass, Card, ChannelIcon, DetailList, EmptyState, PageHeader, Pill, StatTile, SubText, Table, tableStyles } from "@/components/ui";
+import { CHANNEL_ICON } from "@/components/channel-icon-map";
+import { CHANNEL_LABELS, type Channel } from "@/lib/clients";
+import { feedLabel } from "@/lib/windsor-load";
+import { CHECK_JOB, WEBHOOK_JOB } from "@/server/hubspot/sync";
+import { DAILY_LOAD_JOB } from "@/server/windsor/daily-load";
 import { formatWhen } from "@/lib/format";
 import { settingDef, TEST_MODE_KEY } from "@/lib/settings/catalogue";
 import { resolveSetting } from "@/lib/settings/resolve";
@@ -48,43 +53,102 @@ export default async function SystemHealthPage() {
   await pageUserWith("systemHealth.view");
   const deps = await supabaseDeps();
   const [stored, testMode] = await Promise.all([deps.settingsStore.list(), deps.testMode()]);
-  const [runs, calls, slackMessages, clients, deals] = await Promise.all([
+  const [runs, calls, slackMessages, clients, deals, feeds] = await Promise.all([
     deps.runs.list(50),
     deps.outboundLog.list({ limit: 25, testMode }),
     deps.outboundLog.list({ service: "slack", limit: 10, testMode: true }),
     deps.clients.list(),
     deps.deals.list(),
+    deps.feeds.list(),
   ]);
   const check = testMode ? seedCheck(clients, deals, stored) : null;
   const switchNow = resolveSetting(TEST_MODE_KEY, stored);
   const def = settingDef(TEST_MODE_KEY)!;
   const visibleRuns = runs.filter((r) => r.isTest === testMode);
+  const now = deps.now();
+  const lastOf = (job: string) => visibleRuns.find((r) => r.job === job || r.job.startsWith(`${job}:`));
+  const load = lastOf(DAILY_LOAD_JOB);
+  const check15 = lastOf(CHECK_JOB);
+  const webhook = lastOf(WEBHOOK_JOB);
+  const live = new Set(clients.map((c) => c.id));
+  const ownFeeds = feeds.filter((f) => live.has(f.clientId));
+  const byChannel = [...new Set(ownFeeds.map((f) => f.channel))].map((ch) => {
+    const fs = ownFeeds.filter((f) => f.channel === ch);
+    const labels = fs.map((f) => feedLabel(f, now));
+    return {
+      ch: ch as Channel,
+      clients: fs.length,
+      ok: labels.filter((l) => l.label === "Up to date").length,
+      stale: labels.filter((l) => l.outOfDate).length,
+      setup: labels.filter((l) => l.label === "Needs setup: currency").length,
+      last: fs.map((f) => f.lastGoodAt).filter(Boolean).sort().at(-1) ?? null,
+      checked: fs.map((f) => f.checkedAt).sort().at(-1) ?? null,
+    };
+  });
+  const staleTotal = byChannel.reduce((n, c) => n + c.stale, 0);
 
   return (
     <div className={styles.stack}>
-      <PageHeader
-        eyebrow="Admin"
-        title="System health"
-        description="Health checks arrive in a later update. Below: test mode, every call to HubSpot, Windsor and Slack, and every job run."
-      />
+      <PageHeader title="System health" description="Daily load, integrations and protections. Admins only." />
 
-      <Card
-        title={testMode ? "Test mode is on" : "Test mode is off"}
-        description={<>{def.help} Switching is logged on Change log.</>}
-        actions={
-          <>
-          {testMode ? <Pill status="over">On</Pill> : <Pill status="neutral">Off</Pill>}
-          <SettingDialog
-            trigger={testMode ? "Switch test mode off" : "Switch test mode on"}
-            title={testMode ? "Switch test mode off" : "Switch test mode on"}
-            settings={[{ key: def.key, label: def.label, kind: "onOff" }]}
-            targets={[{ id: "global", label: "Everyone", target: { scope: "global" }, current: { [def.key]: switchNow.value ? "On" : "Off" } }]}
-            initialValue={testMode ? "off" : "on"}
-            primary
+      <div className={styles.tiles}>
+        <StatTile
+          label="Windsor.ai daily load"
+          status={load ? (load.result === "failed" || staleTotal > 0 ? "critical" : "on-track") : undefined}
+          value={load ? formatWhen(load.finishedAt ?? load.startedAt) : "Not run yet"}
+          note={load ? `${load.result === "failed" ? "Failed" : "Succeeded"} · ${ownFeeds.length} channel feed${ownFeeds.length === 1 ? "" : "s"}${staleTotal ? ` · ${staleTotal} out of date` : ""}` : "Runs at 6:00 am"}
+        />
+        <StatTile
+          label="HubSpot sync"
+          status={check15 || webhook ? ((check15 ?? webhook)!.result === "failed" ? "critical" : "on-track") : undefined}
+          value={check15 || webhook ? ((check15 ?? webhook)!.result === "failed" ? "Last check failed" : "Connected") : "No sync yet"}
+          note={`Last webhook ${webhook ? formatWhen(webhook.startedAt) : "none"} · last 15-minute check ${check15 ? formatWhen(check15.startedAt) : "none"}`}
+        />
+      </div>
+
+      <div className={styles.grid}>
+        <Card title="Per-channel load" description="Windsor.ai · read-only" padded={false}>
+          {byChannel.length === 0 ? (
+            <EmptyState icon={<Activity size={22} />} title="Nothing loaded yet">Each channel shows here after its first daily load.</EmptyState>
+          ) : (
+            <Table>
+              <thead>
+                <tr><th>Channel</th><th>Last good load</th><th className={tableStyles.num}>Clients</th><th>State</th></tr>
+              </thead>
+              <tbody>
+                {byChannel.map((c) => (
+                  <tr key={c.ch}>
+                    <td>
+                      <span className={styles.channel}>
+                        <ChannelIcon channel={CHANNEL_ICON[c.ch]} size={20} label={CHANNEL_LABELS[c.ch]} />
+                        {CHANNEL_LABELS[c.ch] ?? c.ch}
+                      </span>
+                    </td>
+                    <td className={styles.nowrap}>{formatWhen(c.last)}<SubText>Checked {formatWhen(c.checked)}</SubText></td>
+                    <td className={tableStyles.num}>{c.clients}</td>
+                    <td>
+                      {c.stale > 0 ? <Pill status="critical">{c.stale} out of date</Pill> : c.setup > 0 ? <Pill status="over">{c.setup} needs setup</Pill> : <Pill status="on-track">Up to date</Pill>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Card>
+        <Card title="HubSpot sync">
+          <DetailList
+            items={[
+              { label: "Mode", value: "Read from HubSpot · webhook, plus a check every 15 minutes" },
+              { label: "Last webhook", value: webhook ? <>{formatWhen(webhook.startedAt)} {RESULT[webhook.result]}</> : "None yet" },
+              { label: "Last 15-minute check", value: check15 ? <>{formatWhen(check15.startedAt)} {RESULT[check15.result]}</> : "None yet" },
+              { label: "Clients", value: `${clients.length} in the app` },
+            ]}
           />
-          </>
-        }
-      >
+        </Card>
+      </div>
+
+      <div className={styles.grid}>
+      <Card title="Test mode tools" description={testMode ? "Practise on the seeded pilot clients. None of this exists in live mode." : undefined}>
         {check ? (
           <>
             <div className={styles.section}>
@@ -148,6 +212,23 @@ export default async function SystemHealthPage() {
           </EmptyState>
         )}
       </Card>
+
+      <Card title="Protections">
+        <div className={styles.protection}>
+          <div>
+            <div className={styles.protName}>Test mode {testMode ? <Pill status="over">On</Pill> : <Pill status="neutral">Off</Pill>}</div>
+            <SubText>{def.help} Switching is logged on Change log.</SubText>
+          </div>
+          <SettingDialog
+            trigger={testMode ? "Switch test mode off" : "Switch test mode on"}
+            title={testMode ? "Switch test mode off" : "Switch test mode on"}
+            settings={[{ key: def.key, label: def.label, kind: "onOff" }]}
+            targets={[{ id: "global", label: "Everyone", target: { scope: "global" }, current: { [def.key]: switchNow.value ? "On" : "Off" } }]}
+            initialValue={testMode ? "off" : "on"}
+          />
+        </div>
+      </Card>
+      </div>
 
       {testMode && (
         <Card title="Slack test log" description="In test mode, Slack messages land here instead of Slack.">

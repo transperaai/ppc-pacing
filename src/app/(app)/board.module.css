@@ -8,3 +8,8 @@
 .modalNext { margin: var(--space-3) 0 0; font: var(--text-body); color: var(--ink-muted); }
 .name { color: var(--ink); font-weight: 600; text-decoration: none; }
 .name:hover { color: var(--brand-ink); text-decoration: underline; }
+.boardCard { margin-top: var(--space-4); }
+.marks { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: var(--space-2); vertical-align: middle; }
+.clientRow td { vertical-align: top; }
+.channelRow td:first-child { padding-left: var(--space-7); }
+.of { color: var(--ink-muted); }
