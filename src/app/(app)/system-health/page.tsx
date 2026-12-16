@@ -1,4 +1,4 @@
-import { Activity, FlaskConical, MessageSquare, Network, Play, RotateCcw, Send, Upload } from "lucide-react";
+import { Activity, FlaskConical, Link2, MessageSquare, Network, Play, RotateCcw, Send, Upload } from "lucide-react";
 import { SettingDialog } from "@/components/setting-dialog";
 import { Card, EmptyState, PageHeader, Pill, SubText, Table, tableStyles } from "@/components/ui";
 import { formatWhen } from "@/lib/format";
@@ -8,6 +8,7 @@ import { pageUserWith } from "@/server/page-access";
 import { SERVICE_LABELS, type OutboundCall } from "@/server/outbound/http";
 import { supabaseDeps } from "@/server/supabase-deps";
 import { seedCheck } from "@/server/test-mode/seed-check";
+import { TEST_RESPONSES } from "@/server/windsor/handlers";
 import styles from "./health.module.css";
 import { TestModeButtons } from "./test-mode-actions";
 
@@ -108,9 +109,28 @@ export default async function SystemHealthPage() {
                 actions={[
                   { label: "Save a budget to HubSpot", url: "/api/test-mode/try", body: { action: "budget_save" }, icon: <Upload size={14} />, done: "Budget save tried. See the HTTP log." },
                   { label: "Send the Slack summary", url: "/api/test-mode/try", body: { action: "slack_summary" }, icon: <Send size={14} />, done: "Slack summary sent to the test log" },
-                  { label: "Run a Windsor load", url: "/api/runs/test-load", body: { response: "normal" }, icon: <Play size={14} />, done: "Test load finished" },
-                  { label: "Run a Windsor load (empty response)", url: "/api/runs/test-load", body: { response: "empty" }, icon: <Play size={14} />, done: "Test load with an empty response finished" },
                 ]}
+              />
+            </div>
+            <div className={styles.section}>
+              <h3 className={styles.sectionTitle}>Windsor daily load: choose what Windsor sends</h3>
+              <p className={styles.muted}>
+                Runs the real 6:00 load on the seeded Google Ads accounts. Pick an answer to see each data check stop the load, raise a No data alert and mark the old
+                figures &quot;out of date&quot;. Load the normal figures first, so there are old figures to mark. Today is 15 Dec 2026 here, so the load reads to 14 Dec.
+              </p>
+              <TestModeButtons
+                actions={Object.entries(TEST_RESPONSES).map(([response, label]) => ({
+                  label,
+                  url: "/api/runs/windsor-load",
+                  body: { response },
+                  icon: <Play size={14} />,
+                  variant: response === "normal" ? "primary" : "secondary",
+                  done: `Windsor load finished (${label.toLowerCase()}). See Runs below.`,
+                }))}
+              />
+              <p className={styles.muted}>Currency check: link easyaml.com&apos;s US Google account, which reports in USD, to the AUD client. Then run the load. Resetting the seed unlinks it.</p>
+              <TestModeButtons
+                actions={[{ label: "Link easyaml.com's USD account", url: "/api/test-mode/link-usd-account", icon: <Link2 size={14} />, done: "USD account linked to easyaml.com Google Ads" }]}
               />
             </div>
           </>

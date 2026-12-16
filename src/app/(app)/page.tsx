@@ -1,23 +1,14 @@
+import Link from "next/link";
 import { LayoutGrid } from "lucide-react";
-import { Card, ChannelIcon, EmptyState, PageHeader, SubText, Table, tableStyles, Tag, type Channel as IconChannel } from "@/components/ui";
-import { CHANNEL_LABELS, PPC_STATUS_LABELS, SIZE_BAND_LABELS, type Channel } from "@/lib/clients";
+import { Card, ChannelIcon, EmptyState, Notice, PageHeader, Pill, SubText, Table, tableStyles, Tag } from "@/components/ui";
+import { CHANNEL_ICON as ICON } from "@/components/channel-icon-map";
+import { CHANNEL_LABELS, PPC_STATUS_LABELS, SIZE_BAND_LABELS } from "@/lib/clients";
+import { feedLabel } from "@/lib/windsor-load";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
 import styles from "./board.module.css";
 
 const money = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `$${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`);
-
-/** HubSpot's channel ids to the logo set's names. */
-const ICON: Record<Channel, IconChannel> = {
-  google_ads: "google",
-  meta: "meta",
-  microsoft: "microsoft",
-  linkedin: "linkedin",
-  tiktok: "tiktok",
-  pinterest: "pinterest",
-  reddit: "reddit",
-  chatgpt: "chatgpt",
-};
 
 /**
  * The pacing board. For now it lists the clients with their channel deals, budgets and
@@ -27,7 +18,15 @@ const ICON: Record<Channel, IconChannel> = {
 export default async function BoardPage() {
   await pageUserWith("board.view");
   const deps = await supabaseDeps();
-  const [clients, deals, testMode] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.testMode()]);
+  const [clients, deals, testMode, feeds, alerts] = await Promise.all([
+    deps.clients.list(),
+    deps.deals.list(),
+    deps.testMode(),
+    deps.feeds.list(),
+    deps.alerts.list({ status: "open" }),
+  ]);
+  const now = deps.now();
+  const noData = alerts.filter((a) => a.type === "no_data");
   const total = clients.reduce((s, c) => s + (c.totalBudget ?? 0), 0);
 
   return (
@@ -40,6 +39,20 @@ export default async function BoardPage() {
             : `${clients.length} clients · ${money(total)} a month in total.${testMode ? " Seeded pilot data, as on 15 Dec 2026." : ""} Pacing figures arrive in a later update.`
         }
       />
+      {noData.length > 0 && (
+        <Notice tone="critical" role="alert">
+          <strong>
+            {noData.length} open No data alert{noData.length === 1 ? "" : "s"}:
+          </strong>{" "}
+          {noData.map((a, i) => (
+            <span key={a.ref}>
+              {i > 0 ? ", " : ""}
+              <Link href={`/clients/${a.clientId}`}>{a.title.replace(/^No data: /, "")}</Link> ({a.ref}, {a.accountManager ?? "no AM"})
+            </span>
+          ))}
+          . Their figures are marked &quot;out of date&quot; until the data is back.
+        </Notice>
+      )}
       {clients.length === 0 ? (
         <Card>
           <EmptyState icon={<LayoutGrid size={22} />} title="No clients yet">
@@ -63,7 +76,9 @@ export default async function BoardPage() {
                 return (
                   <tr key={c.id} className={styles.row}>
                     <td>
-                      <strong>{c.name}</strong>
+                      <Link href={`/clients/${c.id}`} className={styles.client}>
+                        <strong>{c.name}</strong>
+                      </Link>
                       <SubText>{c.sizeBand ? SIZE_BAND_LABELS[c.sizeBand] : "No size band"}</SubText>
                     </td>
                     <td>{c.accountManager ?? <SubText>None</SubText>}</td>
@@ -72,12 +87,19 @@ export default async function BoardPage() {
                         {own
                           .filter((d) => d.channel)
                           .sort((a, b) => (b.monthlyBudget ?? 0) - (a.monthlyBudget ?? 0))
-                          .map((d) => (
-                            <Tag key={d.id} title={d.dealName} icon={<ChannelIcon channel={ICON[d.channel!]} size={20} label={CHANNEL_LABELS[d.channel!]} />}>
-                              {CHANNEL_LABELS[d.channel!]} {money(d.monthlyBudget)}
-                              {d.ppcStatus !== "active" ? ` · ${PPC_STATUS_LABELS[d.ppcStatus]}` : ""}
-                            </Tag>
-                          ))}
+                          .map((d) => {
+                            const feed = feeds.find((f) => f.clientId === c.id && f.channel === d.channel);
+                            const label = feed ? feedLabel(feed, now) : null;
+                            return (
+                              <span key={d.id} className={styles.channel}>
+                                <Tag title={d.dealName} icon={<ChannelIcon channel={ICON[d.channel!]} size={20} label={CHANNEL_LABELS[d.channel!]} />}>
+                                  {CHANNEL_LABELS[d.channel!]} {money(d.monthlyBudget)}
+                                  {d.ppcStatus !== "active" ? ` · ${PPC_STATUS_LABELS[d.ppcStatus]}` : ""}
+                                </Tag>
+                                {label && label.label !== "Up to date" && <Pill status={label.tone}>{label.label}</Pill>}
+                              </span>
+                            );
+                          })}
                         {own
                           .filter((d) => !d.channel)
                           .map((d) => (
