@@ -244,7 +244,7 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
                   <TrendChart
                     points={tp.points}
                     budget={tp.budget}
-                    today={through}
+                    today={tp.points.some((x) => x.date === addDays(through, 1)) ? addDays(through, 1) : through}
                     status={trendDeal.pace.tone}
                     label={`${name}: plan, spend and forecast for the month`}
                     markers={[

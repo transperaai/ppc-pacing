@@ -10,7 +10,7 @@ type Props = {
   /** One point a day across the period. */
   points: TrendPoint[];
   budget: number;
-  /** The last day with spend (the "Today" line sits just after it). */
+  /** Today: where the "Today" line sits (spend runs to the day before). */
   today: string;
   /** Pace colour for the spend and forecast lines. */
   status: Status;
