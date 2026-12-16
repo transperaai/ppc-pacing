@@ -101,7 +101,7 @@ export async function buildSummary(deps: Deps, today = agencyToday()): Promise<S
     `Daily pacing summary: ${live.length} active client${live.length === 1 ? "" : "s"}${views.length > live.length ? `, ${views.length - live.length} not active` : ""}. Each AM's clients are in the thread below.`,
     ...(removedLines.length ? [`Removed in HubSpot: ${removedLines.join(", ")}`] : []),
     ...(needsSetup.length ? [`Needs setup in HubSpot (not paced): ${needsSetup.join(", ")}`] : []),
-    ...(unmapped.length ? [`Unmapped Windsor accounts (spend not paced, link or ignore on Clients > Ad accounts): ${unmapped.join(", ")}`] : []),
+    ...(unmapped.length ? [`Unmapped Windsor accounts (spend not paced, link or ignore on Clients & accounts > Ad accounts): ${unmapped.join(", ")}`] : []),
     ...(noAccount.length ? [`Budget but nothing to pace (no Windsor account linked): ${noAccount.join(", ")}`] : []),
     "Pacing figures arrive with the pacing board.",
   ].join("\n");
