@@ -58,7 +58,7 @@ export function TestPortal({ companies, missingSeed, ams }: { companies: PortalC
         {webhook === "drop" && <Notice tone="info">Webhooks are being dropped. Changes stay in this portal until you run the 15-minute check (on production it also runs on its own every 15 minutes).</Notice>}
       </Card>
 
-      <Card title="Add a client in HubSpot" description="A client is a company with at least one deal in the Performance Pipeline.">
+      <Card title="Add a client in HubSpot" description="A client is a company with at least one Closed won or Paused deal in the Performance Pipeline. Choose Ended to add one as a lost client, which the app should leave out.">
         <div className={styles.row}>
           {missingSeed.map((s) => (
             <Button key={s.id} variant="primary" icon={<Plus size={14} />} loading={busy === `seed-${s.id}`} disabled={busy !== null} onClick={() => act(`seed-${s.id}`, { action: "add_seed_company", clientId: s.id }, `${s.name} created`)}>
