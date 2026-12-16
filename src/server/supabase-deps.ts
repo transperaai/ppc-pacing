@@ -1,7 +1,10 @@
 import "server-only";
 import { env } from "@/lib/env";
 import { supabaseAdmin, supabaseForRequest } from "@/lib/supabase/server";
+import { resolveSetting } from "@/lib/settings/resolve";
 import type { AppUser, Deps, UserPatch, UserStore } from "./deps";
+import { sentryReporter } from "./errors";
+import { changeLog, clientStore, runStore, settingsStore } from "./records-supabase";
 
 type Row = {
   id: string;
@@ -99,6 +102,7 @@ const BAN_FOREVER = "876000h";
 
 export async function supabaseDeps(): Promise<Deps> {
   const db = supabaseAdmin();
+  const store = settingsStore(db);
   return {
     currentAuthUser: async () => {
       const { data } = await (await supabaseForRequest()).auth.getUser();
@@ -123,6 +127,18 @@ export async function supabaseDeps(): Promise<Deps> {
         check<unknown>(await db.auth.admin.deleteUser(id));
       },
     },
-    settings: { allowedDomains: async () => env.allowedSignInDomains() },
+    settings: {
+      // Saved on Settings once an Admin sets it; until then the env value (default aperitif.agency).
+      allowedDomains: async () => {
+        const key = "signIn.allowedDomains";
+        const stored = await store.list();
+        return stored.some((s) => s.key === key) ? (resolveSetting(key, stored).value as string[]) : env.allowedSignInDomains();
+      },
+    },
+    settingsStore: store,
+    changeLog: changeLog(db),
+    clients: clientStore(db),
+    runs: runStore(db),
+    errors: sentryReporter,
   };
 }
