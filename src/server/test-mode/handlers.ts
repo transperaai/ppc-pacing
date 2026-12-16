@@ -24,16 +24,25 @@ export async function loadSeed(deps: Deps, userId: string | null) {
   return recordRun(deps, { name: SEED_JOB, expectsRecords: true, isTest: true, userId }, async () => {
     const n = await deps.testSeed.load(rows);
     // Loading the seed removes the old links (with the deals); link the seeded accounts again.
-    for (const l of seedLinks()) {
-      await deps.linkedAccounts.link({ dealId: l.dealId, connector: WINDSOR_CONNECTORS[l.channel], accountId: l.accountId, accountName: l.accountName, linkedBy: userId });
-    }
+    await linkSeedAccounts(deps, userId);
     return { recordCount: n.clients + n.deals };
   });
 }
 
-/** Called when test mode is switched on: the first time, the seed is loaded so the board isn't empty. */
+/** Link the seeded Windsor accounts (ticket #5). Linking one that's already linked does nothing. */
+async function linkSeedAccounts(deps: Deps, userId: string | null) {
+  for (const l of seedLinks()) {
+    await deps.linkedAccounts.link({ dealId: l.dealId, connector: WINDSOR_CONNECTORS[l.channel], accountId: l.accountId, accountName: l.accountName, linkedBy: userId });
+  }
+}
+
+/**
+ * Called when test mode is switched on: the first time, the seed is loaded so the board
+ * isn't empty. A seed loaded before links existed gets its accounts linked.
+ */
 export async function ensureSeed(deps: Deps, userId: string | null) {
   if (!(await deps.testSeed.isLoaded())) await loadSeed(deps, userId);
+  else if ((await deps.linkedAccounts.list()).length === 0) await linkSeedAccounts(deps, userId);
 }
 
 export const resetSeed = guarded("jobs.runTest", async (_req, { user, deps }) => {
