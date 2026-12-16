@@ -11,9 +11,10 @@ import { describeChange } from "@/lib/settings/describe";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
 import styles from "../clients.module.css";
+import { AdFigures } from "./ad-figures";
 import { MuteDialog } from "./mute-dialog";
 
-function Lines({ client, lines, today }: { client: Client; lines: ChannelDeal[]; today: string }) {
+function Lines({ client, lines, today, linked }: { client: Client; lines: ChannelDeal[]; today: string; linked: Set<string> }) {
   return (
     <Table>
       <thead>
@@ -28,7 +29,7 @@ function Lines({ client, lines, today }: { client: Client; lines: ChannelDeal[];
       </thead>
       <tbody>
         {lines.map((d) => {
-          const s = lineState(client, d, { today });
+          const s = lineState(client, d, { today, hasLinkedAccount: linked.has(d.id) });
           return (
             <tr key={d.id}>
               <td>
@@ -74,14 +75,15 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   const user = await pageUserWith("board.view");
   const { id } = await params;
   const deps = await supabaseDeps();
-  const [client, all, deals] = await Promise.all([deps.clients.get(id), deps.clients.list(), deps.deals.list()]);
+  const [client, all, deals, links] = await Promise.all([deps.clients.get(id), deps.clients.list(), deps.deals.list(), deps.linkedAccounts.list()]);
+  const linked = new Set(links.map((l) => l.dealId));
   if (!client) notFound();
   const today = agencyToday();
-  const v = clientView(client, deals, today);
+  const v = clientView(client, deals, today, linked);
   const mergedFrom = all.filter((c) => c.mergedInto === client.id);
   const mergedInto = client.mergedInto ? all.find((c) => c.id === client.mergedInto) : null;
   const history = await deps.changeLog.list({ clientIds: [client.id, ...mergedFrom.map((c) => c.id)], limit: 100 });
-  const waiting = v.liveLines.filter((d) => lineState(client, d, { today }).waitingForData);
+  const waiting = v.liveLines.filter((d) => lineState(client, d, { today, hasLinkedAccount: linked.has(d.id) }).waitingForData);
 
   return (
     <>
@@ -108,10 +110,12 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         )}
         {v.muted && client.muteUntil && <Notice tone="info">Alerts are muted until {shortDate(client.muteUntil)} (set in the app). Pacing carries on.</Notice>}
 
+        {v.active && <AdFigures deps={deps} client={client} deals={v.liveLines} />}
+
         <div className={styles.grid}>
           <Card title="Channels" description="One line per Performance Pipeline deal in HubSpot." padded={false}>
             {v.liveLines.length ? (
-              <Lines client={client} lines={v.liveLines} today={today} />
+              <Lines client={client} lines={v.liveLines} today={today} linked={linked} />
             ) : (
               <EmptyState title="No live channels">Ended and removed channels are in Not active below.</EmptyState>
             )}
@@ -153,12 +157,12 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
 
         {v.endedLines.length > 0 && v.active && (
           <Collapsible title="Not active" count={v.endedLines.length} description="Ended or removed in HubSpot. Not paced, history kept.">
-            <Lines client={client} lines={v.endedLines} today={today} />
+            <Lines client={client} lines={v.endedLines} today={today} linked={linked} />
           </Collapsible>
         )}
         {!v.active && v.endedLines.length > 0 && (
           <Card title="Channels (not active)" padded={false}>
-            <Lines client={client} lines={v.endedLines} today={today} />
+            <Lines client={client} lines={v.endedLines} today={today} linked={linked} />
           </Card>
         )}
 

@@ -4,6 +4,7 @@ import type { SyncPlan } from "@/lib/hubspot/reconcile";
 import type { PortalObject } from "@/lib/test-mode/fake-hubspot";
 import type { Outbound, OutboundLog } from "./outbound/http";
 import type { RunResult } from "@/lib/runs/outcome";
+import type { FeedState, MetricRow } from "@/lib/windsor-load";
 import type { SettingValue } from "@/lib/settings/catalogue";
 import type { StoredSetting, Target } from "@/lib/settings/resolve";
 
@@ -174,6 +175,88 @@ export interface RunStore {
   list(limit?: number): Promise<Run[]>;
 }
 
+/** A Windsor ad account confirmed against a channel deal (ticket #8 adds confirming in the app). */
+export type LinkedAccount = {
+  id: string;
+  dealId: string;
+  connector: string;
+  accountId: string;
+  accountName: string | null;
+  isTest: boolean;
+};
+
+export interface LinkedAccountStore {
+  /** The current world's links (test ones in test mode). */
+  list(): Promise<LinkedAccount[]>;
+  /** Link an account to a channel deal in the current world. Linking the same account again does nothing. */
+  link(input: { dealId: string; connector: string; accountId: string; accountName: string | null; linkedBy: string | null }): Promise<LinkedAccount>;
+}
+
+export type StoredMetric = MetricRow & { loadedAt: string };
+
+export interface MetricStore {
+  /** Insert or overwrite by account + day + level + entity. Returns how many rows were written. */
+  upsert(rows: MetricRow[], runId: number): Promise<number>;
+  /** The newest day loaded per account, or null if none. */
+  newestDates(accountIds: string[]): Promise<Record<string, string | null>>;
+  /** A client's stored rows from a day on (current world). */
+  forClient(clientId: string, fromDate: string): Promise<StoredMetric[]>;
+  /** Spend per client + channel per day, campaign level, from a day on (current world). */
+  dailySpend(fromDate: string): Promise<{ clientId: string; channel: string; date: string; spend: number }[]>;
+}
+
+export type ChannelFeed = {
+  clientId: string;
+  channel: string;
+  state: FeedState;
+  reason: string | null;
+  lastGoodDate: string | null;
+  lastGoodAt: string | null;
+  checkedAt: string;
+};
+
+export interface FeedStore {
+  list(): Promise<ChannelFeed[]>;
+  save(feed: ChannelFeed, runId: number): Promise<void>;
+}
+
+export type AlertStatus = "open" | "known" | "closed";
+
+export type Alert = {
+  id: number;
+  ref: string;
+  type: string;
+  clientId: string;
+  channel: string | null;
+  accountManager: string | null;
+  title: string;
+  detail: string;
+  status: AlertStatus;
+  openedAt: string;
+  closedAt: string | null;
+  closedReason: string | null;
+};
+
+export type NewAlert = {
+  type: string;
+  /** Reference prefix by type, e.g. ND for No data. */
+  prefix: string;
+  clientId: string;
+  channel: string | null;
+  accountManager: string | null;
+  title: string;
+  detail: string;
+  runId: number | null;
+};
+
+export interface AlertStore {
+  /** Open an alert unless one is already open for the same client + channel + type. */
+  open(a: NewAlert): Promise<{ alert: Alert; created: boolean }>;
+  /** Close the open alert of this type for this client channel, if any. */
+  close(q: { clientId: string; channel: string | null; type: string; reason: string }): Promise<Alert | null>;
+  list(filter?: { status?: AlertStatus; clientId?: string }): Promise<Alert[]>;
+}
+
 export type ErrorReport = { step: string; userId?: string | null; input?: unknown };
 
 export interface ErrorReporter {
@@ -200,6 +283,14 @@ export type Deps = {
   outbound: Outbound;
   outboundLog: OutboundLog;
   testSeed: TestSeedStore;
+  linkedAccounts: LinkedAccountStore;
+  metrics: MetricStore;
+  feeds: FeedStore;
+  alerts: AlertStore;
+  /** The time now. Tests set it, so the 30-hour stale rule can be checked. */
+  now(): Date;
+  /** Wait before a retry. Tests make it instant. */
+  sleep(ms: number): Promise<void>;
   hubspotSync: HubspotSyncStore;
   testPortal: TestPortalStore;
 };

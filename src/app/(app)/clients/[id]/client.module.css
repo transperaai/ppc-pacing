@@ -1,0 +1,10 @@
+.stack { display: flex; flex-direction: column; gap: var(--space-5); }
+.channelTitle { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); padding: 0 var(--space-5) var(--space-4); }
+.notice { padding: 0 var(--space-5) var(--space-4); }
+.group td:first-child { padding-left: var(--space-7); }
+.groupName { color: var(--ink-muted); }
+.stale { color: var(--ink-muted); }
+.back { font: var(--text-small); color: var(--accent-ink); text-decoration: none; }
+.back:hover { text-decoration: underline; }
+.otherList { display: flex; flex-wrap: wrap; gap: var(--space-2); }

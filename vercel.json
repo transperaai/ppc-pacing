@@ -1,3 +1,7 @@
 {
-  "crons": [{ "path": "/api/cron/hubspot-check", "schedule": "*/15 * * * *" }]
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    { "path": "/api/cron/hubspot-check", "schedule": "*/15 * * * *" },
+    { "path": "/api/cron/windsor-daily-load", "schedule": "0 19 * * *" }
+  ]
 }

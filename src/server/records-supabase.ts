@@ -4,7 +4,27 @@ import type { Channel, ChannelDeal, Client, PpcStatus, RemovedReason, SizeBand }
 import { seedPortal, type PortalObject } from "@/lib/test-mode/fake-hubspot";
 import type { SettingValue } from "@/lib/settings/catalogue";
 import { targetKey, type StoredSetting, type Target } from "@/lib/settings/resolve";
-import type { ChangeEntry, ChangeLog, ClientStore, DealStore, HubspotSyncStore, Run, RunStore, SettingsStore, TestPortalStore, TestSeedStore } from "./deps";
+import type { MetricRow } from "@/lib/windsor-load";
+import type {
+  Alert,
+  AlertStore,
+  ChangeEntry,
+  ChangeLog,
+  ChannelFeed,
+  ClientStore,
+  DealStore,
+  FeedStore,
+  HubspotSyncStore,
+  LinkedAccount,
+  LinkedAccountStore,
+  MetricStore,
+  Run,
+  RunStore,
+  SettingsStore,
+  StoredMetric,
+  TestPortalStore,
+  TestSeedStore,
+} from "./deps";
 import type { OutboundCall, OutboundLog } from "./outbound/http";
 
 // Supabase adapters for ticket #2's records: clients, settings, change log, runs.
@@ -356,6 +376,271 @@ export function runStore(db: SupabaseClient): RunStore {
       ),
     list: async (limit = 50) =>
       ((check(await db.from("runs").select("*").order("started_at", { ascending: false }).limit(limit)) ?? []) as RunRow[]).map(toRun),
+  };
+}
+
+// Ticket #5: linked accounts, loaded figures, feed states and alerts. Each row carries
+// is_test, and every read and write is for the current world only.
+
+type LinkRow = { id: string; deal_id: string; connector: string; account_id: string; account_name: string | null; is_test: boolean };
+const toLink = (r: LinkRow): LinkedAccount => ({ id: r.id, dealId: r.deal_id, connector: r.connector, accountId: r.account_id, accountName: r.account_name, isTest: r.is_test });
+
+export function linkedAccountStore(db: SupabaseClient, testMode: () => Promise<boolean>): LinkedAccountStore {
+  return {
+    list: async () => ((check(await db.from("linked_accounts").select("*").eq("is_test", await testMode())) ?? []) as LinkRow[]).map(toLink),
+    link: async (i) => {
+      const t = await testMode();
+      const row = { deal_id: i.dealId, connector: i.connector, account_id: i.accountId, account_name: i.accountName, linked_by: i.linkedBy, is_test: t };
+      const res = await db.from("linked_accounts").upsert(row, { onConflict: "is_test,connector,account_id", ignoreDuplicates: true }).select("*");
+      const written = (check(res) as LinkRow[] | null)?.[0];
+      if (written) return toLink(written);
+      return toLink(
+        checkOne(await db.from("linked_accounts").select("*").eq("is_test", t).eq("connector", i.connector).eq("account_id", i.accountId).single<LinkRow>()),
+      );
+    },
+  };
+}
+
+type MetricDbRow = {
+  deal_id: string;
+  client_id: string;
+  channel: string;
+  account_id: string;
+  date: string;
+  level: MetricRow["level"];
+  entity_id: string;
+  campaign_id: string;
+  campaign_name: string;
+  campaign_type: string | null;
+  campaign_status: string | null;
+  ad_group_id: string | null;
+  ad_group_name: string | null;
+  ad_id: string | null;
+  ad_name: string | null;
+  currency: string;
+  spend: number | string;
+  impressions: number | string;
+  clicks: number | string;
+  conversions: number | string;
+  conversion_value: number | string;
+  budget_lost_impression_share: number | string | null;
+  daily_budget: number | string | null;
+  loaded_at: string;
+};
+
+const toMetric = (r: MetricDbRow): StoredMetric => ({
+  dealId: r.deal_id,
+  clientId: r.client_id,
+  channel: r.channel,
+  accountId: r.account_id,
+  date: r.date,
+  level: r.level,
+  entityId: r.entity_id,
+  campaignId: r.campaign_id,
+  campaignName: r.campaign_name,
+  campaignType: r.campaign_type,
+  campaignStatus: r.campaign_status,
+  adGroupId: r.ad_group_id,
+  adGroupName: r.ad_group_name,
+  adId: r.ad_id,
+  adName: r.ad_name,
+  currency: r.currency,
+  spend: Number(r.spend),
+  impressions: Number(r.impressions),
+  clicks: Number(r.clicks),
+  conversions: Number(r.conversions),
+  conversionValue: Number(r.conversion_value),
+  budgetLostImpressionShare: num(r.budget_lost_impression_share),
+  dailyBudget: num(r.daily_budget),
+  loadedAt: r.loaded_at,
+});
+
+/** Supabase returns at most 1,000 rows a request, so long reads are paged. */
+async function readAll<T>(page: (from: number, to: number) => PromiseLike<Result<T[]>>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = check(await page(from, from + 999)) ?? [];
+    out.push(...rows);
+    if (rows.length < 1000) return out;
+  }
+}
+
+export function metricStore(db: SupabaseClient, testMode: () => Promise<boolean>): MetricStore {
+  return {
+    upsert: async (rows, runId) => {
+      const t = await testMode();
+      const now = new Date().toISOString();
+      const dbRows = rows.map((r) => ({
+        deal_id: r.dealId,
+        client_id: r.clientId,
+        channel: r.channel,
+        account_id: r.accountId,
+        date: r.date,
+        level: r.level,
+        entity_id: r.entityId,
+        campaign_id: r.campaignId,
+        campaign_name: r.campaignName,
+        campaign_type: r.campaignType,
+        campaign_status: r.campaignStatus,
+        ad_group_id: r.adGroupId,
+        ad_group_name: r.adGroupName,
+        ad_id: r.adId,
+        ad_name: r.adName,
+        currency: r.currency,
+        spend: r.spend,
+        impressions: r.impressions,
+        clicks: r.clicks,
+        conversions: r.conversions,
+        conversion_value: r.conversionValue,
+        budget_lost_impression_share: r.budgetLostImpressionShare,
+        daily_budget: r.dailyBudget,
+        run_id: runId,
+        loaded_at: now,
+        is_test: t,
+      }));
+      for (let i = 0; i < dbRows.length; i += 500) {
+        check(await db.from("ad_metrics_daily").upsert(dbRows.slice(i, i + 500), { onConflict: "is_test,account_id,date,level,entity_id" }));
+      }
+      return rows.length;
+    },
+    newestDates: async (ids) => {
+      const t = await testMode();
+      const out: Record<string, string | null> = {};
+      for (const id of ids) {
+        const r = check(
+          await db.from("ad_metrics_daily").select("date").eq("is_test", t).eq("account_id", id).order("date", { ascending: false }).limit(1).maybeSingle<{ date: string }>(),
+        );
+        out[id] = r?.date ?? null;
+      }
+      return out;
+    },
+    forClient: async (clientId, from) => {
+      const t = await testMode();
+      const rows = await readAll<MetricDbRow>((a, b) =>
+        db.from("ad_metrics_daily").select("*").eq("is_test", t).eq("client_id", clientId).gte("date", from).order("id").range(a, b),
+      );
+      return rows.map(toMetric);
+    },
+    dailySpend: async (from) => {
+      const t = await testMode();
+      const rows = await readAll<{ client_id: string; channel: string; date: string; spend: number | string }>((a, b) =>
+        db.from("ad_metrics_daily").select("client_id,channel,date,spend").eq("is_test", t).eq("level", "campaign").gte("date", from).order("id").range(a, b),
+      );
+      const sums = new Map<string, { clientId: string; channel: string; date: string; spend: number }>();
+      for (const r of rows) {
+        const k = `${r.client_id}|${r.channel}|${r.date}`;
+        const prev = sums.get(k) ?? { clientId: r.client_id, channel: r.channel, date: r.date, spend: 0 };
+        prev.spend = Math.round((prev.spend + Number(r.spend)) * 100) / 100;
+        sums.set(k, prev);
+      }
+      return [...sums.values()];
+    },
+  };
+}
+
+type FeedRow = { client_id: string; channel: string; state: ChannelFeed["state"]; reason: string | null; last_good_date: string | null; last_good_at: string | null; checked_at: string };
+
+export function feedStore(db: SupabaseClient, testMode: () => Promise<boolean>): FeedStore {
+  return {
+    list: async () =>
+      ((check(await db.from("channel_feeds").select("*").eq("is_test", await testMode())) ?? []) as FeedRow[]).map((r) => ({
+        clientId: r.client_id,
+        channel: r.channel,
+        state: r.state,
+        reason: r.reason,
+        lastGoodDate: r.last_good_date,
+        lastGoodAt: r.last_good_at,
+        checkedAt: r.checked_at,
+      })),
+    save: async (f, runId) => {
+      check(
+        await db.from("channel_feeds").upsert(
+          {
+            client_id: f.clientId,
+            channel: f.channel,
+            state: f.state,
+            reason: f.reason,
+            last_good_date: f.lastGoodDate,
+            last_good_at: f.lastGoodAt,
+            checked_at: f.checkedAt,
+            run_id: runId,
+            is_test: await testMode(),
+          },
+          { onConflict: "client_id,channel" },
+        ),
+      );
+    },
+  };
+}
+
+type AlertRow = {
+  id: number;
+  ref: string;
+  type: string;
+  client_id: string;
+  channel: string | null;
+  account_manager: string | null;
+  title: string;
+  detail: string;
+  status: Alert["status"];
+  opened_at: string;
+  closed_at: string | null;
+  closed_reason: string | null;
+};
+const toAlert = (r: AlertRow): Alert => ({
+  id: Number(r.id),
+  ref: r.ref,
+  type: r.type,
+  clientId: r.client_id,
+  channel: r.channel,
+  accountManager: r.account_manager,
+  title: r.title,
+  detail: r.detail,
+  status: r.status,
+  openedAt: r.opened_at,
+  closedAt: r.closed_at,
+  closedReason: r.closed_reason,
+});
+
+export function alertStore(db: SupabaseClient, testMode: () => Promise<boolean>): AlertStore {
+  return {
+    open: async (a) => {
+      const res = checkOne(
+        await db
+          .rpc("open_alert", {
+            p_type: a.type,
+            p_prefix: a.prefix,
+            p_client_id: a.clientId,
+            p_channel: a.channel,
+            p_account_manager: a.accountManager,
+            p_title: a.title,
+            p_detail: a.detail,
+            p_run_id: a.runId,
+            p_is_test: await testMode(),
+          })
+          .single<{ alert_id: number; alert_ref: string; created: boolean }>(),
+      );
+      const row = checkOne(await db.from("alerts").select("*").eq("id", res.alert_id).single<AlertRow>());
+      return { alert: toAlert(row), created: res.created };
+    },
+    close: async (q) => {
+      let query = db
+        .from("alerts")
+        .update({ status: "closed", closed_at: new Date().toISOString(), closed_reason: q.reason })
+        .eq("is_test", await testMode())
+        .eq("client_id", q.clientId)
+        .eq("type", q.type)
+        .neq("status", "closed");
+      query = q.channel === null ? query.is("channel", null) : query.eq("channel", q.channel);
+      const rows = (check(await query.select("*")) ?? []) as AlertRow[];
+      return rows[0] ? toAlert(rows[0]) : null;
+    },
+    list: async (f = {}) => {
+      let query = db.from("alerts").select("*").eq("is_test", await testMode());
+      if (f.status) query = query.eq("status", f.status);
+      if (f.clientId) query = query.eq("client_id", f.clientId);
+      return ((check(await query.order("opened_at", { ascending: false }).limit(200)) ?? []) as AlertRow[]).map(toAlert);
+    },
   };
 }
 

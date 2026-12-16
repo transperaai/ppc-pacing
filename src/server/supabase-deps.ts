@@ -4,7 +4,21 @@ import { supabaseAdmin, supabaseForRequest } from "@/lib/supabase/server";
 import { resolveSetting } from "@/lib/settings/resolve";
 import type { AppUser, Deps, UserPatch, UserStore } from "./deps";
 import { sentryReporter } from "./errors";
-import { changeLog, clientStore, dealStore, hubspotSyncStore, outboundLog, runStore, settingsStore, testPortalStore, testSeedStore } from "./records-supabase";
+import {
+  alertStore,
+  changeLog,
+  clientStore,
+  dealStore,
+  feedStore,
+  hubspotSyncStore,
+  linkedAccountStore,
+  metricStore,
+  outboundLog,
+  runStore,
+  settingsStore,
+  testPortalStore,
+  testSeedStore,
+} from "./records-supabase";
 import { TEST_MODE_KEY } from "@/lib/settings/catalogue";
 import { createOutbound } from "./outbound/http";
 import { fakeResponse } from "./outbound/fakes";
@@ -151,6 +165,12 @@ export async function supabaseDeps(): Promise<Deps> {
     outboundLog: log,
     outbound: createOutbound({ testMode, fetch: (...a) => fetch(...a), fakes: async (req) => fakeResponse(req, req.service === "hubspot" ? await portal.list() : []), log, credentials: env.connectorCredentials }),
     testSeed: testSeedStore(db),
+    linkedAccounts: linkedAccountStore(db, testMode),
+    metrics: metricStore(db, testMode),
+    feeds: feedStore(db, testMode),
+    alerts: alertStore(db, testMode),
+    now: () => new Date(),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     hubspotSync: hubspotSyncStore(db),
     testPortal: portal,
   };

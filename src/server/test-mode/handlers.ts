@@ -2,7 +2,9 @@ import { z } from "zod";
 import { agencyToday, clientView } from "@/lib/client-state";
 import { CHANNEL_LABELS } from "@/lib/clients";
 import { seedPortal } from "@/lib/test-mode/fake-hubspot";
-import { seedRows } from "@/lib/test-mode/seed";
+import { seedLinks, seedRows } from "@/lib/test-mode/seed";
+import { WINDSOR_CONNECTORS } from "@/lib/windsor";
+import { feedLabel } from "@/lib/windsor-load";
 import { hubspot, slack } from "../connectors";
 import type { AppUser, Deps } from "../deps";
 import { guarded, jsonResponse } from "../guard";
@@ -25,13 +27,27 @@ export async function loadSeed(deps: Deps, userId: string | null, o: { without?:
     // The fake HubSpot portal starts as the seed too, so the app and "HubSpot" agree.
     await deps.testPortal.replace(seedPortal(o.without));
     const n = await deps.testSeed.load(rows);
+    // Loading the seed removes the old links (with the deals); link the seeded accounts again.
+    await linkSeedAccounts(deps, userId);
     return { recordCount: n.clients + n.deals };
   });
 }
 
-/** Called when test mode is switched on: the first time, the seed is loaded so the board isn't empty. */
+/** Link the seeded Windsor accounts (ticket #5). Linking one that's already linked does nothing. */
+async function linkSeedAccounts(deps: Deps, userId: string | null) {
+  const dealIds = new Set((await deps.deals.list()).map((d) => d.id));
+  for (const l of seedLinks().filter((l) => dealIds.has(l.dealId))) {
+    await deps.linkedAccounts.link({ dealId: l.dealId, connector: WINDSOR_CONNECTORS[l.channel], accountId: l.accountId, accountName: l.accountName, linkedBy: userId });
+  }
+}
+
+/**
+ * Called when test mode is switched on: the first time, the seed is loaded so the board
+ * isn't empty. A seed loaded before links existed gets its accounts linked.
+ */
 export async function ensureSeed(deps: Deps, userId: string | null) {
   if (!(await deps.testSeed.isLoaded())) await loadSeed(deps, userId);
+  else if ((await deps.linkedAccounts.list()).length === 0) await linkSeedAccounts(deps, userId);
 }
 
 export const resetSeed = guarded("jobs.runTest", async (_req, { user, deps }) => {
@@ -51,7 +67,13 @@ export type Summary = {
 
 /** The practice 9:00 summary. Ticket #12 posts the real one with pacing figures; the grouping and the removed list are the same. */
 export async function buildSummary(deps: Deps, today = agencyToday()): Promise<Summary> {
-  const [clients, deals] = await Promise.all([deps.clients.list(), deps.deals.list()]);
+  const [clients, deals, feeds] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.feeds.list()]);
+  const now = deps.now();
+  // Ticket #5: a channel whose figures are out of date (or need a currency fix) says so.
+  const feedFlag = (clientId: string, channel: string) => {
+    const label = feedLabel(feeds.find((f) => f.clientId === clientId && f.channel === channel), now);
+    return label.outOfDate || label.label === "Needs setup: currency" ? ` (${label.label.toLowerCase()})` : "";
+  };
   const views = clients.map((c) => ({ c, v: clientView(c, deals, today) }));
   const live = views.filter((x) => x.v.active);
 
@@ -76,7 +98,7 @@ export async function buildSummary(deps: Deps, today = agencyToday()): Promise<S
     const am = c.accountManager ?? "No AM";
     const ch = v.liveLines
       .filter((d) => d.channel)
-      .map((d) => `${CHANNEL_LABELS[d.channel!]} ${money(d.monthlyBudget ?? 0)}${d.ppcStatus === "paused" || v.status === "paused" ? " (paused, no alerts)" : ""}`)
+      .map((d) => `${CHANNEL_LABELS[d.channel!]} ${money(d.monthlyBudget ?? 0)}${feedFlag(c.id, d.channel!)}${d.ppcStatus === "paused" || v.status === "paused" ? " (paused, no alerts)" : ""}`)
       .join(", ");
     byAm.set(am, [...(byAm.get(am) ?? []), `• ${c.name} (AM ${am}): ${money(c.totalBudget ?? 0)}/month. ${ch}${v.muted ? " Muted." : ""}`]);
   }

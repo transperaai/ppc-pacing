@@ -26,7 +26,9 @@ export const env = {
   hubspotPipelineId: () => process.env.HUBSPOT_PERFORMANCE_PIPELINE_ID || undefined,
   /** The HubSpot app's client secret: checks that a webhook really came from HubSpot. */
   hubspotClientSecret: () => process.env.HUBSPOT_CLIENT_SECRET || undefined,
-  /** Vercel sends this with its scheduled calls (the 15-minute check). */
+  /** The app's own address, for links in Slack. Vercel sets VERCEL_URL on every deployment. */
+  appUrl: () => process.env.APP_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000"),
+  /** Vercel Cron sends this as a bearer token with its scheduled calls (the 15-minute HubSpot check, the 6:00 Windsor load). */
   cronSecret: () => process.env.CRON_SECRET || undefined,
   /** Live credentials for the connected tools. Only the HTTP layer reads them, and never in test mode. */
   connectorCredentials: () => ({

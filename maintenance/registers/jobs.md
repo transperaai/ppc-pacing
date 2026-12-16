@@ -3,7 +3,7 @@ Every scheduled job, including the kit's own checks and the watchdog. Each job w
 
 | Job | Schedule | Must finish by | Max run time | Records expected per run | Safe to run twice? |
 | --- | --- | --- | --- | --- | --- |
-| windsor-daily-load | daily 06:00 Melbourne (setting) | 07:00 | 45 min | ≥ 1 row per linked account | yes (upsert by account-day) |
+| windsor-daily-load | Vercel Cron 19:00 UTC daily (06:00 Melbourne summer, 05:00 winter); Admin "run now" on System health | 07:00 | 45 min (route limit 300 s) | ≥ 1 row per linked account; any client channel with no data marks the run failed | yes (upsert by account + day + level + entity) |
 | pacing-calc | after windsor-daily-load | 07:15 | 10 min | 1 result per active client-channel | yes |
 | immediate-alerts | after pacing-calc | 07:20 | 5 min | 0+ | yes (dedupe by alert key) |
 | slack-summary | weekdays 09:00 Melbourne (setting) | 09:10 | 5 min | 1 summary + 1 thread per AM with items | no (guarded by date key) |
