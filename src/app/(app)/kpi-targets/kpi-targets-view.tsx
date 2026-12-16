@@ -77,20 +77,20 @@ export function KpiTargetsView({ rows, canEdit }: { rows: KpiTargetRow[]; canEdi
         <span className={styles.muted}>{rows.length - done} still need a main KPI on every channel</span>
       </div>
 
-      <ButtonTabs
-        label="Setup status"
-        items={([
-          ["need", "Incomplete"],
-          ["done", "Complete"],
-          ["all", "All"],
-        ] as const).map(([k, l]) => ({ label: <>{l} <TabCount>{counts[k]}</TabCount></>, current: tab === k, onSelect: () => setTab(k) }))}
-        end={
-          <span className={styles.filters}>
-            <Segmented label="Owner" items={[{ label: "All", current: !am, onSelect: () => setAm("") }, ...ams.map((a) => ({ label: first(a), current: am === a, onSelect: () => setAm(a) }))]} />
-            <SearchField placeholder="Search clients" aria-label="Search clients" value={q} onChange={(e) => setQ(e.target.value)} />
-          </span>
-        }
-      />
+      <div className={styles.bar}>
+        <ButtonTabs
+          label="Setup status"
+          items={([
+            ["need", "Incomplete"],
+            ["done", "Complete"],
+            ["all", "All"],
+          ] as const).map(([k, l]) => ({ label: <>{l} <TabCount>{counts[k]}</TabCount></>, current: tab === k, onSelect: () => setTab(k) }))}
+        />
+        <span className={styles.filters}>
+          <Segmented label="Owner" items={[{ label: "All", current: !am, onSelect: () => setAm("") }, ...ams.map((a) => ({ label: first(a), current: am === a, onSelect: () => setAm(a) }))]} />
+          <SearchField placeholder="Search clients" aria-label="Search clients" value={q} onChange={(e) => setQ(e.target.value)} />
+        </span>
+      </div>
 
       {picked.length > 0 && (
         <div className={styles.bulk} role="region" aria-label="Bulk setup">
@@ -113,10 +113,10 @@ export function KpiTargetsView({ rows, canEdit }: { rows: KpiTargetRow[]; canEdi
                   <RowCheckbox label="Select all shown" disabled={!canEdit} checked={picked.length === shown.length} indeterminate={picked.length > 0} onCheckedChange={(on) => setSel(on ? new Set(shown.map((r) => r.id)) : new Set())} />
                 </th>
                 <th>Client</th>
-                <th>Owner</th>
-                <th>Type</th>
-                <th>Main KPI</th>
-                <th>Channels</th>
+                <th className={styles.wide}>Owner</th>
+                <th className={styles.wide}>Type</th>
+                <th className={styles.wide}>Main KPI</th>
+                <th className={styles.wide}>Channels</th>
                 <th>Status</th>
                 <th aria-label="Actions" />
               </tr>
@@ -139,9 +139,9 @@ export function KpiTargetsView({ rows, canEdit }: { rows: KpiTargetRow[]; canEdi
                         ))}
                       </span>
                     </td>
-                    <td>{r.am ?? "—"}</td>
-                    <td>{r.type ?? <span className={styles.muted}>Not set</span>}</td>
-                    <td>
+                    <td className={styles.wide}>{r.am ?? "—"}</td>
+                    <td className={styles.wide}>{r.type ?? <span className={styles.muted}>Not set</span>}</td>
+                    <td className={styles.wide}>
                       {r.main ? (
                         <>
                           {r.main.name} {r.main.target ? <strong className={styles.num}>{r.main.target}</strong> : <span className={styles.muted}>vs 4-wk</span>}
@@ -150,7 +150,7 @@ export function KpiTargetsView({ rows, canEdit }: { rows: KpiTargetRow[]; canEdi
                         <span className={styles.muted}>None</span>
                       )}
                     </td>
-                    <td>
+                    <td className={styles.wide}>
                       <span className={missing.length ? styles.countMiss : styles.count} title={missing.length ? `Missing a main KPI: ${missing.map((c) => c.label).join(", ")}` : "Every channel has a main KPI"}>
                         {r.have} of {r.of}
                       </span>
