@@ -151,7 +151,7 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
                 : "Alerts close here when a load finds the problem fixed, or when someone resolves them."}
           </EmptyState>
         ) : (
-          <Table>
+          <Table className={styles.table}>
             <thead>
               <tr>
                 <th className={styles.dot}><span className="sr-only">Severity</span></th>
