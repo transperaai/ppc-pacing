@@ -199,7 +199,7 @@ export async function Campaigns({ deps, client, deals, channel, pacing }: { deps
     const x = ok?.byKey[h.key];
     return x ? <SuggestedDaily s={x} /> : <span className={styles.muted}>Held back</span>;
   };
-  const budgetType = (r: StoredMetric) => (holderOf(r)?.kind === "shared" ? "Shared daily" : r.dailyBudget !== null ? "Daily" : r.lifetimeBudget !== null ? "Lifetime" : "");
+  const budgetType = (r: StoredMetric) => (holderOf(r)?.kind === "shared" ? "Daily" : r.dailyBudget !== null ? "Daily" : r.lifetimeBudget !== null ? "Lifetime" : "");
   const v = ok ? verdict(ok) : null;
   const tone: Status = v ? (v.kind !== "about_right" && pace?.tone === "critical" ? "critical" : VERDICT_TONE[v.kind]) : "neutral";
   const diff = ok && ok.currentTotal > 0 ? Math.abs(ok.needed / ok.currentTotal - 1) : 0;
@@ -279,6 +279,8 @@ export async function Campaigns({ deps, client, deals, channel, pacing }: { deps
           {list.map(({ c, t }) => {
             const kids = groupsOf(c);
             const pool = sharedWith(c);
+            // Budgets set on each ad set / ad group: the campaign shows only where they live (the prototype's "Set on each ad set").
+            const setLevel = !holderOf(c) && !pool && kids.some((k) => holderOf(k.g));
             const nAds = kids.reduce((n, k) => n + adsOf(k.g).length, 0);
             const st = status(c.campaignStatus);
             return (
@@ -303,7 +305,9 @@ export async function Campaigns({ deps, client, deals, channel, pacing }: { deps
                   </div>
                   <div className={styles.figure}>
                     <span className={styles.figLabel}>Budget in platform</span>
-                    {pool ? (
+                    {setLevel ? (
+                      <span className={styles.figLabel}>Set on each {names.ad_group.toLowerCase()}</span>
+                    ) : pool ? (
                       <>
                         <strong>Uses shared budget</strong>
                         <span className={styles.figLabel}>Shared with &ldquo;{pool.name}&rdquo;</span>
@@ -337,8 +341,8 @@ export async function Campaigns({ deps, client, deals, channel, pacing }: { deps
                           </div>
                           <div className={styles.figure}><span className={styles.figLabel}>Spent this month</span><strong>{money(gt.spend)}</strong></div>
                           <div className={styles.figure}>
-                            <span className={styles.figLabel}>Budget in platform</span>
-                            <strong>{g.dailyBudget !== null || g.lifetimeBudget !== null ? budgetText(g) : "—"}</strong>
+                            {holderOf(g) && <span className={styles.figLabel}>Budget in platform</span>}
+                            {holderOf(g) && <strong>{budgetText(g)}</strong>}
                             {holderOf(g) && <span className={styles.figLabel}>{budgetType(g)} {names.ad_group} budget</span>}
                             {holderOf(g) && g.dailyBudget === null && perDayText(g) && <span className={styles.figLabel}>{perDayText(g)}</span>}
                           </div>
