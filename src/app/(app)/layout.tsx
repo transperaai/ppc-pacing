@@ -2,13 +2,18 @@ import Link from "next/link";
 import { menuFor } from "@/lib/auth/menu";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { SessionCheck } from "@/components/session-check";
+import { TestModeBanner } from "@/components/test-mode-banner";
 import { pageUser } from "@/server/page-access";
+import { supabaseDeps } from "@/server/supabase-deps";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await pageUser();
+  const testMode = await (await supabaseDeps()).testMode();
   return (
+    <div className="with-banner">
+    {testMode && <TestModeBanner />}
     <div className="shell">
       <nav className="side" aria-label="Main">
         <div className="brand">PPC Pacing</div>
@@ -27,6 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </nav>
       <main>{children}</main>
       <SessionCheck />
+    </div>
     </div>
   );
 }

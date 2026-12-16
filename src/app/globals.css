@@ -34,3 +34,14 @@ dialog textarea { font: inherit; padding: 6px 10px; border-radius: 6px; border: 
 dl.pairs { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 16px; }
 dl.pairs dt { color: var(--muted); }
 dl.pairs dd { margin: 0; }
+.test-banner { position: sticky; top: 0; z-index: 10; background: #ffd84d; color: #3a2d00; border-bottom: 2px solid #d4a800; padding: 8px 16px; font-size: 14px; text-align: center; }
+.test-banner strong { letter-spacing: 0.08em; margin-right: 8px; }
+.with-banner { display: flex; flex-direction: column; min-height: 100vh; }
+.with-banner > .shell { flex: 1; min-height: 0; }
+.board-client td { vertical-align: top; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; white-space: nowrap; }
+.chip.warn { border-color: #f0d28a; background: #fff8e6; color: #7a5200; }
+.badge.test { color: #3a2d00; border-color: #d4a800; background: #fff3c4; }
+.badge.live { color: #a1261f; border-color: #f0c2bf; background: #fdf0ef; }
+pre.slack { white-space: pre-wrap; font: inherit; font-size: 13px; margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }

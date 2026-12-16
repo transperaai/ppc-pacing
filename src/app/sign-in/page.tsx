@@ -1,4 +1,8 @@
 import { REFUSAL_MESSAGES, type RefusalReason } from "@/lib/auth/sign-in-policy";
+import { TestModeBanner } from "@/components/test-mode-banner";
+import { supabaseDeps } from "@/server/supabase-deps";
+
+export const dynamic = "force-dynamic";
 
 const MESSAGES: Record<string, string> = {
   ...REFUSAL_MESSAGES,
@@ -9,7 +13,10 @@ const MESSAGES: Record<string, string> = {
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   const message = error ? (MESSAGES[error as RefusalReason] ?? MESSAGES.failed) : null;
+  const testMode = await (await supabaseDeps()).testMode();
   return (
+    <>
+    {testMode && <TestModeBanner />}
     <div className="center">
       <div className="card" style={{ width: 360, textAlign: "center" }}>
         <h1 style={{ fontSize: 22 }}>PPC Pacing</h1>
@@ -20,5 +27,6 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
         </form>
       </div>
     </div>
+    </>
   );
 }

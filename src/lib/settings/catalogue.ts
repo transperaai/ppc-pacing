@@ -7,19 +7,19 @@ import { z } from "zod";
 export const SCOPES = ["global", "size_band", "client", "client_channel"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-type Kind = "percent" | "domains";
+type Kind = "percent" | "domains" | "onOff";
 
 export type SettingDef = {
   key: string;
   label: string;
   help: string;
-  section: "Pacing thresholds" | "Sign-in";
+  section: "Pacing thresholds" | "Sign-in" | "Protections and system";
   kind: Kind;
   default: SettingValue;
   scopes: readonly Scope[];
 };
 
-export type SettingValue = number | string[];
+export type SettingValue = number | string[] | boolean;
 
 const ALL: readonly Scope[] = SCOPES;
 
@@ -78,7 +78,18 @@ export const CATALOGUE: readonly SettingDef[] = [
     default: ["aperitif.agency"],
     scopes: ["global"],
   },
+  {
+    key: "system.testMode",
+    label: "Test mode",
+    help: "Runs the real app on the seeded pilot clients with saved fake HubSpot, Windsor and Slack responses. Nothing real is read or written while it is on.",
+    section: "Protections and system",
+    kind: "onOff",
+    default: false,
+    scopes: ["global"],
+  },
 ];
+
+export const TEST_MODE_KEY = "system.testMode";
 
 export const SETTING_KEYS = CATALOGUE.map((d) => d.key);
 
@@ -97,6 +108,7 @@ const valueSchemas: Record<Kind, z.ZodType<SettingValue>> = {
         .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, "Enter domains like aperitif.agency"),
     )
     .min(1, "Keep at least one domain"),
+  onOff: z.boolean({ error: "Choose On or Off." }),
 };
 
 /** Check a value for a setting. Returns the cleaned value or a plain error. */
@@ -115,5 +127,6 @@ export function formatValue(def: SettingDef | undefined, value: unknown): string
     return `${value > 0 ? "+" : "−"}${Math.abs(value)}%`;
   }
   if (def.kind === "domains" && Array.isArray(value)) return value.join(", ");
+  if (def.kind === "onOff" && typeof value === "boolean") return value ? "On" : "Off";
   return String(value);
 }

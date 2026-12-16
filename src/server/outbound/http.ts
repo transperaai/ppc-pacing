@@ -1,0 +1,150 @@
+// The one door out of the app to HubSpot, Windsor and Slack (F-29, maintenance kit A8).
+// Every connector calls these services through here and nowhere else. In test mode
+// the real network is never touched: each call is answered from the saved fake
+// responses and logged as fake. A call with no saved fake fails loudly rather than
+// fall through to the real service. Live calls get their credentials added here, so
+// no connector handles a key and no key reaches the log.
+
+export const SERVICES = ["hubspot", "windsor", "slack"] as const;
+export type Service = (typeof SERVICES)[number];
+
+export const SERVICE_LABELS: Record<Service, string> = { hubspot: "HubSpot", windsor: "Windsor", slack: "Slack" };
+
+export type OutboundRequest = {
+  service: Service;
+  method: "GET" | "POST" | "PATCH";
+  url: string;
+  body?: unknown;
+  /** What the app was doing, in plain words, for the HTTP log. */
+  purpose: string;
+  /** Test mode only: which saved fake to answer with (e.g. Windsor "empty"). Ignored live. */
+  fakeVariant?: string;
+};
+
+export type FakeAnswer = { status: number; body: unknown };
+
+export type OutboundCall = {
+  id: number;
+  at: string;
+  service: Service;
+  method: string;
+  url: string;
+  purpose: string;
+  requestBody: unknown;
+  status: number | null;
+  responseBody: unknown;
+  /** true: answered from a saved fake response; nothing left the app. */
+  fake: boolean;
+  testMode: boolean;
+  error: string | null;
+  replayOf: number | null;
+  actorId: string | null;
+};
+
+export type NewOutboundCall = Omit<OutboundCall, "id" | "at">;
+
+export interface OutboundLog {
+  write(call: NewOutboundCall): Promise<OutboundCall>;
+  get(id: number): Promise<OutboundCall | null>;
+  list(filter?: { service?: Service; limit?: number; testMode?: boolean }): Promise<OutboundCall[]>;
+}
+
+export type OutboundResult = { status: number; body: unknown; call: OutboundCall };
+
+export interface Outbound {
+  call(req: OutboundRequest, opts?: { actorId?: string | null; replay?: OutboundCall }): Promise<OutboundResult>;
+}
+
+export class TestModeNoFake extends Error {
+  constructor(req: OutboundRequest) {
+    super(`Test mode has no saved ${SERVICE_LABELS[req.service]} response for ${req.method} ${pathOf(req.url)}. Nothing was sent.`);
+  }
+}
+
+export const pathOf = (url: string) => {
+  const u = new URL(url);
+  return u.pathname;
+};
+
+/** Credentials and query strings never go in the log: keep the path and the non-secret parameters. */
+export function loggableUrl(url: string): string {
+  const u = new URL(url);
+  for (const k of [...u.searchParams.keys()]) if (/key|token|secret/i.test(k)) u.searchParams.set(k, "[hidden]");
+  return u.toString();
+}
+
+export type LiveCredentials = Partial<Record<Service, string | undefined>>;
+
+function withCredentials(req: OutboundRequest, creds: LiveCredentials): { url: string; headers: Record<string, string> } {
+  const key = creds[req.service];
+  if (!key) throw new Error(`${SERVICE_LABELS[req.service]} is not connected yet (no credentials set).`);
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (req.service === "windsor") {
+    const u = new URL(req.url);
+    u.searchParams.set("api_key", key);
+    return { url: u.toString(), headers };
+  }
+  headers.authorization = `Bearer ${key}`;
+  return { url: req.url, headers };
+}
+
+export function createOutbound(o: {
+  testMode: () => Promise<boolean>;
+  /** The real network. Only reached when test mode is off. */
+  fetch: typeof fetch;
+  fakes: (req: OutboundRequest) => FakeAnswer | null;
+  log: OutboundLog;
+  credentials: () => LiveCredentials;
+}): Outbound {
+  return {
+    async call(req, opts = {}) {
+      const testMode = await o.testMode();
+      const base = {
+        service: req.service,
+        method: req.method,
+        url: loggableUrl(req.url),
+        purpose: opts.replay ? `Replay of call #${opts.replay.id}: ${req.purpose}` : req.purpose,
+        requestBody: req.body ?? null,
+        testMode,
+        replayOf: opts.replay?.id ?? null,
+        actorId: opts.actorId ?? null,
+      };
+
+      if (testMode) {
+        // A replay answers with exactly what was logged then; otherwise the saved fake.
+        const answer = opts.replay
+          ? { status: opts.replay.status ?? 200, body: opts.replay.responseBody }
+          : o.fakes(req);
+        if (!answer) {
+          const err = new TestModeNoFake(req);
+          await o.log.write({ ...base, status: null, responseBody: null, fake: true, error: err.message });
+          throw err;
+        }
+        const call = await o.log.write({ ...base, status: answer.status, responseBody: answer.body, fake: true, error: null });
+        return { status: answer.status, body: answer.body, call };
+      }
+
+      if (opts.replay) throw new Error("Replays only run in test mode.");
+      try {
+        const { url, headers } = withCredentials(req, o.credentials());
+        const res = await o.fetch(url, {
+          method: req.method,
+          headers,
+          body: req.body === undefined ? undefined : JSON.stringify(req.body),
+        });
+        const text = await res.text();
+        let body: unknown = text;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          // Not JSON: keep the text.
+        }
+        const call = await o.log.write({ ...base, status: res.status, responseBody: body, fake: false, error: null });
+        return { status: res.status, body, call };
+      } catch (e) {
+        await o.log.write({ ...base, status: null, responseBody: null, fake: false, error: e instanceof Error ? e.message : String(e) });
+        throw e;
+      }
+    },
+  };
+}
