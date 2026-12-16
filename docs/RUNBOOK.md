@@ -25,17 +25,26 @@ See `maintenance/registers/jobs.md`. To pause a job: <steps>. To run one in test
 See `maintenance/registers/sources.md` and `maintenance/registers/dependencies.md`. To reconnect a source: <steps>.
 
 ### Connect HubSpot (ticket #4)
-Needs a Super Admin on Aperitif's HubSpot portal (Austin, once access is granted), about 20 minutes, and a computer with Node 20 or later. The app files are in `hubspot/` in this repo.
+The HubSpot app (`hubspot/` in this repo) is a private app with a static token. It is **owned by the HubSpot account it is uploaded to**, and that account installs it with one click. So the app lives in Aperitif's own HubSpot from day one, and there is nothing to transfer at handover. Before then it runs in our free test account (PPC Pacing Test Account, 444017610), which copies Aperitif's structure (`docs/reference/hubspot-mapping.md`).
 
-1. **Check the field names.** In HubSpot, Settings → Properties. On Deal properties, find Performance Channel, Client Channel Budget and Account Manager; on Company properties, Client Total Budget. (There is no PPC Status field: the deal stage is the status, Closed won = active. See `docs/reference/hubspot-mapping.md`.) Click each and note its **internal name** (under the label, e.g. `client_channel_budget`). If any differs from `src/lib/hubspot/fields.ts` and `hubspot/src/app/webhooks/webhooks-hsmeta.json`, change both (or send the names to Claude).
-2. **Find the Performance Pipeline's id.** Settings → Objects → Deals → Pipelines, choose Performance Pipeline; the id is the number in the page address after `pipelines/` (or shown as "Pipeline ID").
-3. **Install the HubSpot command line tool:** `npm install -g @hubspot/cli`, then `hs account auth` and sign in to Aperitif's portal when the browser opens (it makes a personal access key; accept the defaults).
-4. **Upload the app:** in a terminal, `cd hubspot` in this repo, then `hs project upload`. When asked to create the project, say yes. It builds "Aperitif PPC Pacing" as a private app for this one portal.
-5. **Install it:** in HubSpot, Development → Projects → aperitif-ppc-pacing → the app → Distribution (or "Install now"). Approve the scopes: read companies and deals, write companies and deals, read owners.
-6. **Copy two values** from the app's Auth tab: the **access token** (static auth) and the **client secret**.
-7. **Add them to Vercel** (Project ppc-pacing → Settings → Environment Variables, Production and Preview): `HUBSPOT_ACCESS_TOKEN` = the access token, `HUBSPOT_CLIENT_SECRET` = the client secret, `HUBSPOT_PERFORMANCE_PIPELINE_ID` = the id from step 2. `CRON_SECRET` is already set. Redeploy production (Deployments → latest production → Redeploy).
-8. **Check the webhook.** In the app's Webhooks tab the target is `https://ppc-pacing.vercel.app/api/hubspot/webhook` and the subscriptions are on. Production must not be behind Vercel's login (Settings → Deployment Protection covers previews only); HubSpot can't sign in.
-9. **Try it with test mode off.** On System health → Test HubSpot, click "Run the 15-minute check now" (with test mode off it reads the real portal). Clients should fill with every company that has a Closed won or Paused deal in the Performance Pipeline (lost, cancelled and not-yet-won deals are ignored). Then move a deal from Closed won to Paused in HubSpot and see it on the client's page within a minute, with "From HubSpot (webhook)" on Change log.
+The field names already match Aperitif's HubSpot (`src/lib/hubspot/fields.ts`). There is no PPC Status field: the deal stage is the status (Closed won = active).
+
+**A. Test account (now).** Austin, about 15 minutes, on a computer with Node 20 or later.
+1. `npm install -g @hubspot/cli`, then `hs account auth`. Sign in and choose **PPC Pacing Test Account** (444017610). It makes a personal access key; accept the defaults.
+2. `cd hubspot` in this repo, then `hs project upload`. Say yes to creating the project.
+3. In the test account: Development → Projects → aperitif-ppc-pacing → the app → Distribution → **Install now**, then Connect app.
+4. Copy the **access token** (Distribution tab → Show) and the **client secret** (Auth tab).
+5. Vercel → ppc-pacing → Settings → Environment Variables, Preview only: `HUBSPOT_ACCESS_TOKEN`, `HUBSPOT_CLIENT_SECRET`, `HUBSPOT_PERFORMANCE_PIPELINE_ID` = `2459946457`. Redeploy the preview. (The webhook goes to production's URL, so on previews the 15-minute check does the work.)
+
+**B. Aperitif's HubSpot (go-live).** Joe is Super Admin, so only he can give the access in step 1 and approve the install in step 4.
+1. **Joe:** Settings → Users & Teams → Austin → Edit permissions → Account tab → switch on **Developer tools** (it covers Projects and Personal access keys). If that toggle isn't there, Joe does steps 2 and 3 himself.
+2. **Austin:** `hs account auth`, sign in, choose **Aperitif Digital Marketing Agency** (20228153).
+3. **Austin:** `cd hubspot`, then `hs project upload`. The app now belongs to Aperitif's account.
+4. **Joe:** Development → Projects → aperitif-ppc-pacing → the app → Distribution → **Install now**. Check the scopes (read companies, deals and owners; write companies and deals), then click **Connect app**.
+5. **Joe or Austin:** copy the access token (Distribution → Show) and the client secret (Auth tab). Put them in Vercel for Production and Preview as `HUBSPOT_ACCESS_TOKEN` and `HUBSPOT_CLIENT_SECRET`, and set `HUBSPOT_PERFORMANCE_PIPELINE_ID` = `62725408`. Redeploy production.
+6. **Check the webhook.** In the app's Webhooks tab the target is `https://ppc-pacing.vercel.app/api/hubspot/webhook` and the subscriptions are on. Production must not be behind Vercel's login (Settings → Deployment Protection covers previews only), because HubSpot can't sign in.
+7. **Try it with test mode off.** On System health → Test HubSpot, click "Run the 15-minute check now". Clients should fill with every company that has a Closed won or Paused deal in the Performance Pipeline; lost, cancelled and not-yet-won deals are left out. Then move a deal from Closed won to Paused in HubSpot. Within a minute the client's page should show it, and Change log should say "From HubSpot (webhook)".
+8. Rotate the token every 6 months (Distribution → Rotate) and record it in `maintenance/registers/keys.md`. At handover (section 10, step 6), Austin's developer access in Aperitif's HubSpot can be removed; the app stays.
 
 If a webhook is refused (Runs shows nothing, HubSpot's webhook log shows 401), the client secret in Vercel doesn't match the app's. The 15-minute check keeps the app right meanwhile.
 

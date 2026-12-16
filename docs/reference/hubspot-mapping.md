@@ -92,13 +92,6 @@ The two deals Aperitif still combines (Bargain Car Rentals Meta & TikTok, Leasel
 5. **Account Manager is a HubSpot user field**, so its value is an owner id, not a name. The app already turns owner ids into names (`ownerNames` in `reconcile.ts`), so this works, but it needs the `crm.objects.owners.read` scope, which the app requests.
 6. **A few deals have two companies or none** (2 and 3). The app takes the first associated company HubSpot returns for a deal with two, and silently skips a deal with none (it is read per company). Worth a setup flag later.
 
-## Connecting the app to the test account
+## Connecting the app
 
-Follow `docs/RUNBOOK.md`, "Connect HubSpot", with these values:
-
-- Step 1 (field names): already match `src/lib/hubspot/fields.ts`; nothing to change.
-- Step 2: pipeline id `2459946457`.
-- Step 3: `hs account auth` against the **PPC Pacing Test Account** (444017610), not Aperitif.
-- Step 7: `HUBSPOT_PERFORMANCE_PIPELINE_ID=2459946457`, plus the test app's access token and client secret.
-
-When Aperitif's portal is connected for real, change the pipeline id to `62725408` and the token and secret to the ones from Aperitif's install.
+See `docs/RUNBOOK.md`, "Connect HubSpot". Part A connects the test account (pipeline `2459946457`). Part B uploads the app into Aperitif's own HubSpot, where Joe installs it with one click (pipeline `62725408`), so the app is Aperitif's from the start and doesn't need moving at handover.
