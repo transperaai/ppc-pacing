@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/sign-in", "/auth/"];
+// /api/cron/ checks its own secret (Vercel Cron sends no session).
+const PUBLIC_PATHS = ["/sign-in", "/auth/", "/api/cron/"];
 
 /**
  * Runs before every page and API request: refreshes the Supabase session cookie

@@ -210,3 +210,14 @@ export function seedRows() {
   );
   return { clients, deals };
 }
+
+/**
+ * The seeded links (ticket #5): every seeded channel deal's Windsor account is linked,
+ * as if an AM had confirmed it, so the load has something to read. easyaml.com's US
+ * account stays unlinked until the currency scenario links it on System health.
+ */
+export function seedLinks() {
+  return SEED.flatMap((c) =>
+    c.deals.flatMap((d) => (d.channel && d.windsor ? [{ dealId: d.id, channel: d.channel, accountId: d.windsor.accountId, accountName: d.windsor.accountName }] : [])),
+  );
+}

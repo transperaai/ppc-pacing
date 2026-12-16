@@ -14,12 +14,16 @@ export function fakeResponse(req: OutboundRequest): FakeAnswer | null {
   if (req.service === "windsor" && req.method === "GET") {
     const connector = path.replace(/^\//, "");
     const accounts = u.searchParams.get("select_accounts");
+    const fields = u.searchParams.get("fields");
+    if (req.fakeVariant === "connection_failed") return { status: 503, body: { error: "Service unavailable" } };
+    if (req.fakeVariant === "rate_limited") return { status: 429, body: { error: "retry_later", message: "Too many requests, retry later" } };
     const body = fakeWindsorResponse(
       connector,
       {
         dateFrom: u.searchParams.get("date_from") ?? "2026-12-01",
         dateTo: u.searchParams.get("date_to") ?? "2026-12-14",
         accounts: accounts ? accounts.split(",") : null,
+        fields: fields ? fields.split(",") : null,
       },
       (req.fakeVariant as FakeWindsorVariant | undefined) ?? "normal",
     );

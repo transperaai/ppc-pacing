@@ -11,7 +11,7 @@ export const windsor = {
   /** One call per connector, filtered to the given accounts (never the `all` endpoint). */
   fetch(
     outbound: Outbound,
-    q: { connector: string; accounts: string[]; dateFrom: string; dateTo: string; fields?: string[]; fakeVariant?: string },
+    q: { connector: string; accounts: string[]; dateFrom: string; dateTo: string; fields?: string[]; fakeVariant?: string; level?: string },
     who: Who = {},
   ): Promise<OutboundResult> {
     const u = new URL(`https://connectors.windsor.ai/${q.connector}`);
@@ -23,7 +23,7 @@ export const windsor = {
     );
     u.searchParams.set("select_accounts", q.accounts.join(","));
     return outbound.call(
-      { service: "windsor", method: "GET", url: u.toString(), purpose: `Windsor load: ${q.connector}, ${q.accounts.length} account(s)`, fakeVariant: q.fakeVariant },
+      { service: "windsor", method: "GET", url: u.toString(), purpose: `Windsor load: ${q.connector}${q.level ? `, ${q.level.replace("_", " ")} level` : ""}, ${q.accounts.length} account(s), ${q.dateFrom} to ${q.dateTo}`, fakeVariant: q.fakeVariant },
       who,
     );
   },

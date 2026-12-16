@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { CHANNEL_LABELS } from "@/lib/clients";
-import { seedRows } from "@/lib/test-mode/seed";
+import { seedLinks, seedRows } from "@/lib/test-mode/seed";
+import { WINDSOR_CONNECTORS } from "@/lib/windsor";
+import { feedLabel } from "@/lib/windsor-load";
 import { hubspot, slack } from "../connectors";
 import type { AppUser, Deps } from "../deps";
 import { guarded, jsonResponse } from "../guard";
@@ -21,6 +23,10 @@ export async function loadSeed(deps: Deps, userId: string | null) {
   const rows = seedRows();
   return recordRun(deps, { name: SEED_JOB, expectsRecords: true, isTest: true, userId }, async () => {
     const n = await deps.testSeed.load(rows);
+    // Loading the seed removes the old links (with the deals); link the seeded accounts again.
+    for (const l of seedLinks()) {
+      await deps.linkedAccounts.link({ dealId: l.dealId, connector: WINDSOR_CONNECTORS[l.channel], accountId: l.accountId, accountName: l.accountName, linkedBy: userId });
+    }
     return { recordCount: n.clients + n.deals };
   });
 }
@@ -37,13 +43,21 @@ export const resetSeed = guarded("jobs.runTest", async (_req, { user, deps }) =>
 
 const money = (n: number) => `$${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`;
 
-/** The plain-text practice summary: one line per client with its AM, channels and monthly budget. */
+/**
+ * The plain-text practice summary: one line per client with its AM, channels and monthly
+ * budget, and any channel whose figures are out of date (ticket #5) says so.
+ */
 export async function summaryText(deps: Deps): Promise<string> {
-  const [clients, deals] = await Promise.all([deps.clients.list(), deps.deals.list()]);
+  const [clients, deals, feeds] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.feeds.list()]);
+  const now = deps.now();
   const lines = clients.map((c) => {
     const ch = deals
       .filter((d) => d.clientId === c.id && d.channel)
-      .map((d) => `${CHANNEL_LABELS[d.channel!]} ${money(d.monthlyBudget ?? 0)}`)
+      .map((d) => {
+        const label = feedLabel(feeds.find((f) => f.clientId === c.id && f.channel === d.channel), now);
+        const flag = label.outOfDate || label.label === "Needs setup: currency" ? ` (${label.label.toLowerCase()})` : "";
+        return `${CHANNEL_LABELS[d.channel!]} ${money(d.monthlyBudget ?? 0)}${flag}`;
+      })
       .join(", ");
     return `• ${c.name} (AM ${c.accountManager ?? "none"}): ${money(c.totalBudget ?? 0)}/month. ${ch}`;
   });

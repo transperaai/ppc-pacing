@@ -87,7 +87,18 @@ export const CATALOGUE: readonly SettingDef[] = [
     default: false,
     scopes: ["global"],
   },
+  {
+    key: "system.windsorWriteActions",
+    label: "Windsor write actions",
+    help: "Must stay off: this app only ever reads ad data. Switch it on only if Windsor's write actions have been turned on for the account, so the daily load refuses to run until they're off again.",
+    section: "Protections and system",
+    kind: "onOff",
+    default: false,
+    scopes: ["global"],
+  },
 ];
+
+export const WINDSOR_WRITE_ACTIONS_KEY = "system.windsorWriteActions";
 
 export const TEST_MODE_KEY = "system.testMode";
 
