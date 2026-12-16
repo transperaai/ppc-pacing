@@ -113,6 +113,8 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
             const paced = !!p && cp!.kind !== "not_paced";
             const suggestion = paced && p ? dailySuggestion(p) : null;
             const change = changes.filter((c) => c.dealId === d.id).at(-1);
+            // Ticket #13: a channel with dated lines says what each line is, rather than one budget change.
+            const dated = pacing?.channels.find((x) => x.deal.id === d.id)?.lines?.lines ?? [];
             const selected = trendDeal?.deal.id === d.id;
             return (
               <Card key={d.id} as="div" className={`${styles.block} ${selected ? styles.blockSelected : ""}`}>
@@ -178,7 +180,12 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
                         </span>
                       )}
                     </div>
-                    {change && change.monthlyBudget !== null && (
+                    {dated.length > 1 && (
+                      <p className={styles.muted}>
+                        Dated budget: {dated.map((l) => `${Number(l.start.slice(8))}–${day(l.end)} ${l.amount % 1 ? moneyCents(l.amount) : money(l.amount)}`).join(" · ")}. Days before today keep their plan.
+                      </p>
+                    )}
+                    {dated.length <= 1 && change && change.monthlyBudget !== null && (
                       <p className={styles.muted}>
                         Budget changed {money(change.previousBudget ?? 0)} → {money(change.monthlyBudget)} from {day(change.effectiveFrom)}.{" "}
                         {p && (() => {

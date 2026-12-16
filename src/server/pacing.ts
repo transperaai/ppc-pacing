@@ -12,7 +12,7 @@ import { DAILY_LOAD_JOB, loadToday } from "./windsor/daily-load";
 // thresholds in Settings). The board and the client page both read it from here, so they
 // always agree.
 
-export type DealPace = { deal: ChannelDeal; pace: ChannelPace };
+export type DealPace = { deal: ChannelDeal; pace: ChannelPace; /** Dated lines this month (ticket #13), when the channel has them. */ lines?: ChannelLines | null };
 export type ClientPacing = { client: Client; channels: DealPace[]; overall: ClientPace; /** The thresholds each deal is judged by (Settings, most specific wins). */ thresholds: Record<string, Thresholds>; /** Every live deal, including those that need setup (no channel). */ liveLines: ChannelDeal[] };
 
 export type PacingWorld = {
@@ -64,13 +64,15 @@ export async function pacingWorld(deps: Deps, only?: { clientId: string }): Prom
       for (const r of spendRows) if (r.clientId === c.id && r.channel === d.channel && r.date < today) spend[r.date] = r.spend;
       const num = (key: string) => resolveSetting(key, stored, { clientId: c.id, sizeBand: c.sizeBand, channel: d.channel }).value as number;
       thresholds[d.id] = thresholdsFrom(num);
+      const dealLines = linesOf(monthLines, d.id);
       return {
         deal: d,
+        lines: dealLines,
         pace: channelPace({
           today,
           budget: d.monthlyBudget ?? null,
           changes: changes.filter((x) => x.dealId === d.id),
-          lines: linesOf(monthLines, d.id),
+          lines: dealLines,
           spend,
           feed: feedLabel(feedRow, now),
           lastGoodDate: feedRow?.lastGoodDate ?? null,
