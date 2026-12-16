@@ -26,13 +26,18 @@ const PAD = { top: 28, right: 16, bottom: 28, left: 52 };
 
 const money = (n: number) => (Math.abs(n) >= 1000 ? `$${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k` : `$${Math.round(n).toLocaleString("en-AU")}`);
 const cents = (n: number) => `$${n.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** "−2.2% vs plan". */
+const vsPlan = (spent: number, plan: number) => {
+  const p = Math.round(((spent - plan) / plan) * 1000) / 10;
+  return `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p)}% vs plan`;
+};
 const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** A "nice" top for the y axis: 1, 2, 2.5 or 5 × a power of ten, at or above the highest value. */
 function niceMax(v: number) {
   if (v <= 0) return 100;
   const p = 10 ** Math.floor(Math.log10(v));
-  return ([1, 2, 2.5, 5, 10].find((m) => m * p >= v) ?? 10) * p;
+  return ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((m) => m * p >= v) ?? 10) * p;
 }
 
 /**
@@ -53,7 +58,8 @@ export function TrendChart({ points, budget, today, status, markers = [], label 
     vals.reduce<string>((d, v, i) => (v === null ? d : `${d}${d && vals[i - 1] !== null && vals[i - 1] !== undefined ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`), "");
   const ti = points.findIndex((p) => p.date === today);
   const ticks = [0, top / 2, top];
-  const xTicks = points.map((p, i) => ({ p, i })).filter(({ p, i }) => i === 0 || i === n - 1 || Number(p.date.slice(8)) % 7 === 1).filter(({ i }) => i !== n - 2 || n < 3);
+  const nearEnd = (i: number) => i !== n - 1 && n - 1 - i < 4;
+  const xTicks = points.map((p, i) => ({ p, i })).filter(({ p, i }) => i === 0 || i === n - 1 || Number(p.date.slice(8)) % 7 === 1).filter(({ i }) => !nearEnd(i));
   const hp = hover === null ? null : points[hover];
   const last = points.at(-1);
 
@@ -82,7 +88,7 @@ export function TrendChart({ points, budget, today, status, markers = [], label 
           <text key={p.date} x={x(i)} y={H - 8} className={styles.axis} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}>{dayLabel(p.date)}</text>
         ))}
         <line x1={PAD.left} x2={W - PAD.right} y1={y(budget)} y2={y(budget)} className={styles.budget} />
-        <text x={W - PAD.right} y={y(budget) + 14} className={styles.axis} textAnchor="end">Budget {money(budget)}</text>
+        <text x={PAD.left + 6} y={y(budget) - 6} className={styles.axis} textAnchor="start">Budget {money(budget)}</text>
         {ti >= 0 && (
           <g>
             <line x1={x(ti)} x2={x(ti)} y1={PAD.top - 8} y2={H - PAD.bottom} className={styles.today} />
@@ -124,6 +130,7 @@ export function TrendChart({ points, budget, today, status, markers = [], label 
           <strong>{dayLabel(hp.date)}</strong>
           <span>Plan {cents(hp.plan)}</span>
           {hp.spent !== null && <span>Spent {cents(hp.spent)}</span>}
+          {hp.spent !== null && hp.plan > 0 && <span>{vsPlan(hp.spent, hp.plan)}</span>}
           {hp.spent === null && hp.forecast !== null && <span>Forecast {cents(hp.forecast)}</span>}
         </div>
       )}

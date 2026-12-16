@@ -15,7 +15,7 @@ import { Campaigns } from "./campaigns";
 import { PlanPacing, SOON } from "./plan-pacing";
 import { MuteDialog } from "./mute-dialog";
 import { clientThresholds, pacingWorld } from "@/server/pacing";
-import { forecastReading, monthOf } from "@/lib/pacing";
+import { forecastReading, formatVariance, monthOf } from "@/lib/pacing";
 import { overallPace, PACE_TONE, paceWords } from "@/lib/pacing-view";
 
 /** "$11.9k" / "$940". */
@@ -165,7 +165,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           />
           <StatTile
             label="Overall pace"
-            value={overall ? <Pill status={PACE_TONE[overall.status]}>{paceWords(overall)}</Pill> : "—"}
+            value={overall ? <Pill status={PACE_TONE[overall.status]}>{overall.status === "on_track" ? `On track ${formatVariance(overall.variance)}` : paceWords(overall)}</Pill> : "—"}
             note={overall ? `Expected by today ${money(Math.round(overall.expected))}` : "Waiting for data"}
           />
           <StatTile
