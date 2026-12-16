@@ -1,6 +1,6 @@
 # Pilot go-live checklist
 
-Pilot go-live is when the app first reads Aperitif's real HubSpot and Windsor data. **Go-live is a pilot with 5 clients, and it comes before UAT** (Austin, 16 Dec 2026): the pilot runs on real data first, and UAT follows it. The pilot clients are Leaselab, MUJI, White & Co., Bargain Car Rentals and easyaml.com. Tick each item before switching test mode off on production.
+Pilot go-live is when the app first reads Aperitif's real HubSpot and Windsor data. **Go-live is a pilot with 5 clients, and it comes before UAT** (Austin, 16 Dec 2026): the pilot runs on real data first, and UAT follows it. The pilot runs on Aperitif's own setup (their live HubSpot, Windsor and Slack), so **every item on this checklist must be done before the pilot starts**, not just before UAT. The pilot clients are Leaselab, MUJI, White & Co., Bargain Car Rentals and easyaml.com. Tick each item before switching test mode off on production.
 
 Status as of 16 Dec 2026 (read-only check of Aperitif's HubSpot, `docs/reference/hubspot-mapping.md`).
 
