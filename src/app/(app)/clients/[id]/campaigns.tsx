@@ -1,4 +1,4 @@
-import { ChevronRight, Folder, Info } from "lucide-react";
+import { ChevronRight, Folder } from "lucide-react";
 import { Card, ChannelIcon, LinkTabs, Notice, Pending, Pill, ProgressBar, Tag } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
@@ -140,7 +140,7 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
 
       <Card title="Campaigns" description={`Where ${label} spend is going this month and the budget set for each. Biggest spend first.`}>
         <ExpandAll className={styles.campaignList}>
-          <Notice tone="info"><Info size={14} aria-hidden="true" /> Make changes in {PLATFORM[pch]}. This tool is read-only and never edits campaigns or budgets.</Notice>
+          <Notice tone="info">Make changes in {PLATFORM[pch]}. This tool is read-only and never edits campaigns or budgets.</Notice>
           {pch === "linkedin" && (
             <Notice tone="info">
               Named as in LinkedIn Campaign Manager: <strong>Campaign</strong> (Windsor calls it a campaign group), then <strong>Ad set</strong> (Windsor calls it a campaign), then Ad.

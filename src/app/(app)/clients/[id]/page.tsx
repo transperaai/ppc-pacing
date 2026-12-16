@@ -161,7 +161,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             const Icon = t.icon;
             return {
               href: t.id === "plan" ? `/clients/${client.id}` : `/clients/${client.id}?tab=${t.id}`,
-              label: <><Icon size={16} aria-hidden="true" />{t.label}{t.id === "activity" && <TabCount>{history.length}</TabCount>}</>,
+              label: <><Icon size={16} aria-hidden="true" />{t.label}{t.id === "activity" && openAlerts.length > 0 && <TabCount tone="warn">{openAlerts.length}</TabCount>}</>,
               current: t.id === tab,
               disabled: "soon" in t,
               title: "soon" in t ? t.soon : undefined,
