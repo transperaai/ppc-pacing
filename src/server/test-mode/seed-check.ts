@@ -8,8 +8,8 @@ import { SEED, seedRows } from "@/lib/test-mode/seed";
 // app sees them now, next to the fingerprint the seed reference should give.
 
 type Snapshot = {
-  clients: { id: string; name: string; sizeBand: string | null; am: string | null; total: number | null; currency: string | null; channels: string[] }[];
-  deals: { id: string; clientId: string; hubspotDealId: string | null; dealName: string; channel: string | null; budget: number | null; status: string }[];
+  clients: { id: string; name: string; sizeBand: string | null; am: string | null; total: number | null; currency: string | null; channels: string[]; status: string; removed: boolean; mute: string | null }[];
+  deals: { id: string; clientId: string; hubspotDealId: string | null; dealName: string; channel: string | null; budget: number | null; status: string; am: string | null; removed: boolean }[];
   exceptions: { key: string; target: unknown; value: unknown }[];
 };
 
@@ -31,6 +31,9 @@ function snapshot(clients: Client[], deals: ChannelDeal[], settings: StoredSetti
         total: c.totalBudget ?? null,
         currency: c.currency ?? null,
         channels: [...c.channels].sort(),
+        status: c.ppcStatus ?? "active",
+        removed: !!c.removedInHubspotAt,
+        mute: c.muteUntil ?? null,
       }))
       .sort(byId),
     deals: deals
@@ -43,6 +46,8 @@ function snapshot(clients: Client[], deals: ChannelDeal[], settings: StoredSetti
         channel: d.channel,
         budget: d.monthlyBudget,
         status: d.ppcStatus,
+        am: d.accountManager ?? null,
+        removed: !!d.removedInHubspotAt,
       }))
       .sort(byId),
     exceptions: settings
@@ -75,6 +80,9 @@ export function seedCheck(clients: Client[], deals: ChannelDeal[], settings: Sto
         total: c.total_budget,
         currency: c.currency,
         channels: [...c.channels].sort(),
+        status: c.ppc_status,
+        removed: false,
+        mute: null,
       }))
       .sort(byId),
     deals: rows.deals
@@ -86,6 +94,8 @@ export function seedCheck(clients: Client[], deals: ChannelDeal[], settings: Sto
         channel: d.channel,
         budget: d.monthly_budget,
         status: d.ppc_status,
+        am: d.account_manager,
+        removed: false,
       }))
       .sort(byId),
     exceptions: [],

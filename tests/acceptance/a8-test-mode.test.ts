@@ -98,8 +98,9 @@ describe("scenario 2: nothing leaves the building", () => {
     expect(new Set(calls.map((c) => c.service))).toEqual(new Set(["hubspot", "slack", "windsor"]));
     expect(calls.every((c) => c.fake && c.testMode)).toBe(true);
 
-    const slack = calls.find((c) => c.service === "slack")!;
-    expect((slack.requestBody as { text: string }).text).toContain("Aussie Buckets (AM Shrishti): $10,000/month");
+    // Ticket #4: the summary is a main message plus one thread per AM; Aussie Buckets is in Shrishti's.
+    const slackTexts = calls.filter((c) => c.service === "slack").map((c) => (c.requestBody as { text: string }).text);
+    expect(slackTexts.find((t) => t.startsWith("Shrishti"))).toContain("Aussie Buckets (AM Shrishti): $10,000/month");
     const save = calls.find((c) => c.service === "hubspot")!;
     expect(save.purpose).toBe("Budget save: Aussie Buckets - Google Ads to $6,500");
     expect((await deps.runs.list())[0]).toMatchObject({ result: "succeeded", recordCount: 22, isTest: true });
@@ -116,9 +117,9 @@ describe("scenario 2: nothing leaves the building", () => {
 
   it("with test mode off the same call goes to the real service (so the switch is what stops it)", async () => {
     const { deps } = await world();
-    await hubspot.listCompanies(deps.outbound);
+    await hubspot.getOwner(deps.outbound, "1");
     expect(deps.network).toHaveLength(1);
-    expect(deps.network[0].url).toBe("https://api.hubapi.com/crm/v3/objects/companies");
+    expect(deps.network[0].url).toBe("https://api.hubapi.com/crm/v3/owners/1");
     expect((await deps.outboundLog.list())[0]).toMatchObject({ fake: false, testMode: false });
   });
 

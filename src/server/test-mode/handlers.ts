@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { agencyToday, clientView } from "@/lib/client-state";
 import { CHANNEL_LABELS } from "@/lib/clients";
+import { seedPortal } from "@/lib/test-mode/fake-hubspot";
 import { seedRows } from "@/lib/test-mode/seed";
 import { hubspot, slack } from "../connectors";
 import type { AppUser, Deps } from "../deps";
@@ -17,9 +19,11 @@ export const SLACK_TEST_CHANNEL = "#ppc-pacing";
 const NOT_ON = "Switch test mode on first.";
 
 /** Write the seed again: every test client and its deals and exceptions go, then the seed comes back with the same ids. */
-export async function loadSeed(deps: Deps, userId: string | null) {
-  const rows = seedRows();
+export async function loadSeed(deps: Deps, userId: string | null, o: { without?: string[] } = {}) {
+  const rows = seedRows(o.without);
   return recordRun(deps, { name: SEED_JOB, expectsRecords: true, isTest: true, userId }, async () => {
+    // The fake HubSpot portal starts as the seed too, so the app and "HubSpot" agree.
+    await deps.testPortal.replace(seedPortal(o.without));
     const n = await deps.testSeed.load(rows);
     return { recordCount: n.clients + n.deals };
   });
@@ -37,17 +41,56 @@ export const resetSeed = guarded("jobs.runTest", async (_req, { user, deps }) =>
 
 const money = (n: number) => `$${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`;
 
-/** The plain-text practice summary: one line per client with its AM, channels and monthly budget. */
-export async function summaryText(deps: Deps): Promise<string> {
+export type Summary = {
+  main: string;
+  /** One thread per AM, listing only their live clients (F-05: a new AM gets the client from the next summary). */
+  threads: { am: string; text: string }[];
+  /** "Removed in HubSpot" lines listed in this summary; each is listed once. */
+  removals: { clientIds: string[]; dealIds: string[] };
+};
+
+/** The practice 9:00 summary. Ticket #12 posts the real one with pacing figures; the grouping and the removed list are the same. */
+export async function buildSummary(deps: Deps, today = agencyToday()): Promise<Summary> {
   const [clients, deals] = await Promise.all([deps.clients.list(), deps.deals.list()]);
-  const lines = clients.map((c) => {
-    const ch = deals
-      .filter((d) => d.clientId === c.id && d.channel)
-      .map((d) => `${CHANNEL_LABELS[d.channel!]} ${money(d.monthlyBudget ?? 0)}`)
+  const views = clients.map((c) => ({ c, v: clientView(c, deals, today) }));
+  const live = views.filter((x) => x.v.active);
+
+  const removedClients = clients.filter((c) => c.removedInHubspotAt && !c.removalReportedAt);
+  const removedDeals = deals.filter((d) => d.removedInHubspotAt && !d.removalReportedAt && !removedClients.some((c) => c.id === d.clientId));
+  const nameOf = (id: string) => clients.find((c) => c.id === id)?.name ?? "";
+  const removedLines = [
+    ...removedClients.map((c) => c.name),
+    ...removedDeals.map((d) => (d.channel ? `${nameOf(d.clientId)} ${CHANNEL_LABELS[d.channel]}` : d.dealName)),
+  ];
+  const needsSetup = live.flatMap((x) => x.v.liveLines.filter((d) => !d.channel).map((d) => d.dealName));
+
+  const main = [
+    `Daily pacing summary: ${live.length} active client${live.length === 1 ? "" : "s"}${views.length > live.length ? `, ${views.length - live.length} not active` : ""}. Each AM's clients are in the thread below.`,
+    ...(removedLines.length ? [`Removed in HubSpot: ${removedLines.join(", ")}`] : []),
+    ...(needsSetup.length ? [`Needs setup in HubSpot (not paced): ${needsSetup.join(", ")}`] : []),
+    "Pacing figures arrive with the pacing board.",
+  ].join("\n");
+
+  const byAm = new Map<string, string[]>();
+  for (const { c, v } of live) {
+    const am = c.accountManager ?? "No AM";
+    const ch = v.liveLines
+      .filter((d) => d.channel)
+      .map((d) => `${CHANNEL_LABELS[d.channel!]} ${money(d.monthlyBudget ?? 0)}${d.ppcStatus === "paused" || v.status === "paused" ? " (paused, no alerts)" : ""}`)
       .join(", ");
-    return `• ${c.name} (AM ${c.accountManager ?? "none"}): ${money(c.totalBudget ?? 0)}/month. ${ch}`;
-  });
-  return [`Daily pacing summary: ${clients.length} clients`, ...lines, "Pacing figures arrive with the pacing board."].join("\n");
+    byAm.set(am, [...(byAm.get(am) ?? []), `• ${c.name} (AM ${am}): ${money(c.totalBudget ?? 0)}/month. ${ch}${v.muted ? " Muted." : ""}`]);
+  }
+  const threads = [...byAm.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([am, lines]) => ({ am, text: [`${am}: your clients (${lines.length})`, ...lines].join("\n") }));
+
+  return { main, threads, removals: { clientIds: removedClients.map((c) => c.id), dealIds: removedDeals.map((d) => d.id) } };
+}
+
+/** The whole summary as one text (main message, then each thread). */
+export async function summaryText(deps: Deps): Promise<string> {
+  const s = await buildSummary(deps);
+  return [s.main, ...s.threads.map((t) => t.text)].join("\n\n");
 }
 
 async function tryBudgetSave(deps: Deps, user: AppUser) {
@@ -63,11 +106,18 @@ async function tryBudgetSave(deps: Deps, user: AppUser) {
 }
 
 async function trySlackSummary(deps: Deps, user: AppUser) {
-  const res = await slack.postMessage(
-    deps.outbound,
-    { channel: SLACK_TEST_CHANNEL, text: await summaryText(deps), purpose: "Daily summary to Slack" },
-    { actorId: user.id },
-  );
+  const s = await buildSummary(deps);
+  const res = await slack.postMessage(deps.outbound, { channel: SLACK_TEST_CHANNEL, text: s.main, purpose: "Daily summary to Slack" }, { actorId: user.id });
+  const ts = (res.body as { ts?: string }).ts;
+  for (const t of s.threads) {
+    await slack.postMessage(
+      deps.outbound,
+      { channel: SLACK_TEST_CHANNEL, text: t.text, threadTs: ts, purpose: `Daily summary: ${t.am}'s thread` },
+      { actorId: user.id },
+    );
+  }
+  // Each "Removed in HubSpot" line is listed once.
+  if (s.removals.clientIds.length || s.removals.dealIds.length) await deps.hubspotSync.markRemovalsReported({ ...s.removals, at: new Date().toISOString() });
   return jsonResponse(res.call, 201);
 }
 

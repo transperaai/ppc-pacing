@@ -1,4 +1,4 @@
-import { fakeHubspotCompanies, fakeHubspotDealUpdate, fakeHubspotDeals } from "@/lib/test-mode/fake-hubspot";
+import { fakeHubspotAnswer, type PortalObject } from "@/lib/test-mode/fake-hubspot";
 import { fakeWindsorResponse, type FakeWindsorVariant } from "@/lib/test-mode/fake-windsor";
 import type { FakeAnswer, OutboundRequest } from "./http";
 
@@ -7,7 +7,8 @@ import type { FakeAnswer, OutboundRequest } from "./http";
 
 let slackTs = 0;
 
-export function fakeResponse(req: OutboundRequest): FakeAnswer | null {
+/** `portal`: the fake HubSpot portal as it is now (test mode keeps it in the database). */
+export function fakeResponse(req: OutboundRequest, portal: PortalObject[] = []): FakeAnswer | null {
   const u = new URL(req.url);
   const path = u.pathname;
 
@@ -26,16 +27,7 @@ export function fakeResponse(req: OutboundRequest): FakeAnswer | null {
     return { status: 200, body };
   }
 
-  if (req.service === "hubspot") {
-    if (req.method === "GET" && path === "/crm/v3/objects/companies") return { status: 200, body: fakeHubspotCompanies() };
-    if (req.method === "GET" && path === "/crm/v3/objects/deals") return { status: 200, body: fakeHubspotDeals() };
-    const deal = path.match(/^\/crm\/v3\/objects\/deals\/(\d+)$/);
-    if (deal && req.method === "PATCH") {
-      const props = ((req.body as { properties?: Record<string, unknown> } | undefined)?.properties ?? {}) as Record<string, unknown>;
-      return fakeHubspotDealUpdate(deal[1], props);
-    }
-    return null;
-  }
+  if (req.service === "hubspot") return fakeHubspotAnswer(portal, req);
 
   if (req.service === "slack" && req.method === "POST" && path === "/api/chat.postMessage") {
     const b = (req.body ?? {}) as { channel?: string; text?: string };

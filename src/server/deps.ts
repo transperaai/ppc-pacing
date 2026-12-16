@@ -1,5 +1,7 @@
 import type { Role } from "@/lib/auth/permissions";
 import type { ChannelDeal, Client } from "@/lib/clients";
+import type { SyncPlan } from "@/lib/hubspot/reconcile";
+import type { PortalObject } from "@/lib/test-mode/fake-hubspot";
 import type { Outbound, OutboundLog } from "./outbound/http";
 import type { RunResult } from "@/lib/runs/outcome";
 import type { SettingValue } from "@/lib/settings/catalogue";
@@ -111,7 +113,7 @@ export interface SettingsStore {
 }
 
 export interface ChangeLog {
-  list(filter?: { source?: ChangeSource; limit?: number }): Promise<ChangeEntry[]>;
+  list(filter?: { source?: ChangeSource; limit?: number; clientIds?: string[] }): Promise<ChangeEntry[]>;
   get(id: number): Promise<ChangeEntry | null>;
 }
 
@@ -126,6 +128,25 @@ export interface ClientStore {
 
 export interface DealStore {
   list(): Promise<ChannelDeal[]>;
+}
+
+/** Writes what the HubSpot sync decided (ticket #4), and the app-only client fields. */
+export interface HubspotSyncStore {
+  /** The plan's client and deal rows and its change-log lines (source HubSpot), all in one transaction. */
+  apply(plan: SyncPlan, reason: string): Promise<void>;
+  /** Mute alerts until a date (null unmutes), logged with who and why in the same transaction. */
+  setMute(input: { clientId: string; until: string | null; actor: { id: string; name: string }; reason: string }): Promise<ChangeEntry>;
+  /** Mark "Removed in HubSpot" lines as listed in a summary, so each is listed once. */
+  markRemovalsReported(input: { clientIds: string[]; dealIds: string[]; at: string }): Promise<void>;
+}
+
+/** Test mode's fake HubSpot portal (src/lib/test-mode/fake-hubspot.ts). */
+export interface TestPortalStore {
+  list(): Promise<PortalObject[]>;
+  /** Insert or replace these objects. */
+  save(objects: PortalObject[]): Promise<void>;
+  /** Replace the whole portal (seed load). */
+  replace(objects: PortalObject[]): Promise<void>;
 }
 
 /** Loads the test-mode seed: removes every test client (and what hangs off them) and writes the seed again, in one transaction. */
@@ -179,4 +200,6 @@ export type Deps = {
   outbound: Outbound;
   outboundLog: OutboundLog;
   testSeed: TestSeedStore;
+  hubspotSync: HubspotSyncStore;
+  testPortal: TestPortalStore;
 };

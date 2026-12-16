@@ -1,0 +1,84 @@
+import { randomUUID } from "node:crypto";
+import { env } from "@/lib/env";
+import { COMPANY_PROPS, DEAL_PROPS, TEST_PIPELINE_ID, text } from "@/lib/hubspot/fields";
+import { reconcile, type Snapshot } from "@/lib/hubspot/reconcile";
+import { AM_FROM_OWNER_KEY } from "@/lib/settings/catalogue";
+import { resolveSetting } from "@/lib/settings/resolve";
+import { hubspot } from "../connectors";
+import type { Deps, Run } from "../deps";
+import { recordRun } from "../runs/record-run";
+import { readAll, readCompanies } from "./read";
+
+// The HubSpot sync (F-01, F-04, F-05; AC-04, AC-18). A webhook brings in the changed
+// companies and deals within seconds; the 15-minute check reads everything and catches
+// whatever a webhook missed. Both write through reconcile(), log every difference as
+// "From HubSpot" on the Change log, and record a run (A2).
+
+export const WEBHOOK_JOB = "HubSpot webhook";
+export const CHECK_JOB = "HubSpot 15-minute check";
+
+export type SyncHow = "webhook" | "check";
+export const SYNC_REASON: Record<SyncHow, string> = {
+  webhook: "From HubSpot (webhook)",
+  check: "From HubSpot (15-minute check)",
+};
+
+/** Throws when HubSpot isn't set up for live reads yet. Test mode always uses the fake portal. */
+export async function pipelineId(deps: Deps): Promise<string> {
+  if (await deps.testMode()) return TEST_PIPELINE_ID;
+  const id = env.hubspotPipelineId();
+  if (!id) throw new Error("HubSpot is not connected yet: HUBSPOT_PERFORMANCE_PIPELINE_ID is not set.");
+  return id;
+}
+
+/** Owner ids the snapshot uses (company owner, or an Account Manager field that holds an owner id), to names. */
+async function ownerNames(deps: Deps, snap: Snapshot, fromOwner: boolean, who: { actorId?: string | null }) {
+  const ids = new Set<string>();
+  if (fromOwner) for (const c of snap.companies) { const v = text(c.properties[COMPANY_PROPS.owner]); if (v) ids.add(v); }
+  for (const d of snap.deals) { const v = text(d.properties[DEAL_PROPS.accountManager]); if (v && /^\d+$/.test(v)) ids.add(v); }
+  const names: Record<string, string> = {};
+  for (const id of ids) {
+    const res = await hubspot.getOwner(deps.outbound, id, who);
+    const o = res.body as { firstName?: string; lastName?: string; email?: string };
+    if (res.status === 200) names[id] = [o.firstName, o.lastName].filter(Boolean).join(" ") || o.email || id;
+  }
+  return names;
+}
+
+export async function applySnapshot(deps: Deps, snap: Snapshot, how: SyncHow, who: { actorId?: string | null } = {}) {
+  const [clients, deals, stored, isTest] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.settingsStore.list(), deps.testMode()]);
+  const fromOwner = resolveSetting(AM_FROM_OWNER_KEY, stored).value === true;
+  const plan = reconcile({
+    snapshot: snap,
+    clients,
+    deals,
+    now: new Date().toISOString(),
+    isTest,
+    amFromCompanyOwner: fromOwner,
+    ownerNames: await ownerNames(deps, snap, fromOwner, who),
+    newId: randomUUID,
+  });
+  if (plan.clients.length || plan.deals.length || plan.changes.length) await deps.hubspotSync.apply(plan, SYNC_REASON[how]);
+  return plan;
+}
+
+/** The webhook path: only the companies and deals HubSpot said changed. */
+export async function syncChanged(deps: Deps, q: { companyIds: string[]; dealIds: string[] }, who: { actorId?: string | null } = {}): Promise<Run> {
+  // The record count is the number of changes the webhook brought in (0 is normal: a repeat delivery).
+  return recordRun(deps, { name: WEBHOOK_JOB, expectsRecords: false, isTest: await deps.testMode(), userId: who.actorId }, async () => {
+    const snap = await readCompanies(deps, { ...q, pipelineId: await pipelineId(deps) }, who);
+    return { recordCount: (await applySnapshot(deps, snap, "webhook", who)).changes.length };
+  });
+}
+
+/** The 15-minute check: read everything and catch whatever a webhook missed. */
+export async function runCheck(deps: Deps, who: { actorId?: string | null } = {}): Promise<Run> {
+  const isTest = await deps.testMode();
+  const known = (await deps.clients.list()).length;
+  // Reading no deals while the app has clients would mean something broke (A2): expect records then.
+  return recordRun(deps, { name: CHECK_JOB, expectsRecords: known > 0, isTest, userId: who.actorId }, async () => {
+    const snap = await readAll(deps, { pipelineId: await pipelineId(deps) }, who);
+    await applySnapshot(deps, snap, "check", who);
+    return { recordCount: snap.deals.length };
+  });
+}

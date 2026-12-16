@@ -29,11 +29,60 @@ export const windsor = {
   },
 };
 
+const HS = "https://api.hubapi.com";
+
 export const hubspot = {
-  listCompanies: (outbound: Outbound, who: Who = {}) =>
-    outbound.call({ service: "hubspot", method: "GET", url: "https://api.hubapi.com/crm/v3/objects/companies", purpose: "Read HubSpot companies" }, who),
-  listDeals: (outbound: Outbound, who: Who = {}) =>
-    outbound.call({ service: "hubspot", method: "GET", url: "https://api.hubapi.com/crm/v3/objects/deals", purpose: "Read HubSpot deals" }, who),
+  /** One page of the Performance Pipeline's deals (search, 100 at a time). */
+  searchPipelineDeals: (outbound: Outbound, q: { pipelineId: string; properties: string[]; after?: string }, who: Who = {}) =>
+    outbound.call(
+      {
+        service: "hubspot",
+        method: "POST",
+        url: `${HS}/crm/v3/objects/deals/search`,
+        body: {
+          filterGroups: [{ filters: [{ propertyName: "pipeline", operator: "EQ", value: q.pipelineId }] }],
+          properties: q.properties,
+          limit: 100,
+          ...(q.after ? { after: q.after } : {}),
+        },
+        purpose: "HubSpot check: read Performance Pipeline deals",
+      },
+      who,
+    ),
+  /** Which company each deal belongs to (up to 100 deals a call). */
+  dealCompanies: (outbound: Outbound, dealIds: string[], who: Who = {}) =>
+    outbound.call(
+      {
+        service: "hubspot",
+        method: "POST",
+        url: `${HS}/crm/v4/associations/deals/companies/batch/read`,
+        body: { inputs: dealIds.map((id) => ({ id })) },
+        purpose: `HubSpot check: companies of ${dealIds.length} deal(s)`,
+      },
+      who,
+    ),
+  /** Read companies or deals by id (up to 100 a call). Ids HubSpot no longer has are left out of the answer. */
+  batchRead: (outbound: Outbound, q: { object: "companies" | "deals"; ids: string[]; properties: string[] }, who: Who = {}) =>
+    outbound.call(
+      {
+        service: "hubspot",
+        method: "POST",
+        url: `${HS}/crm/v3/objects/${q.object}/batch/read`,
+        body: { inputs: q.ids.map((id) => ({ id })), properties: q.properties },
+        purpose: `HubSpot: read ${q.ids.length} ${q.object === "companies" ? "compan" + (q.ids.length === 1 ? "y" : "ies") : "deal" + (q.ids.length === 1 ? "" : "s")}`,
+      },
+      who,
+    ),
+  /** One company or deal with its associations. 404 when it was deleted. */
+  getObject: (outbound: Outbound, q: { object: "companies" | "deals"; id: string; properties: string[] }, who: Who = {}) => {
+    const u = new URL(`${HS}/crm/v3/objects/${q.object}/${q.id}`);
+    u.searchParams.set("properties", q.properties.join(","));
+    u.searchParams.set("associations", q.object === "companies" ? "deals" : "companies");
+    return outbound.call({ service: "hubspot", method: "GET", url: u.toString(), purpose: `HubSpot: read ${q.object === "companies" ? "company" : "deal"} ${q.id}` }, who);
+  },
+  /** An owner's name, for the AM when HubSpot gives an owner id. */
+  getOwner: (outbound: Outbound, id: string, who: Who = {}) =>
+    outbound.call({ service: "hubspot", method: "GET", url: `${HS}/crm/v3/owners/${id}`, purpose: `HubSpot: read owner ${id}` }, who),
   /** Write a channel deal's Client Channel Budget back to HubSpot (one of the two budget fields the app may write). */
   saveChannelBudget: (outbound: Outbound, q: { dealId: string; dealName: string; amount: number }, who: Who = {}) =>
     outbound.call(
@@ -49,9 +98,15 @@ export const hubspot = {
 };
 
 export const slack = {
-  postMessage: (outbound: Outbound, q: { channel: string; text: string; purpose: string }, who: Who = {}) =>
+  postMessage: (outbound: Outbound, q: { channel: string; text: string; purpose: string; threadTs?: string }, who: Who = {}) =>
     outbound.call(
-      { service: "slack", method: "POST", url: "https://slack.com/api/chat.postMessage", body: { channel: q.channel, text: q.text }, purpose: q.purpose },
+      {
+        service: "slack",
+        method: "POST",
+        url: "https://slack.com/api/chat.postMessage",
+        body: { channel: q.channel, text: q.text, ...(q.threadTs ? { thread_ts: q.threadTs } : {}) },
+        purpose: q.purpose,
+      },
       who,
     ),
 };
