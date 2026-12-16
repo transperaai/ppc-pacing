@@ -8,7 +8,8 @@ Every scheduled job, including the kit's own checks and the watchdog. Each job w
 | immediate-alerts | after pacing-calc | 07:20 | 5 min | 0+ | yes (dedupe by alert key) |
 | slack-summary | weekdays 09:00 Melbourne (setting) | 09:10 | 5 min | 1 summary + 1 thread per AM with items | no (guarded by date key) |
 | winners-scan | Monday after pacing-calc | 07:30 | 15 min | 0+ | yes |
-| hubspot-poll | every 15 min | +10 min | 5 min | 0+ | yes |
+| hubspot-poll ("HubSpot 15-minute check", ticket #4) | every 15 min (Vercel cron, production) | +10 min | 60 s | ≥ 1 deal read while the app has clients (0 then = failed) | yes (diff-based, one sync at a time) |
+| hubspot-webhook ("HubSpot webhook", ticket #4) | on each HubSpot change | seconds | 60 s | 0+ changes (0 = a repeat delivery) | yes (diff-based) |
 | hubspot-reconcile | nightly 02:00 Melbourne | 03:00 | 20 min | 1 check per active client and channel deal | yes |
 | month-rollover | 1st of month 00:05 Melbourne | 01:00 | 10 min | 1 per active channel | yes |
 | maintenance-daily | daily 07:00 | 07:30 | 15 min | n/a | yes |

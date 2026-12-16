@@ -19,8 +19,25 @@ Kept beside the code and updated by every change that makes a section wrong. A p
 ## 2. Scheduled jobs
 See `maintenance/registers/jobs.md`. To pause a job: <steps>. To run one in test mode: <steps>. Every run, with its result and record count, is listed on System health. To see a failed empty load without touching real data: System health → "Run test load (empty response)".
 
+- HubSpot 15-minute check (ticket #4): Vercel calls `/api/cron/hubspot-check` every 15 minutes (`vercel.json`, production only) with the `CRON_SECRET` bearer token. It reads every Performance Pipeline deal and its company and brings the app in line, logging each difference on Change log as "From HubSpot (15-minute check)". Until HubSpot is connected it does nothing. On a preview, or to run it now, an Admin clicks "Run the 15-minute check now" on System health → Test HubSpot. In test mode it reads the fake HubSpot portal.
+
 ## 3. Connections
 See `maintenance/registers/sources.md` and `maintenance/registers/dependencies.md`. To reconnect a source: <steps>.
+
+### Connect HubSpot (ticket #4)
+Needs a Super Admin on Aperitif's HubSpot portal (Austin, once access is granted), about 20 minutes, and a computer with Node 20 or later. The app files are in `hubspot/` in this repo.
+
+1. **Check the field names.** In HubSpot, Settings → Properties. On Deal properties, find Performance Channel, Client Channel Budget, PPC Status and Account Manager; on Company properties, Client Total Budget and PPC Status. Click each and note its **internal name** (under the label, e.g. `client_channel_budget`). If any differs from `src/lib/hubspot/fields.ts` and `hubspot/src/app/webhooks/webhooks-hsmeta.json`, change both (or send the names to Claude).
+2. **Find the Performance Pipeline's id.** Settings → Objects → Deals → Pipelines, choose Performance Pipeline; the id is the number in the page address after `pipelines/` (or shown as "Pipeline ID").
+3. **Install the HubSpot command line tool:** `npm install -g @hubspot/cli`, then `hs account auth` and sign in to Aperitif's portal when the browser opens (it makes a personal access key; accept the defaults).
+4. **Upload the app:** in a terminal, `cd hubspot` in this repo, then `hs project upload`. When asked to create the project, say yes. It builds "Aperitif PPC Pacing" as a private app for this one portal.
+5. **Install it:** in HubSpot, Development → Projects → aperitif-ppc-pacing → the app → Distribution (or "Install now"). Approve the scopes: read companies and deals, write companies and deals, read owners.
+6. **Copy two values** from the app's Auth tab: the **access token** (static auth) and the **client secret**.
+7. **Add them to Vercel** (Project ppc-pacing → Settings → Environment Variables, Production and Preview): `HUBSPOT_ACCESS_TOKEN` = the access token, `HUBSPOT_CLIENT_SECRET` = the client secret, `HUBSPOT_PERFORMANCE_PIPELINE_ID` = the id from step 2. `CRON_SECRET` is already set. Redeploy production (Deployments → latest production → Redeploy).
+8. **Check the webhook.** In the app's Webhooks tab the target is `https://ppc-pacing.vercel.app/api/hubspot/webhook` and the subscriptions are on. Production must not be behind Vercel's login (Settings → Deployment Protection covers previews only); HubSpot can't sign in.
+9. **Try it with test mode off.** On System health → Test HubSpot, click "Run the 15-minute check now" (with test mode off it reads the real portal). Clients should fill with every company that has a Performance Pipeline deal. Then change a deal's PPC Status in HubSpot and see it on the client's page within a minute, with "From HubSpot (webhook)" on Change log.
+
+If a webhook is refused (Runs shows nothing, HubSpot's webhook log shows 401), the client secret in Vercel doesn't match the app's. The 15-minute check keeps the app right meanwhile.
 
 ## 4. Restore steps
 1. <Create a test environment>
