@@ -52,7 +52,7 @@ export function ClientSettings({ client, stored, role, only }: { client: Client;
               <div key={targetKey(o.target)} className={own.override}>
                 <SubText>{where}</SubText>
                 <span className={styles.value}>{formatValue(d, o.value)}</span>
-                {canEdit && <SettingDialog mode="useNormal" trigger="Use normal" title={`${label}: use the normal ${d.label.toLowerCase()}`} settings={[{ key: d.key, label: d.label, kind: d.kind }]} targets={[t]} normal={without} />}
+                {canEdit && <SettingDialog mode="useNormal" trigger="Use normal" title={`Use normal: ${label}, ${d.label}`} settings={[{ key: d.key, label: d.label, kind: d.kind }]} targets={[t]} normal={without} />}
               </div>
             );
           })}

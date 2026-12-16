@@ -157,7 +157,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                         {editable && (
                           <>
                             <SettingDialog trigger="Change" title={`${label}: ${def.label}`} settings={[toDialog(def)]} targets={[{ id: targetKey(s.target), label, target: s.target, current: currentAt(stored, s.target) }]} normal={formatValue(def, normal.value)} />
-                            <SettingDialog mode="useNormal" trigger="Use normal" title={`${label}: use the normal ${def.label.toLowerCase()}`} settings={[toDialog(def)]} targets={[{ id: targetKey(s.target), label, target: s.target, current: currentAt(stored, s.target) }]} normal={formatValue(def, normal.value)} />
+                            <SettingDialog mode="useNormal" trigger="Use normal" title={`Use normal: ${label}, ${def.label}`} settings={[toDialog(def)]} targets={[{ id: targetKey(s.target), label, target: s.target, current: currentAt(stored, s.target) }]} normal={formatValue(def, normal.value)} />
                           </>
                         )}
                       </div>

@@ -142,8 +142,13 @@ export function TeamTable({ users, meId, clients }: { users: AppUser[]; meId: st
     </div>
   );
   const clientCell = (u: AppUser) => {
-    const list = clients[u.id] ?? [];
-    return list.length ? <strong className={styles.num}>{list.length}</strong> : <SubText>0</SubText>;
+    const n = (clients[u.id] ?? []).length;
+    return (
+      <>
+        {n ? <strong className={styles.num}>{n}</strong> : <SubText className={styles.inline}>0</SubText>}
+        <span className={styles.switchLabel}> {n === 1 ? "client" : "clients"}</span>
+      </>
+    );
   };
   const help = (text: string, label: string) => (
     <Tooltip content={text}>
@@ -178,8 +183,7 @@ export function TeamTable({ users, meId, clients }: { users: AppUser[]; meId: st
           }
           end={<SearchField placeholder="Search people" aria-label="Search people" value={q} onChange={(e) => setQ(e.target.value)} />}
         />
-        <div className={styles.scroll}>
-        <Table className={styles.table}>
+                <Table className={styles.table}>
           <thead>
             <tr>
               <th>Person</th>
@@ -219,11 +223,9 @@ export function TeamTable({ users, meId, clients }: { users: AppUser[]; meId: st
             })}
           </tbody>
         </Table>
-        </div>
         {inactive.length > 0 && (
           <Collapsible flush title="Deactivated" count={inactive.length} description="They can't sign in. Reactivate to give access back with the same role.">
-            <div className={styles.scroll}>
-            <Table className={styles.table}>
+                        <Table className={styles.table}>
               <tbody>
                 {inactive.map((u) => (
                   <tr key={u.id}>
@@ -239,7 +241,6 @@ export function TeamTable({ users, meId, clients }: { users: AppUser[]; meId: st
                 ))}
               </tbody>
             </Table>
-            </div>
           </Collapsible>
         )}
       </Card>
