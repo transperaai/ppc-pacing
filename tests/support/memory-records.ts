@@ -429,6 +429,7 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     metricRows: metrics,
     alertRows: alerts,
     portal,
+    linkRows: links,
     log,
     calls,
     deals,

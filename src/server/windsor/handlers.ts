@@ -7,11 +7,14 @@ import { runDailyLoad } from "./daily-load";
 
 // Starting the Windsor daily load: by Vercel Cron at 6:00, or by an Admin on System
 // health. In test mode the Admin can choose which saved Windsor answer comes back, to
-// see each data check stop the load (AC-03).
+// see each data check stop the load (AC-03). An "only:<connector>:" answer breaks one
+// channel and gives the others normal figures (ticket #6).
 
 export const TEST_RESPONSES = {
   normal: "Normal figures",
   "missing:581-204-3367": "Nothing for Bargain Car Rentals' Google account",
+  "only:facebook:missing:act_3076451928": "Nothing for easyaml.com's Meta account (other channels normal)",
+  "only:facebook:connection_failed": "Meta can't be reached (other channels normal)",
   empty: "Empty response",
   over_quota: "Over quota (row of zeros)",
   stale: "Out-of-date data",

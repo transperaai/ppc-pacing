@@ -2,14 +2,16 @@ import { Card, ChannelIcon, Notice, Pill, StatTile, SubText, Table, tableStyles,
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
-import { addDays, feedLabel } from "@/lib/windsor-load";
+import { LEVEL_NAMES, isProfiled, type ProfiledChannel } from "@/lib/windsor";
+import { addDays, channelDailyBudget, feedLabel } from "@/lib/windsor-load";
 import type { Alert, ChannelFeed, StoredMetric } from "@/server/deps";
 import type { Deps } from "@/server/deps";
 import { LOADED_CHANNELS, loadToday } from "@/server/windsor/daily-load";
 import styles from "./client.module.css";
 
-// The client page's ad figures (F-14). Ticket #5 shows what the Windsor load brought in for Google Ads:
-// yesterday's spend, month to date, and campaigns with their ad groups, each figure
+// The client page's ad figures (F-14): what the Windsor load brought in per channel (ticket #5:
+// Google Ads; ticket #6: Meta, Microsoft, LinkedIn): yesterday's spend, month to date, and
+// campaigns with their ad groups or ad sets, in each platform's own words. Every figure is
 // labelled "out of date" when the last load failed a check. Pacing arrives in ticket #9.
 
 const money = (n: number | null | undefined, cents = true) =>
@@ -18,11 +20,43 @@ const count = (n: number) => n.toLocaleString("en-AU", { maximumFractionDigits: 
 const pct = (n: number | null) => (n === null ? "—" : `${(n * 100).toFixed(1)}%`);
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 const sum = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x * 100, 0)) / 100;
-const STATUS: Record<string, string> = { ENABLED: "Enabled", PAUSED: "Paused", REMOVED: "Removed" };
-const TYPE: Record<string, string> = { SEARCH: "Search", PERFORMANCE_MAX: "Performance Max", SHOPPING: "Shopping", DISPLAY: "Display", VIDEO: "Video" };
+const STATUS: Record<string, string> = {
+  ENABLED: "Enabled",
+  ACTIVE: "Active",
+  Active: "Active",
+  PAUSED: "Paused",
+  Paused: "Paused",
+  REMOVED: "Removed",
+  ARCHIVED: "Archived",
+  DELETED: "Deleted",
+  Deleted: "Deleted",
+  BudgetPaused: "Paused (budget)",
+};
+const TYPE: Record<string, string> = {
+  SEARCH: "Search",
+  PERFORMANCE_MAX: "Performance Max",
+  SHOPPING: "Shopping",
+  DISPLAY: "Display",
+  VIDEO: "Video",
+  // Meta campaign objectives.
+  OUTCOME_LEADS: "Leads",
+  OUTCOME_SALES: "Sales",
+  OUTCOME_TRAFFIC: "Traffic",
+  OUTCOME_AWARENESS: "Awareness",
+  OUTCOME_ENGAGEMENT: "Engagement",
+  OUTCOME_APP_PROMOTION: "App promotion",
+};
+const status = (s: string | null) => (s ? (STATUS[s] ?? s) : "—");
+
+/** Daily budget per day, or a lifetime budget, as the platform sets it. */
+const budgetText = (r: StoredMetric) => (r.dailyBudget !== null ? `${money(r.dailyBudget)}/day` : r.lifetimeBudget !== null ? `${money(r.lifetimeBudget)} lifetime` : "—");
+
+/** The last column: Google and Microsoft report impression share lost to budget; Meta and LinkedIn report frequency. */
+const LAST_COLUMN: Record<ProfiledChannel, "lost" | "frequency"> = { google_ads: "lost", microsoft: "lost", meta: "frequency", linkedin: "frequency" };
+const freq = (n: number | null) => (n === null ? "—" : n.toFixed(2));
 
 function ChannelCard({ deal, feed, rows, alerts, yesterday, now }: { deal: ChannelDeal; feed: ChannelFeed | undefined; rows: StoredMetric[]; alerts: Alert[]; yesterday: string; now: Date }) {
-  const channel = deal.channel!;
+  const channel = deal.channel as ProfiledChannel;
   const label = feedLabel(feed, now);
   const campaigns = rows.filter((r) => r.level === "campaign");
   const newest = campaigns.map((r) => r.date).sort().at(-1) ?? null;
@@ -30,6 +64,8 @@ function ChannelCard({ deal, feed, rows, alerts, yesterday, now }: { deal: Chann
   const loadedAt = campaigns.map((r) => r.loadedAt).sort().at(-1) ?? null;
   const stale = label.outOfDate;
   const reloaded = newest ? `${day(addDays(newest, -2))} to ${day(newest)}` : "—";
+  const budgets = channelDailyBudget(rows.filter((r) => r.date === newest));
+  const pools = new Set(onNewest.filter((r) => r.sharedBudgetId).map((r) => r.sharedBudgetId)).size;
 
   return (
     <Card
@@ -89,77 +125,107 @@ function ChannelCard({ deal, feed, rows, alerts, yesterday, now }: { deal: Chann
               status={stale ? "critical" : undefined}
               note={stale ? "Out of date" : `of ${money(deal.monthlyBudget, false)} this month`}
             />
+            <StatTile
+              label="Daily budgets set in the platform"
+              value={budgets.daily > 0 ? `${money(budgets.daily)}/day` : "—"}
+              note={[
+                pools ? `Shared budget counted once` : null,
+                budgets.lifetimeCount ? `plus ${budgets.lifetimeCount} lifetime budget${budgets.lifetimeCount === 1 ? "" : "s"}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ") || `On ${day(newest!)}`}
+            />
             <StatTile label="Reloaded each morning" value={reloaded} note={`Yesterday plus the 2 days before${loadedAt ? ` · loaded ${formatWhen(loadedAt)}` : ""}`} />
           </div>
-          <CampaignTable rows={rows} date={newest!} stale={stale} />
+          {channel === "linkedin" && (
+            <div className={styles.notice}>
+              <Notice tone="info">
+                Named as in LinkedIn Campaign Manager: <strong>Campaign</strong> (Windsor calls it a campaign group), then <strong>Ad set</strong> (Windsor calls it a campaign), then
+                Ad.
+              </Notice>
+            </div>
+          )}
+          <CampaignTable channel={channel} rows={rows} date={newest!} stale={stale} />
         </>
       )}
     </Card>
   );
 }
 
-function CampaignTable({ rows, date, stale }: { rows: StoredMetric[]; date: string; stale: boolean }) {
+function CampaignTable({ channel, rows, date, stale }: { channel: ProfiledChannel; rows: StoredMetric[]; date: string; stale: boolean }) {
+  const names = LEVEL_NAMES[channel];
+  const last = LAST_COLUMN[channel];
   const mtd = (pick: (r: StoredMetric) => boolean) => sum(rows.filter(pick).map((r) => r.spend));
   const camps = rows.filter((r) => r.level === "campaign" && r.date === date).sort((a, b) => b.spend - a.spend);
   const groups = rows.filter((r) => r.level === "ad_group" && r.date === date);
+  const sharing = (id: string | null) => (id ? camps.filter((c) => c.sharedBudgetId === id).length : 0);
+  const campaignNote = (c: StoredMetric, children: StoredMetric[]) => {
+    const bits: string[] = [];
+    if (channel === "linkedin") bits.push(`${names.campaign} · ${children.length} ad set${children.length === 1 ? "" : "s"}`);
+    else bits.push(TYPE[c.campaignType ?? ""] ?? c.campaignType ?? names.campaign);
+    if (c.campaignType === "PERFORMANCE_MAX") bits.push("no ad groups in Google's reports");
+    if (channel === "meta" && (c.dailyBudget !== null || c.lifetimeBudget !== null)) bits.push("Advantage campaign budget");
+    if (channel === "meta" && c.dailyBudget === null && c.lifetimeBudget === null) bits.push("budgets set on each ad set");
+    if (c.sharedBudgetId) bits.push(`shared budget with ${sharing(c.sharedBudgetId) - 1} other campaign${sharing(c.sharedBudgetId) === 2 ? "" : "s"}`);
+    if (stale) bits.push("out of date");
+    return bits.join(" · ");
+  };
   return (
-    <Table aria-label={`Campaigns and ad groups on ${day(date)}`}>
+    <Table aria-label={`Campaigns and ${names.ad_group.toLowerCase()}s on ${day(date)}`}>
       <thead>
         <tr>
-          <th>Campaign / ad group</th>
+          <th>
+            {names.campaign} / {names.ad_group.toLowerCase()}
+          </th>
           <th>Status</th>
-          <th className={tableStyles.num}>Daily budget</th>
+          <th className={tableStyles.num}>Budget</th>
           <th className={tableStyles.num}>Spend {day(date)}</th>
           <th className={tableStyles.num}>Month to date</th>
           <th className={tableStyles.num}>Impressions</th>
           <th className={tableStyles.num}>Clicks</th>
           <th className={tableStyles.num}>Conversions</th>
           <th className={tableStyles.num}>Conv. value</th>
-          <th className={tableStyles.num}>Lost to budget</th>
+          <th className={tableStyles.num}>{last === "lost" ? "Lost to budget" : "Frequency"}</th>
         </tr>
       </thead>
       <tbody>
-        {camps.flatMap((c) => [
-          <tr key={c.entityId}>
-            <td>
-              <strong>{c.campaignName}</strong>
-              <SubText>
-                {TYPE[c.campaignType ?? ""] ?? c.campaignType ?? "Campaign"}
-                {c.campaignType === "PERFORMANCE_MAX" ? " · no ad groups in Google's reports" : ""}
-                {stale ? " · out of date" : ""}
-              </SubText>
-            </td>
-            <td>{STATUS[c.campaignStatus ?? ""] ?? c.campaignStatus ?? "—"}</td>
-            <td className={tableStyles.num}>{money(c.dailyBudget)}</td>
-            <td className={tableStyles.num}>{money(c.spend)}</td>
-            <td className={tableStyles.num}>{money(mtd((r) => r.level === "campaign" && r.entityId === c.entityId))}</td>
-            <td className={tableStyles.num}>{count(c.impressions)}</td>
-            <td className={tableStyles.num}>{count(c.clicks)}</td>
-            <td className={tableStyles.num}>{count(c.conversions)}</td>
-            <td className={tableStyles.num}>{money(c.conversionValue)}</td>
-            <td className={tableStyles.num}>{pct(c.budgetLostImpressionShare)}</td>
-          </tr>,
-          ...groups
-            .filter((g) => g.campaignId === c.campaignId)
-            .sort((a, b) => b.spend - a.spend)
-            .map((g) => (
+        {camps.flatMap((c) => {
+          const children = groups.filter((g) => g.campaignId === c.campaignId).sort((a, b) => b.spend - a.spend);
+          return [
+            <tr key={c.entityId}>
+              <td>
+                <strong>{c.campaignName}</strong>
+                <SubText>{campaignNote(c, children)}</SubText>
+              </td>
+              <td>{status(c.campaignStatus)}</td>
+              <td className={tableStyles.num}>{budgetText(c)}</td>
+              <td className={tableStyles.num}>{money(c.spend)}</td>
+              <td className={tableStyles.num}>{money(mtd((r) => r.level === "campaign" && r.entityId === c.entityId))}</td>
+              <td className={tableStyles.num}>{count(c.impressions)}</td>
+              <td className={tableStyles.num}>{count(c.clicks)}</td>
+              <td className={tableStyles.num}>{count(c.conversions)}</td>
+              <td className={tableStyles.num}>{money(c.conversionValue)}</td>
+              <td className={tableStyles.num}>{last === "lost" ? pct(c.budgetLostImpressionShare) : freq(c.frequency)}</td>
+            </tr>,
+            ...children.map((g) => (
               <tr key={g.entityId} className={styles.group}>
                 <td>
                   <span className={styles.groupName}>{g.adGroupName}</span>
-                  <SubText>Ad group</SubText>
+                  <SubText>{names.ad_group}</SubText>
                 </td>
-                <td />
-                <td className={tableStyles.num} />
+                <td>{g.adGroupStatus ? status(g.adGroupStatus) : ""}</td>
+                <td className={tableStyles.num}>{g.dailyBudget !== null || g.lifetimeBudget !== null ? budgetText(g) : ""}</td>
                 <td className={tableStyles.num}>{money(g.spend)}</td>
                 <td className={tableStyles.num}>{money(mtd((r) => r.level === "ad_group" && r.entityId === g.entityId))}</td>
                 <td className={tableStyles.num}>{count(g.impressions)}</td>
                 <td className={tableStyles.num}>{count(g.clicks)}</td>
                 <td className={tableStyles.num}>{count(g.conversions)}</td>
                 <td className={tableStyles.num}>{money(g.conversionValue)}</td>
-                <td className={tableStyles.num} />
+                <td className={tableStyles.num}>{last === "frequency" ? freq(g.frequency) : ""}</td>
               </tr>
             )),
-        ])}
+          ];
+        })}
       </tbody>
     </Table>
   );
@@ -172,8 +238,9 @@ export async function AdFigures({ deps, client, deals }: { deps: Deps; client: C
   const monthStart = `${yesterday.slice(0, 8)}01`;
   const [feeds, rows, alerts] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, monthStart), deps.alerts.list({ status: "open", clientId: client.id })]);
   const own = deals.filter((d) => d.clientId === client.id && d.channel).sort((a, b) => (b.monthlyBudget ?? 0) - (a.monthlyBudget ?? 0));
-  const loaded = own.filter((d) => LOADED_CHANNELS.includes(d.channel!) && (rows.some((r) => r.dealId === d.id) || feeds.some((f) => f.clientId === client.id && f.channel === d.channel)));
-  const later = own.filter((d) => !LOADED_CHANNELS.includes(d.channel!));
+  const isLoaded = (d: ChannelDeal) => isProfiled(d.channel!) && LOADED_CHANNELS.includes(d.channel as ProfiledChannel);
+  const loaded = own.filter((d) => isLoaded(d) && (rows.some((r) => r.dealId === d.id) || feeds.some((f) => f.clientId === client.id && f.channel === d.channel)));
+  const later = own.filter((d) => !isLoaded(d));
   const now = deps.now();
   return (
     <>
@@ -198,7 +265,7 @@ export async function AdFigures({ deps, client, deals }: { deps: Deps; client: C
         />
       ))}
       {loaded.length > 0 && later.length > 0 && (
-        <Card title="Other channels" description="Their Windsor figures load in a later update (Meta, Microsoft and LinkedIn next, then TikTok, Pinterest, Reddit and ChatGPT ads).">
+        <Card title="Other channels" description="Their Windsor figures load in a later update (TikTok, Pinterest, Reddit and ChatGPT ads).">
           <div className={styles.otherList}>
             {later.map((d) => (
               <Tag key={d.id} icon={<ChannelIcon channel={CHANNEL_ICON[d.channel!]} size={20} label={CHANNEL_LABELS[d.channel!]} />}>
