@@ -25,9 +25,9 @@
 .trend { display: flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: 160px; color: var(--ink-muted); }
 .tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .attention { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); }
-.attentionItem { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); border-radius: var(--radius-md); scroll-margin-top: var(--space-8); }
+.attentionItem { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); border-radius: var(--radius-md); scroll-margin-top: calc(var(--space-8) * 3); }
 /* The alert a link opened (Alerts log row, Slack link) is picked out. */
-.attentionItem:target { background: var(--brand-tint); box-shadow: 0 0 0 var(--space-2) var(--brand-tint); }
+.attentionItem:target, .attentionItem[data-focus] { background: var(--brand-tint); box-shadow: 0 0 0 var(--space-2) var(--brand-tint); }
 @media (max-width: 720px) { .attentionItem { flex-direction: column; } }
 .attentionDetail { margin: var(--space-1) 0 var(--space-2); font: var(--text-body); color: var(--ink-muted); }
 .attentionActions { display: inline-flex; gap: var(--space-2); flex: none; }

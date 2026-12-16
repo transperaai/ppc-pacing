@@ -54,7 +54,7 @@ export async function postNoDataAlert(
 /** Post a newly opened immediate alert to the pacing channel, tagging the client's AM, with its reference and link (F-15). */
 export async function postImmediateAlert(deps: Deps, a: { alert: Alert; client: Client; typeName: string; actorId: string | null }): Promise<void> {
   const label = a.alert.channel ? CHANNEL_LABELS[a.alert.channel as Channel] : null;
-  const link = `${env.appUrl()}/clients/${a.client.id}?tab=activity#alert-${a.alert.ref}`;
+  const link = `${env.appUrl()}/clients/${a.client.id}?tab=activity&alert=${a.alert.ref}#alert-${a.alert.ref}`;
   const text = [
     `:red_circle: *${a.typeName}* · ${a.alert.ref} · ${a.client.name}${label ? ` · ${label}` : ""}`,
     `${await mention(deps, a.client.accountManager ?? null)} ${a.alert.detail}`,

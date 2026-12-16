@@ -24,7 +24,7 @@ const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
  * everything that has happened to it, grouped by day, newest first, with who did it, the
  * before and after, where it came from and why.
  */
-export function Activity({ name, alerts: all, history, now, today, canEdit }: { name: string; alerts: Alert[]; history: ChangeEntry[]; now: Date; today: string; canEdit: boolean }) {
+export function Activity({ name, alerts: all, history, now, today, canEdit, focusRef }: { name: string; alerts: Alert[]; history: ChangeEntry[]; now: Date; today: string; canEdit: boolean; focusRef?: string }) {
   // Open first (worst first, then oldest), then Known.
   const alerts = [...all].sort((a, b) => (a.status === b.status ? 0 : a.status === "open" ? -1 : 1) || SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.openedAt.localeCompare(b.openedAt));
   const days: { key: string; first: string; items: ChangeEntry[] }[] = [];
@@ -45,7 +45,7 @@ export function Activity({ name, alerts: all, history, now, today, canEdit }: { 
         ) : (
           <ul className={styles.attention}>
             {alerts.map((a) => (
-              <li key={a.ref} id={`alert-${a.ref}`} className={styles.attentionItem}>
+              <li key={a.ref} id={`alert-${a.ref}`} className={styles.attentionItem} data-focus={a.ref === focusRef || undefined}>
                 <div>
                   <strong>{a.title}</strong>
                   <p className={styles.attentionDetail}>{a.detail}</p>

@@ -65,7 +65,7 @@ describe("Story 1 · one alert per real problem, kept until it's fixed, quiet on
     const text = (posts[0].requestBody as { text: string }).text;
     expect(text).toContain("Critical overspend");
     expect(text).toContain("@Shrishti");
-    expect(text).toContain(`/clients/${seed("Aussie Buckets").id}?tab=activity#alert-${a.ref}`);
+    expect(text).toContain(`/clients/${seed("Aussie Buckets").id}?tab=activity&alert=${a.ref}#alert-${a.ref}`);
   });
 
   it("scenario 2: Shrishti marks it Known with a note: it moves to Known with her note and stops repeating until the status changes", async () => {

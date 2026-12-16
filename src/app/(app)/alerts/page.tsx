@@ -45,7 +45,7 @@ const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
 const DOT: Record<Alert["severity"], Status> = { critical: "critical", high: "critical", warn: "over", info: "neutral" };
 
 /** Where a row goes: the client's Activity tab at this alert, or Clients & accounts for an unmapped account. */
-const hrefFor = (a: Alert) => (a.clientId ? `/clients/${a.clientId}?tab=activity#alert-${a.ref}` : "/clients/accounts");
+const hrefFor = (a: Alert) => (a.clientId ? `/clients/${a.clientId}?tab=activity&alert=${a.ref}#alert-${a.ref}` : "/clients/accounts");
 
 /**
  * The Alerts log, laid out as the prototype's: Open / Known / Closed tabs with counts and
@@ -194,9 +194,9 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
                           Open {formatWhen(a.openedAt)}
                           <SubText>{ROUTE_LABELS[a.route]}</SubText>
                         </td>
-                        <td className={styles.actions} title={a.closedReason ?? undefined}>
+                        <td className={styles.closed}>
                           {formatWhen(a.closedAt)}
-                          <SubText>{a.closedBy ? `Resolved by ${a.closedBy}` : "Cleared on a load"}</SubText>
+                          <SubText>{a.closedReason ?? (a.closedBy ? `Resolved by ${a.closedBy}` : "Cleared on a load")}</SubText>
                         </td>
                       </>
                     ) : (
