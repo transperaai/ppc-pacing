@@ -1,8 +1,12 @@
 # Pilot go-live checklist
 
-Pilot go-live is when the app first reads Aperitif's real HubSpot and Windsor data. The pilot clients are Leaselab, MUJI, White & Co., Bargain Car Rentals and easyaml.com. Tick each item before switching test mode off on production.
+Pilot go-live is when the app first reads Aperitif's real HubSpot and Windsor data. **Go-live is a pilot with 5 clients, and it comes before UAT** (Austin, 16 Dec 2026): the pilot runs on real data first, and UAT follows it. The pilot clients are Leaselab, MUJI, White & Co., Bargain Car Rentals and easyaml.com. Tick each item before switching test mode off on production.
 
 Status as of 16 Dec 2026 (read-only check of Aperitif's HubSpot, `docs/reference/hubspot-mapping.md`).
+
+## Before the pilot: test the real app install (Austin)
+
+- [ ] **Install the project-based HubSpot app end to end in the PPC test account (444017610)** before touching Aperitif's account. Today QA in the test account uses a legacy private-app token, only for the Windsor test, so the proper install hasn't been proven yet. Follow `docs/RUNBOOK.md`, "Connect HubSpot", part A: `hs project upload`, **Install now**, put the app's token, client secret and pipeline id `2459946457` in the Preview environment, then check that a deal stage change reaches the app through the webhook and that the 15-minute check passes. Remove the legacy token afterwards.
 
 ## Joe (Aperitif, HubSpot Super Admin)
 
