@@ -27,13 +27,14 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const user = await pageUserWith("board.view");
   const p = await searchParams;
   const deps = await supabaseDeps();
-  const [clients, deals, testMode] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.testMode()]);
+  const [clients, deals, testMode, links] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.testMode(), deps.linkedAccounts.list()]);
+  const linked = new Set(links.map((l) => l.dealId));
   const today = agencyToday();
   const who = p.who === "mine" ? "mine" : "all";
   const q = (p.q ?? "").trim().toLowerCase();
   const status = p.status ?? "";
 
-  const rows = clients.map((c) => ({ c, v: clientView(c, deals, today) }));
+  const rows = clients.map((c) => ({ c, v: clientView(c, deals, today, linked) }));
   const live = rows.filter((r) => r.v.active);
   const shown = live.filter(
     ({ c, v }) =>
@@ -119,7 +120,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                           .filter((d) => d.channel)
                           .sort((a, b) => (b.monthlyBudget ?? 0) - (a.monthlyBudget ?? 0))
                           .map((d) => {
-                            const st = lineState(c, d, { today });
+                            const st = lineState(c, d, { today, hasLinkedAccount: linked.has(d.id) });
                             return (
                               <span key={d.id} className={st.status === "paused" ? styles.markPaused : undefined} title={`${CHANNEL_LABELS[d.channel!]}: ${money(d.monthlyBudget)} a month, ${st.label}`}>
                                 <ChannelMark channel={d.channel!} size={16} />
@@ -136,7 +137,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                     <SubText>
                       {money(c.totalBudget)} a month
                       {(() => {
-                        const paused = v.liveLines.filter((d) => d.channel && lineState(c, d, { today }).status === "paused").map((d) => CHANNEL_LABELS[d.channel!]);
+                        const paused = v.liveLines.filter((d) => d.channel && lineState(c, d, { today, hasLinkedAccount: linked.has(d.id) }).status === "paused").map((d) => CHANNEL_LABELS[d.channel!]);
                         return paused.length ? ` · ${paused.join(", ")} paused` : "";
                       })()}
                     </SubText>
@@ -198,7 +199,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                   </td>
                   <td>{d.accountManager ?? c.accountManager ?? "—"}</td>
                   <td>
-                    <LinePill label={lineState(c, d, { today }).label} />
+                    <LinePill label={lineState(c, d, { today, hasLinkedAccount: linked.has(d.id) }).label} />
                     {d.removedReason && <SubText>{REMOVED_REASON_LABELS[d.removedReason]}</SubText>}
                   </td>
                 </tr>

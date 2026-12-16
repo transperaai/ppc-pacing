@@ -7,7 +7,28 @@ import type { PortalObject } from "@/lib/test-mode/fake-hubspot";
 import { TEST_MODE_KEY } from "@/lib/settings/catalogue";
 import { resolveSetting } from "@/lib/settings/resolve";
 import { targetKey, type StoredSetting } from "@/lib/settings/resolve";
-import type { ChangeEntry, ChangeLog, ClientStore, DealStore, ErrorReport, ErrorReporter, HubspotSyncStore, Run, RunStore, SettingsStore, TestPortalStore, TestSeedStore } from "@/server/deps";
+import type {
+  Alert,
+  AlertStore,
+  ChangeEntry,
+  ChangeLog,
+  ChannelFeed,
+  ClientStore,
+  DealStore,
+  ErrorReport,
+  ErrorReporter,
+  FeedStore,
+  HubspotSyncStore,
+  LinkedAccount,
+  LinkedAccountStore,
+  MetricStore,
+  Run,
+  RunStore,
+  SettingsStore,
+  StoredMetric,
+  TestPortalStore,
+  TestSeedStore,
+} from "@/server/deps";
 import type { OutboundCall, OutboundLog } from "@/server/outbound/http";
 
 /**
@@ -24,6 +45,13 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
   const runs: Run[] = [];
   const errors: { error: unknown; ctx: ErrorReport }[] = [];
   let tick = Date.parse("2026-12-15T00:00:00Z");
+  // Ticket #5: links, loaded figures, feed states and alerts, each tagged with its world.
+  const links: LinkedAccount[] = [];
+  const metrics = new Map<string, StoredMetric & { isTest: boolean }>();
+  const feeds = new Map<string, ChannelFeed & { isTest: boolean }>();
+  const alerts: (Alert & { isTest: boolean })[] = [];
+  let alertSeq = 1000;
+  const clock = { now: new Date("2026-12-15T07:00:00+11:00") };
 
   const withRestoredBy = (e: ChangeEntry): ChangeEntry => ({ ...e, restoredById: log.find((r) => r.restoresId === e.id)?.id ?? null });
 
@@ -106,6 +134,11 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
         for (const [k, s] of settings) if ("clientId" in s.target && s.target.clientId === c.id) settings.delete(k);
       }
       for (const [k, d] of deals) if (d.isTest) deals.delete(k);
+      // Cascades, as in the database: links, figures, feeds and alerts of test clients go too.
+      for (let i = links.length - 1; i >= 0; i--) if (links[i].isTest) links.splice(i, 1);
+      for (const [k, m] of metrics) if (m.isTest) metrics.delete(k);
+      for (const [k, f] of feeds) if (f.isTest) feeds.delete(k);
+      for (let i = alerts.length - 1; i >= 0; i--) if (alerts[i].isTest) alerts.splice(i, 1);
       for (const r of rows.clients as ClientSeedRow[]) {
         clients.set(r.id, {
           id: r.id,
@@ -183,6 +216,110 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       return run;
     },
     list: async () => [...runs].reverse(),
+  };
+
+  const linkedAccounts: LinkedAccountStore = {
+    list: async () => {
+      const t = await testMode();
+      return links.filter((l) => l.isTest === t);
+    },
+    link: async (i) => {
+      const t = await testMode();
+      const existing = links.find((l) => l.isTest === t && l.connector === i.connector && l.accountId === i.accountId);
+      if (existing) return existing;
+      const l: LinkedAccount = { id: randomUUID(), dealId: i.dealId, connector: i.connector, accountId: i.accountId, accountName: i.accountName, isTest: t };
+      links.push(l);
+      return l;
+    },
+  };
+
+  const metricStore: MetricStore = {
+    upsert: async (rows) => {
+      const t = await testMode();
+      for (const r of rows) metrics.set(`${t}|${r.accountId}|${r.date}|${r.level}|${r.entityId}`, { ...r, loadedAt: clock.now.toISOString(), isTest: t });
+      return rows.length;
+    },
+    newestDates: async (ids) => {
+      const t = await testMode();
+      const out: Record<string, string | null> = {};
+      for (const id of ids) {
+        const ds = [...metrics.values()].filter((m) => m.isTest === t && m.accountId === id).map((m) => m.date).sort();
+        out[id] = ds.at(-1) ?? null;
+      }
+      return out;
+    },
+    forClient: async (clientId, from) => {
+      const t = await testMode();
+      return [...metrics.values()].filter((m) => m.isTest === t && m.clientId === clientId && m.date >= from).map(({ isTest: _, ...m }) => m);
+    },
+    dailySpend: async (from) => {
+      const t = await testMode();
+      const sums = new Map<string, { clientId: string; channel: string; date: string; spend: number }>();
+      for (const m of metrics.values()) {
+        if (m.isTest !== t || m.level !== "campaign" || m.date < from) continue;
+        const k = `${m.clientId}|${m.channel}|${m.date}`;
+        const prev = sums.get(k) ?? { clientId: m.clientId, channel: m.channel, date: m.date, spend: 0 };
+        prev.spend = Math.round((prev.spend + m.spend) * 100) / 100;
+        sums.set(k, prev);
+      }
+      return [...sums.values()];
+    },
+  };
+
+  const feedStore: FeedStore = {
+    list: async () => {
+      const t = await testMode();
+      return [...feeds.values()].filter((f) => f.isTest === t).map(({ isTest: _, ...f }) => f);
+    },
+    save: async (f) => {
+      const t = await testMode();
+      feeds.set(`${t}|${f.clientId}|${f.channel}`, { ...f, isTest: t });
+    },
+  };
+
+  const alertStore: AlertStore = {
+    open: async (a) => {
+      const t = await testMode();
+      const existing = alerts.find((x) => x.isTest === t && x.clientId === a.clientId && x.channel === a.channel && x.type === a.type && x.status !== "closed");
+      if (existing) {
+        existing.detail = a.detail;
+        const { isTest: _, ...rest } = existing;
+        return { alert: rest, created: false };
+      }
+      const alert = {
+        id: alerts.length + 1,
+        ref: `${a.prefix}-${++alertSeq}`,
+        type: a.type,
+        clientId: a.clientId,
+        channel: a.channel,
+        accountManager: a.accountManager,
+        title: a.title,
+        detail: a.detail,
+        status: "open" as const,
+        openedAt: clock.now.toISOString(),
+        closedAt: null,
+        closedReason: null,
+        isTest: t,
+      };
+      alerts.push(alert);
+      const { isTest: _, ...rest } = alert;
+      return { alert: rest, created: true };
+    },
+    close: async (q) => {
+      const t = await testMode();
+      const a = alerts.find((x) => x.isTest === t && x.clientId === q.clientId && x.channel === q.channel && x.type === q.type && x.status !== "closed");
+      if (!a) return null;
+      Object.assign(a, { status: "closed", closedAt: clock.now.toISOString(), closedReason: q.reason });
+      const { isTest: _, ...rest } = a;
+      return rest;
+    },
+    list: async (f = {}) => {
+      const t = await testMode();
+      return alerts
+        .filter((a) => a.isTest === t && (!f.status || a.status === f.status) && (!f.clientId || a.clientId === f.clientId))
+        .map(({ isTest: _, ...a }) => a)
+        .reverse();
+    },
   };
 
   // Same rules as apply_hubspot_sync() and set_client_mute(): rows and their log lines together.
@@ -268,8 +405,31 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
   const reporter: ErrorReporter = { report: (error, ctx) => void errors.push({ error, ctx }) };
 
   return {
-    stores: { settingsStore, changeLog, clients: clientStore, deals: dealStore, runs: runStore, errors: reporter, testMode, outboundLog, testSeed, hubspotSync, testPortal },
+    stores: {
+      settingsStore,
+      changeLog,
+      clients: clientStore,
+      deals: dealStore,
+      runs: runStore,
+      errors: reporter,
+      testMode,
+      outboundLog,
+      testSeed,
+      linkedAccounts,
+      metrics: metricStore,
+      feeds: feedStore,
+      alerts: alertStore,
+      now: () => clock.now,
+      sleep: async () => {},
+      hubspotSync,
+      testPortal,
+    },
+    /** Move the test clock (for the 30-hour stale rule). */
+    clock,
+    metricRows: metrics,
+    alertRows: alerts,
     portal,
+    linkRows: links,
     log,
     calls,
     deals,

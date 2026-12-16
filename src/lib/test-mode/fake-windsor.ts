@@ -10,15 +10,35 @@ export type WindsorRow = {
   date: string;
   account_id: string;
   account_name: string;
-  campaign: string;
+  /** Kept for ticket #3's practice load; Windsor's own field is account_currency_code. */
   currency: string;
+  account_currency_code: string;
+  campaign_id: string;
+  campaign: string;
+  campaign_type: string;
+  campaign_status: string;
+  /** The campaign's budget for the requested date range (Windsor's meaning), not per day. */
+  budget_amount: number;
+  ad_group_id?: string;
+  ad_group_name?: string;
+  ad_id?: string;
+  ad_name?: string;
   spend: number;
   impressions: number;
   clicks: number;
   conversions: number;
+  conversion_value: number;
+  search_budget_lost_impression_share?: number;
 };
 
-export type FakeWindsorVariant = "normal" | "empty" | "over_quota";
+/**
+ * Which saved answer test mode gives. normal: the seeded figures. empty: no rows at all.
+ * over_quota: Windsor's HTTP 200 placeholder row of zeros with a plan message.
+ * stale: the newest 2 days are missing (Windsor's data is behind). missing:<account>:
+ * that one account has no rows. connection_failed and rate_limited are answered in
+ * src/server/outbound/fakes.ts, as they are HTTP errors rather than bodies.
+ */
+export type FakeWindsorVariant = "normal" | "empty" | "over_quota" | "stale" | "connection_failed" | "rate_limited" | `missing:${string}`;
 
 type Account = {
   connector: string;
@@ -102,26 +122,232 @@ function byCampaign(a: Account, dayCents: number): number[] {
   });
 }
 
-function rowsFor(a: Account, from: string, to: string): WindsorRow[] {
+const campaignType = (name: string) => (/^PMax/i.test(name) ? "PERFORMANCE_MAX" : /^Shopping/i.test(name) ? "SHOPPING" : "SEARCH");
+const numericId = (s: string, digits: number) => String(hash(s)).padStart(digits, "7").slice(0, digits);
+const AD_GROUPS = ["Core terms", "Long tail"];
+const ADS = ["Responsive ad A", "Responsive ad B"];
+const META_AD_SETS = ["Broad", "Lookalike 1%"];
+const META_ADS = ["Video 15s", "Carousel"];
+const LINKEDIN_CREATIVES = ["Single image - Checklist", "Document ad - Guide"];
+
+/**
+ * LinkedIn's Campaign (Windsor's campaign group) per seeded account. The seed's campaign
+ * names are LinkedIn ad sets (Windsor's campaigns) under it (ticket #6 scenario 2).
+ */
+const LINKEDIN_CAMPAIGN_GROUPS: Record<string, string> = { "508812374": "AML Compliance" };
+
+/** Ticket #6 scenario 3: easyaml.com's Meta ad set whose budget arrives as 15000 (cents), $150.00/day. */
+export const META_CENTS_SCENARIO = { accountId: "act_3076451928", campaign: "Lead Gen - AU Accountants", adSet: "AU Accountants - Broad", cents: 15000 };
+
+/** Microsoft shared budgets: Aussie Buckets' two campaigns draw on one daily budget. */
+const BING_SHARED_BUDGETS: Record<string, { id: string; daily: number }> = { B013572468: { id: "86420013", daily: 40 } };
+
+/** Split an amount in cents into exact parts with fixed shares. */
+function split(key: string, total: number, parts: number): number[] {
+  const rand = rng(hash(key));
+  const shares = Array.from({ length: parts }, () => 0.6 + rand() * 0.8);
+  const sum = shares.reduce((s, w) => s + w, 0);
+  let used = 0;
+  return shares.map((w, i) => {
+    const v = i === parts - 1 ? total - used : Math.round((total * w) / sum);
+    used += v;
+    return v;
+  });
+}
+
+type Level = "campaign" | "ad_group" | "ad";
+
+/**
+ * An account's structure: top-level campaigns, each with its children (ad groups or ad
+ * sets) and their ads. For LinkedIn the top level is the campaign group, and the seed's
+ * campaign names are its ad sets.
+ */
+type Node = { name: string; children: { key: string; name: string }[] };
+
+function tree(connector: string, a: Account): Node[] {
+  if (connector === "linkedin") {
+    const group = LINKEDIN_CAMPAIGN_GROUPS[a.accountId] ?? "Always on";
+    return [{ name: group, children: a.campaigns.map((c) => ({ key: c, name: c })) }];
+  }
+  if (connector === "facebook") {
+    // "Lead Gen - AU Accountants" → "AU Accountants - Broad"; "Retargeting - 30d" → "Retargeting - Broad".
+    const short = (name: string) => name.split(" - ")[/^Lead Gen/.test(name) ? 1 : 0];
+    return a.campaigns.map((name) => ({ name, children: META_AD_SETS.map((g) => ({ key: g, name: `${short(name)} - ${g}` })) }));
+  }
+  return a.campaigns.map((name) => ({ name, children: AD_GROUPS.map((g) => ({ key: g, name: `${name.replace(/^\w+ - /, "")} - ${g}` })) }));
+}
+
+const ADS_FOR: Record<string, string[]> = { facebook: META_ADS, linkedin: LINKEDIN_CREATIVES };
+
+/** A row as Windsor's connector names it. Only the fields the request asks for are sent (see pick). */
+export type ConnectorRow = Record<string, string | number>;
+
+/** The generic facts behind one fake row, before they're named the connector's way. */
+type Facts = {
+  date: string;
+  a: Account;
+  top: Node;
+  topId: string;
+  topType: string;
+  topDailyBudget: number;
+  rangeDays: number;
+  child?: { id: string; name: string; dailyBudget: number; index: number };
+  ad?: { id: string; name: string };
+  m: { spend: number; impressions: number; clicks: number; conversions: number; conversion_value: number };
+  lostShare: number;
+  frequency: number;
+};
+
+/** Name the facts the way each Windsor connector does (src/lib/windsor.ts lists the field IDs). */
+function named(connector: string, f: Facts): ConnectorRow {
+  const { a, m } = f;
+  const out: ConnectorRow = { date: f.date, account_id: a.accountId, account_name: a.accountName, spend: m.spend, impressions: m.impressions, clicks: m.clicks };
+  if (connector === "facebook") {
+    const cbo = /Advantage\+/.test(f.top.name);
+    const lifetime = /Summer/.test(f.top.name);
+    const scenario = a.accountId === META_CENTS_SCENARIO.accountId && f.top.name === META_CENTS_SCENARIO.campaign && f.child?.name === META_CENTS_SCENARIO.adSet;
+    const leads = /Lead/.test(f.top.name);
+    Object.assign(out, {
+      account_currency: a.currency,
+      campaign_id: f.topId,
+      campaign: f.top.name,
+      campaign_status: "ACTIVE",
+      campaign_objective: leads ? "OUTCOME_LEADS" : "OUTCOME_SALES",
+      // Meta sends budgets in cents; 0 on the level that has no budget.
+      campaign_daily_budget: cbo ? f.topDailyBudget * 100 : 0,
+      campaign_lifetime_budget: 0,
+      frequency: f.frequency,
+      actions_omni_purchase: leads ? 0 : m.conversions,
+      actions_lead: leads ? m.conversions : 0,
+      action_values_omni_purchase: leads ? 0 : m.conversion_value,
+    });
+    if (f.child) {
+      Object.assign(out, {
+        adset_id: f.child.id,
+        adset_name: f.child.name,
+        adset_status: "ACTIVE",
+        adset_daily_budget: cbo || lifetime ? 0 : scenario ? META_CENTS_SCENARIO.cents : f.child.dailyBudget * 100,
+        adset_lifetime_budget: lifetime ? f.child.dailyBudget * 31 * 100 : 0,
+      });
+    }
+    if (f.ad) Object.assign(out, { ad_id: f.ad.id, ad_name: f.ad.name });
+    return out;
+  }
+  if (connector === "bing") {
+    const shared = BING_SHARED_BUDGETS[a.accountId];
+    Object.assign(out, {
+      currency_code: a.currency,
+      campaign_id: f.topId,
+      campaign: f.top.name,
+      campaign_status: "Active",
+      campaign_type: "Search",
+      // Microsoft's budget_amount is the daily cap; campaigns on a shared budget each report the shared amount.
+      budget_amount: shared ? shared.daily : f.topDailyBudget,
+      budget_id: shared ? shared.id : "",
+      conversions_qualified: m.conversions,
+      revenue: m.conversion_value,
+      impression_lost_to_budget_percent: Math.round(f.lostShare * 10_000) / 100,
+    });
+    if (f.child) Object.assign(out, { ad_group_id: f.child.id, ad_group_name: f.child.name, ad_group_status: "Active" });
+    if (f.ad) Object.assign(out, { ad_id: f.ad.id, ad_title: f.ad.name });
+    return out;
+  }
+  if (connector === "linkedin") {
+    Object.assign(out, {
+      currency: a.currency,
+      campaign_group_id: f.topId,
+      campaign_group_name: f.top.name,
+      campaign_group_status: "ACTIVE",
+      campaign_group_total_budget: f.topDailyBudget * 31,
+      conversions: m.conversions,
+      average_frequency: f.frequency,
+    });
+    if (f.child) {
+      Object.assign(out, {
+        campaign_id: f.child.id,
+        campaign: f.child.name,
+        campaign_status: "ACTIVE",
+        campaign_daily_budget_amount: String(f.child.dailyBudget),
+        campaign_total_budget_amount: "",
+      });
+    }
+    if (f.ad) Object.assign(out, { creative_id: f.ad.id, creative_name: f.ad.name });
+    return out;
+  }
+  // Google Ads (and, until ticket #7, the other connectors).
+  Object.assign(out, {
+    currency: a.currency,
+    account_currency_code: a.currency,
+    campaign_id: f.topId,
+    campaign: f.top.name,
+    campaign_type: f.topType,
+    campaign_status: "ENABLED",
+    budget_amount: f.topDailyBudget * f.rangeDays,
+    conversions: m.conversions,
+    conversion_value: m.conversion_value,
+  });
+  if (!f.child) out.search_budget_lost_impression_share = f.topType === "SEARCH" ? f.lostShare : 0;
+  if (f.child) Object.assign(out, { ad_group_id: f.child.id, ad_group_name: f.child.name });
+  if (f.ad) Object.assign(out, { ad_id: f.ad.id, ad_name: f.ad.name });
+  return out;
+}
+
+function rowsFor(connector: string, a: Account, from: string, to: string, level: Level = "campaign"): ConnectorRow[] {
   const spend = dailySpend(a);
-  const rows: WindsorRow[] = [];
+  const rangeDays = days(from, to).length;
+  const nodes = tree(connector, a);
+  const topNames = nodes.map((n) => n.name);
+  const google = !["facebook", "bing", "linkedin"].includes(connector);
+  const rows: ConnectorRow[] = [];
+  const metrics = (cents: number, key: string) => {
+    const r = rng(hash(key));
+    const cpc = 0.9 + r() * 2.6;
+    const clicks = cents === 0 ? 0 : Math.max(1, Math.round(cents / 100 / cpc));
+    const impressions = clicks * Math.round(18 + r() * 40);
+    const conversions = Math.round(clicks * (0.02 + r() * 0.06) * 100) / 100;
+    return { spend: cents / 100, impressions, clicks, conversions, conversion_value: Math.round(conversions * (40 + r() * 80) * 100) / 100 };
+  };
+  const splitTop = (dayCents: number) => (topNames.length === 1 ? [dayCents] : byCampaign({ ...a, campaigns: topNames }, dayCents));
   for (const date of days(from, to)) {
     const day = spend.get(date);
     if (day === undefined) continue;
-    byCampaign(a, day).forEach((c, i) => {
-      const r = rng(hash(`${a.accountId}:${date}:${i}`));
-      const cpc = 0.9 + r() * 2.6;
-      const clicks = c === 0 ? 0 : Math.max(1, Math.round(c / 100 / cpc));
-      rows.push({
-        date,
-        account_id: a.accountId,
-        account_name: a.accountName,
-        campaign: a.campaigns[i],
-        currency: a.currency,
-        spend: c / 100,
-        impressions: clicks * Math.round(18 + r() * 40),
-        clicks,
-        conversions: Math.round(clicks * (0.02 + r() * 0.06) * 100) / 100,
+    splitTop(day).forEach((c, i) => {
+      const top = nodes[i];
+      const name = top.name;
+      const topType = google ? campaignType(name) : "";
+      // Daily budget: about 110% of the campaign's average day, to the nearest $5.
+      const avgDay = (a.spendToDate / 14) * (splitTop(10_000)[i] / 10_000);
+      const topDailyBudget = Math.max(5, Math.round((avgDay * 1.1) / 5) * 5);
+      const topId = numericId(`${a.accountId}:${name}`, 11);
+      const fr = rng(hash(`${a.accountId}:${date}:${i}:freq`));
+      const base = { date, a, top, topId, topType, topDailyBudget, rangeDays, frequency: Math.round((1.1 + fr() * 1.2) * 100) / 100 };
+      if (level === "campaign") {
+        const r = rng(hash(`${a.accountId}:${date}:${i}:is`));
+        rows.push(named(connector, { ...base, m: metrics(c, `${a.accountId}:${date}:${i}`), lostShare: Math.round(r() * 0.3 * 10_000) / 10_000 }));
+        return;
+      }
+      // Performance Max has no ad groups or ads in Google's reports.
+      if (topType === "PERFORMANCE_MAX") return;
+      const children = top.children;
+      split(`${a.accountId}:${name}:${date}:groups`, c, children.length).forEach((g, gi) => {
+        const childBudget = Math.max(5, Math.round(topDailyBudget / children.length / 5) * 5);
+        const child = { id: numericId(`${a.accountId}:${name}:${children[gi].key}`, 12), name: children[gi].name, dailyBudget: childBudget, index: gi };
+        if (level === "ad_group") {
+          rows.push(named(connector, { ...base, child, m: metrics(g, `${a.accountId}:${date}:${i}:${gi}`), lostShare: 0 }));
+          return;
+        }
+        const ads = ADS_FOR[connector] ?? ADS;
+        split(`${a.accountId}:${name}:${gi}:${date}:ads`, g, ads.length).forEach((ad, ai) => {
+          rows.push(
+            named(connector, {
+              ...base,
+              child,
+              ad: { id: numericId(`${a.accountId}:${name}:${gi}:${ai}`, 12), name: ads[ai] },
+              m: metrics(ad, `${a.accountId}:${date}:${i}:${gi}:${ai}`),
+              lostShare: 0,
+            }),
+          );
+        });
       });
     });
   }
@@ -135,6 +361,7 @@ const OVER_QUOTA_ROW = {
   account_name: "",
   campaign: "",
   currency: "",
+  account_currency_code: "",
   spend: 0,
   impressions: 0,
   clicks: 0,
@@ -142,23 +369,47 @@ const OVER_QUOTA_ROW = {
   message: "You have reached the data limit of your plan. Upgrade to continue.",
 };
 
+/** Windsor only returns the fields asked for; the level follows from them. */
+function pick(rows: ConnectorRow[], fields: string[] | null): unknown[] {
+  if (!fields) return rows;
+  return rows.map((r) => Object.fromEntries(fields.filter((f) => f in r).map((f) => [f, r[f]])));
+}
+
+/** The fields that tell which level a request is for, per connector: Windsor groups rows by the text fields asked for. */
+const LEVEL_FIELDS: Record<string, { ad: string; group: string }> = {
+  facebook: { ad: "ad_id", group: "adset_id" },
+  linkedin: { ad: "creative_id", group: "campaign_id" },
+};
+
+const addDays = (d: string, n: number) => {
+  const x = new Date(`${d}T00:00:00Z`);
+  x.setUTCDate(x.getUTCDate() + n);
+  return x.toISOString().slice(0, 10);
+};
+
 /**
- * The fake answer to GET connectors.windsor.ai/{connector}?date_from&date_to&select_accounts.
+ * The fake answer to GET connectors.windsor.ai/{connector}?date_from&date_to&fields&select_accounts.
  * Accounts the seed doesn't know get a steady made-up $100 a day, so any account a
  * test asks for still answers.
  */
 export function fakeWindsorResponse(
   connector: string,
-  q: { dateFrom: string; dateTo: string; accounts: string[] | null },
+  q: { dateFrom: string; dateTo: string; accounts: string[] | null; fields?: string[] | null },
   variant: FakeWindsorVariant = "normal",
 ): { data: unknown[] } {
   if (variant === "empty") return { data: [] };
   if (variant === "over_quota") return { data: [OVER_QUOTA_ROW] };
+  const fields = q.fields ?? null;
+  const lf = LEVEL_FIELDS[connector] ?? { ad: "ad_id", group: "ad_group_id" };
+  const level: Level = fields?.includes(lf.ad) ? "ad" : fields?.includes(lf.group) ? "ad_group" : "campaign";
   const known = ACCOUNTS.filter((a) => a.connector === connector && (!q.accounts || q.accounts.includes(a.accountId)));
   const unknown = (q.accounts ?? [])
     .filter((id) => !ACCOUNTS.some((a) => a.accountId === id))
     .map((id): Account => ({ connector, accountId: id, accountName: id, currency: "AUD", spendToDate: 1400, campaigns: ["Campaign 1", "Campaign 2"] }));
-  return { data: [...known, ...unknown].flatMap((a) => rowsFor(a, q.dateFrom, q.dateTo)) };
+  const missing = variant.startsWith("missing:") ? variant.slice("missing:".length) : null;
+  const to = variant === "stale" ? addDays(q.dateTo, -2) : q.dateTo;
+  const rows = [...known, ...unknown].filter((a) => a.accountId !== missing).flatMap((a) => (to < q.dateFrom ? [] : rowsFor(connector, a, q.dateFrom, to, level)));
+  return { data: pick(rows, fields) };
 }
 
 /** The seeded Windsor account behind a client's channel, if there is one. */

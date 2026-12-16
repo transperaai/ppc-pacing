@@ -1,0 +1,395 @@
+import { CHANNEL_REQUIRED, PERFORMANCE_MAX, type LoadLevel, type ProfiledChannel } from "./windsor";
+
+// The rules of the Windsor daily load (F-14, AC-01 to AC-03), as plain functions so
+// they're tested without a database. src/server/windsor/daily-load.ts runs them.
+
+/** Figures older than this are "out of date" everywhere (settings inventory: stale threshold 30 h). */
+export const STALE_AFTER_HOURS = 30;
+
+/** Days reloaded before yesterday, for late corrections. */
+export const RELOAD_DAYS = 2;
+
+export const addDays = (d: string, n: number) => {
+  const x = new Date(`${d}T00:00:00Z`);
+  x.setUTCDate(x.getUTCDate() + n);
+  return x.toISOString().slice(0, 10);
+};
+
+export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+
+/** Today's date in Melbourne, where the team works and the 6:00 load runs. */
+export function melbourneToday(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Melbourne", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+/**
+ * The days a load asks for: yesterday plus the 2 days before. An account with nothing
+ * loaded yet this month is filled from the 1st, so month-to-date spend is complete.
+ */
+export function loadWindow(today: string, newestLoaded: (string | null)[]): { from: string; to: string; yesterday: string } {
+  const yesterday = addDays(today, -1);
+  const usual = addDays(yesterday, -RELOAD_DAYS);
+  const monthStart = `${yesterday.slice(0, 8)}01`;
+  const needsBackfill = newestLoaded.some((d) => d === null || d < monthStart);
+  return { from: needsBackfill && monthStart < usual ? monthStart : usual, to: yesterday, yesterday };
+}
+
+export type CheckFailure = {
+  kind: "connection" | "empty" | "over_quota" | "fields" | "missing_account" | "stale";
+  /** Plain words, shown on the alert and in Slack. */
+  reason: string;
+};
+
+type Row = Record<string, unknown>;
+
+const isZeroish = (v: unknown) => v === undefined || v === null || v === "" || v === 0 || v === "0";
+const PLAN_MESSAGE = /quota|limit|plan|upgrade|exceeded/i;
+
+/**
+ * Windsor's over-quota answer is HTTP 200 with one row of zeros and a plan message
+ * (or a top-level message). Taken at face value it would read as $0 spend, so it is
+ * caught before anything is calculated.
+ */
+export function isOverQuotaPlaceholder(body: unknown): boolean {
+  const b = body as { data?: Row[]; message?: unknown; error?: unknown } | null;
+  if (typeof b?.message === "string" && PLAN_MESSAGE.test(b.message)) return true;
+  if (typeof b?.error === "string" && PLAN_MESSAGE.test(b.error)) return true;
+  const rows = Array.isArray(b?.data) ? b!.data : [];
+  if (rows.some((r) => typeof r.message === "string" && PLAN_MESSAGE.test(r.message))) return true;
+  return rows.length === 1 && isZeroish(rows[0].account_id) && ["spend", "impressions", "clicks"].every((k) => isZeroish(rows[0][k]));
+}
+
+/** Whether Windsor asked us to slow down (HTTP 429 or its retry_later answer). */
+export function isRetryLater(status: number, body: unknown): boolean {
+  if (status === 429) return true;
+  return /retry_later/i.test(typeof body === "string" ? body : JSON.stringify(body ?? ""));
+}
+
+/** The checks on the whole response, before anything is calculated. */
+export function checkResponse(
+  status: number,
+  body: unknown,
+  level: LoadLevel,
+  channel: ProfiledChannel = "google_ads",
+): { ok: true; rows: Row[] } | ({ ok: false } & CheckFailure) {
+  if (status < 200 || status >= 300) return { ok: false, kind: "connection", reason: `Windsor answered with an error (HTTP ${status}).` };
+  if (isOverQuotaPlaceholder(body)) {
+    return { ok: false, kind: "over_quota", reason: "Windsor is over its plan's data limit and sent a placeholder row of zeros instead of figures." };
+  }
+  const rows = (body as { data?: unknown })?.data;
+  if (!Array.isArray(rows) || rows.length === 0) return { ok: false, kind: "empty", reason: "Windsor sent no rows at all." };
+  const missing = CHANNEL_REQUIRED[channel][level].filter((f) => (rows as Row[]).some((r) => !(f in r) || r[f] === null || r[f] === ""));
+  if (missing.length) return { ok: false, kind: "fields", reason: `Windsor's rows are missing ${missing.join(", ")}.` };
+  return { ok: true, rows: rows as Row[] };
+}
+
+const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** The per-account checks: a row for yesterday, and figures no older than the stale threshold. */
+export function checkAccount(rows: Row[], accountId: string, yesterday: string): CheckFailure | null {
+  const own = rows.filter((r) => String(r.account_id) === accountId);
+  if (own.length === 0) return { kind: "missing_account", reason: `Windsor sent no rows for account ${accountId}.` };
+  if (!own.some((r) => r.date === yesterday)) {
+    const newest = own.map((r) => String(r.date)).sort().at(-1)!;
+    return {
+      kind: "stale",
+      reason: `Windsor's newest figures for account ${accountId} are for ${shortDate(newest)}, more than ${STALE_AFTER_HOURS} hours old (nothing for ${shortDate(yesterday)}).`,
+    };
+  }
+  return null;
+}
+
+/** The account's currency as Windsor reports it. */
+export const accountCurrency = (rows: CommonRow[], accountId: string): string | null => rows.find((r) => r.account_id === accountId)?.currency ?? null;
+
+/**
+ * One Windsor row in the app's own words, whatever the channel. Each connector names its
+ * fields differently (Meta's account_currency, Microsoft's currency_code, LinkedIn's
+ * campaign_group_name ...); toCommonRow maps them here, so the checks and the stored rows
+ * are the same for every channel.
+ */
+export type CommonRow = {
+  date: string;
+  account_id: string;
+  currency: string | null;
+  campaign_id: string;
+  campaign: string;
+  campaign_type: string | null;
+  campaign_status: string | null;
+  ad_group_id: string | null;
+  ad_group_name: string | null;
+  ad_group_status: string | null;
+  ad_id: string | null;
+  ad_name: string | null;
+  spend: number;
+  impressions: number;
+  clicks: number;
+  conversions: number;
+  conversion_value: number | null;
+  budget_lost_impression_share: number | null;
+  /** The budget of the row's own level: the campaign's on a campaign row, the ad set's on an ad set row. */
+  daily_budget: number | null;
+  lifetime_budget: number | null;
+  shared_budget_id: string | null;
+  frequency: number | null;
+};
+
+const n = (v: unknown) => (v === null || v === undefined || v === "" ? 0 : Number(v));
+const cents = (v: number) => Math.round(v * 100) / 100;
+const text = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
+const orNull = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
+/** A budget that's 0 or blank isn't set at that level (Meta sends 0 on the level without the budget). */
+const budget = (v: unknown, divideBy = 1) => {
+  const x = orNull(v);
+  return x === null || x === 0 ? null : cents(x / divideBy);
+};
+
+/**
+ * Map a raw Windsor row to the common shape.
+ * - Google: budget_amount is the campaign's budget for the whole requested range, so it's divided by the range's days.
+ * - Meta: daily budgets and ad set lifetime budgets arrive in cents and are divided by 100; Windsor documents the
+ *   campaign lifetime budget in dollars, so it isn't. Conversions are purchases plus leads; value is purchase value.
+ * - Microsoft: budget_amount is already the daily cap; budget_id is set when campaigns share one budget.
+ *   Impression share lost to budget arrives as a percentage (0 to 100) and is stored as a share (0 to 1), like Google's.
+ * - LinkedIn: the campaign level is Windsor's campaign group, the ad set level is Windsor's campaign,
+ *   and the ad level is the creative. LinkedIn has no conversion value in Windsor.
+ */
+export function toCommonRow(channel: ProfiledChannel, r: Row, level: LoadLevel, rangeDays: number): CommonRow {
+  const base = {
+    date: String(r.date),
+    account_id: String(r.account_id),
+    spend: n(r.spend),
+    impressions: n(r.impressions),
+    clicks: n(r.clicks),
+  };
+  const below = level !== "campaign";
+  if (channel === "meta") {
+    return {
+      ...base,
+      currency: text(r.account_currency),
+      campaign_id: String(r.campaign_id),
+      campaign: String(r.campaign ?? ""),
+      campaign_type: text(r.campaign_objective),
+      campaign_status: text(r.campaign_status),
+      ad_group_id: below ? text(r.adset_id) : null,
+      ad_group_name: below ? text(r.adset_name) : null,
+      ad_group_status: below ? text(r.adset_status) : null,
+      ad_id: level === "ad" ? text(r.ad_id) : null,
+      ad_name: level === "ad" ? text(r.ad_name) : null,
+      conversions: n(r.actions_omni_purchase) + n(r.actions_lead),
+      conversion_value: n(r.action_values_omni_purchase),
+      budget_lost_impression_share: null,
+      daily_budget: below ? budget(r.adset_daily_budget, 100) : budget(r.campaign_daily_budget, 100),
+      lifetime_budget: below ? budget(r.adset_lifetime_budget, 100) : budget(r.campaign_lifetime_budget),
+      shared_budget_id: null,
+      frequency: orNull(r.frequency),
+    };
+  }
+  if (channel === "microsoft") {
+    const lost = orNull(r.impression_lost_to_budget_percent);
+    return {
+      ...base,
+      currency: text(r.currency_code),
+      campaign_id: String(r.campaign_id),
+      campaign: String(r.campaign ?? ""),
+      campaign_type: text(r.campaign_type),
+      campaign_status: text(r.campaign_status),
+      ad_group_id: below ? text(r.ad_group_id) : null,
+      ad_group_name: below ? text(r.ad_group_name) : null,
+      ad_group_status: below ? text(r.ad_group_status) : null,
+      ad_id: level === "ad" ? text(r.ad_id) : null,
+      ad_name: level === "ad" ? text(r.ad_title) : null,
+      conversions: n(r.conversions_qualified),
+      conversion_value: n(r.revenue),
+      budget_lost_impression_share: lost === null ? null : Math.round(lost * 100) / 10_000,
+      daily_budget: below ? null : budget(r.budget_amount),
+      lifetime_budget: null,
+      shared_budget_id: below ? null : text(r.budget_id),
+      frequency: null,
+    };
+  }
+  if (channel === "linkedin") {
+    return {
+      ...base,
+      currency: text(r.currency),
+      campaign_id: String(r.campaign_group_id),
+      campaign: String(r.campaign_group_name ?? ""),
+      campaign_type: null,
+      campaign_status: text(r.campaign_group_status),
+      ad_group_id: below ? text(r.campaign_id) : null,
+      ad_group_name: below ? text(r.campaign) : null,
+      ad_group_status: below ? text(r.campaign_status) : null,
+      ad_id: level === "ad" ? text(r.creative_id) : null,
+      ad_name: level === "ad" ? text(r.creative_name) : null,
+      conversions: n(r.conversions),
+      conversion_value: null,
+      budget_lost_impression_share: null,
+      daily_budget: below ? budget(r.campaign_daily_budget_amount) : null,
+      lifetime_budget: below ? budget(r.campaign_total_budget_amount) : budget(r.campaign_group_total_budget),
+      shared_budget_id: null,
+      frequency: orNull(r.average_frequency),
+    };
+  }
+  // Google Ads.
+  const lost = r.search_budget_lost_impression_share;
+  return {
+    ...base,
+    currency: text(r.account_currency_code),
+    campaign_id: String(r.campaign_id),
+    campaign: String(r.campaign ?? ""),
+    campaign_type: text(r.campaign_type),
+    campaign_status: text(r.campaign_status),
+    ad_group_id: below ? text(r.ad_group_id) : null,
+    ad_group_name: below ? text(r.ad_group_name) : null,
+    ad_group_status: null,
+    ad_id: level === "ad" ? text(r.ad_id) : null,
+    ad_name: level === "ad" ? text(r.ad_name) : null,
+    conversions: n(r.conversions),
+    conversion_value: n(r.conversion_value),
+    budget_lost_impression_share: lost === undefined || lost === null ? null : Number(lost),
+    daily_budget: below || r.budget_amount === undefined || r.budget_amount === null ? null : cents(n(r.budget_amount) / Math.max(1, rangeDays)),
+    lifetime_budget: null,
+    shared_budget_id: null,
+    frequency: null,
+  };
+}
+
+export type MetricRow = {
+  dealId: string;
+  clientId: string;
+  channel: string;
+  accountId: string;
+  date: string;
+  level: LoadLevel;
+  entityId: string;
+  campaignId: string;
+  campaignName: string;
+  campaignType: string | null;
+  campaignStatus: string | null;
+  adGroupId: string | null;
+  adGroupName: string | null;
+  /** The ad group's or ad set's own status (Meta, Microsoft, LinkedIn). */
+  adGroupStatus: string | null;
+  adId: string | null;
+  adName: string | null;
+  currency: string;
+  spend: number;
+  impressions: number;
+  clicks: number;
+  conversions: number;
+  /** null where the channel reports no conversion value (LinkedIn). */
+  conversionValue: number | null;
+  budgetLostImpressionShare: number | null;
+  /** The row's own level's budget per day (campaign on campaign rows, ad set on ad set rows). */
+  dailyBudget: number | null;
+  /** A lifetime budget instead of (or as well as) a daily one: Meta, LinkedIn. */
+  lifetimeBudget: number | null;
+  /** Microsoft: campaigns with the same id share one daily budget, counted once. */
+  sharedBudgetId: string | null;
+  /** Average times each person saw the ads that day (Meta, LinkedIn). */
+  frequency: number | null;
+};
+
+/**
+ * Turn common rows into stored rows, keyed account + day + level + entity. Rows with
+ * the same key are added together (so a key appears once and a re-run overwrites it).
+ * Performance Max is kept at campaign level only.
+ */
+export function toMetricRows(
+  rows: CommonRow[],
+  o: { level: LoadLevel; dealId: string; clientId: string; channel: string; accountId: string },
+): MetricRow[] {
+  const out = new Map<string, MetricRow>();
+  for (const r of rows) {
+    if (r.account_id !== o.accountId) continue;
+    if (o.level !== "campaign" && r.campaign_type === PERFORMANCE_MAX) continue;
+    const entityId = String(o.level === "campaign" ? r.campaign_id : o.level === "ad_group" ? r.ad_group_id : r.ad_id);
+    const key = `${r.date}|${entityId}`;
+    const prev = out.get(key);
+    const row: MetricRow = {
+      dealId: o.dealId,
+      clientId: o.clientId,
+      channel: o.channel,
+      accountId: o.accountId,
+      date: r.date,
+      level: o.level,
+      entityId,
+      campaignId: r.campaign_id,
+      campaignName: r.campaign,
+      campaignType: r.campaign_type,
+      campaignStatus: r.campaign_status,
+      adGroupId: o.level === "campaign" ? null : r.ad_group_id,
+      adGroupName: o.level === "campaign" ? null : r.ad_group_name,
+      adGroupStatus: o.level === "campaign" ? null : r.ad_group_status,
+      adId: o.level === "ad" ? r.ad_id : null,
+      adName: o.level === "ad" ? r.ad_name : null,
+      currency: r.currency ?? "",
+      spend: cents((prev?.spend ?? 0) + r.spend),
+      impressions: (prev?.impressions ?? 0) + r.impressions,
+      clicks: (prev?.clicks ?? 0) + r.clicks,
+      conversions: cents((prev?.conversions ?? 0) + r.conversions),
+      conversionValue: r.conversion_value === null ? null : cents((prev?.conversionValue ?? 0) + r.conversion_value),
+      budgetLostImpressionShare: r.budget_lost_impression_share,
+      dailyBudget: r.daily_budget,
+      lifetimeBudget: r.lifetime_budget,
+      sharedBudgetId: r.shared_budget_id,
+      frequency: r.frequency,
+    };
+    out.set(key, row);
+  }
+  return [...out.values()];
+}
+
+export type FeedState = "ok" | "no_data" | "needs_setup_currency";
+
+export type FeedLabel = { label: "Up to date" | "Out of date" | "Needs setup: currency" | "Waiting for data"; tone: "on-track" | "critical" | "over" | "neutral"; outOfDate: boolean };
+
+/**
+ * What a screen shows for a client channel's figures. A failed check, or a last good
+ * load older than the stale threshold (say the 6:00 load didn't run), is "Out of date".
+ */
+export function feedLabel(feed: { state: FeedState; lastGoodAt: string | null } | null | undefined, now: Date): FeedLabel {
+  if (!feed) return { label: "Waiting for data", tone: "neutral", outOfDate: false };
+  if (feed.state === "needs_setup_currency") return { label: "Needs setup: currency", tone: "over", outOfDate: false };
+  const old = !feed.lastGoodAt || now.getTime() - Date.parse(feed.lastGoodAt) > STALE_AFTER_HOURS * 3_600_000;
+  if (feed.state === "no_data" || old) return { label: "Out of date", tone: "critical", outOfDate: true };
+  return { label: "Up to date", tone: "on-track", outOfDate: false };
+}
+
+/** Within 1% or $1, whichever is larger (AC-02). */
+export const matchesWithin = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.01);
+
+/**
+ * A channel's total daily budget on one day, from its stored rows. A budget is counted
+ * where it lives: on the campaign (Google, Microsoft, Meta's Advantage campaign budget)
+ * or on each ad set (Meta, LinkedIn). Microsoft campaigns on a shared budget are one
+ * pool, counted once. Lifetime budgets aren't daily, so they're counted separately.
+ */
+export function channelDailyBudget(rows: Pick<MetricRow, "level" | "campaignId" | "dailyBudget" | "lifetimeBudget" | "sharedBudgetId">[]): {
+  daily: number;
+  lifetimeCount: number;
+} {
+  const pools = new Set<string>();
+  let daily = 0;
+  let lifetimeCount = 0;
+  for (const c of rows.filter((r) => r.level === "campaign")) {
+    if (c.sharedBudgetId) {
+      if (pools.has(c.sharedBudgetId)) continue;
+      pools.add(c.sharedBudgetId);
+    }
+    if (c.dailyBudget !== null) {
+      daily += c.dailyBudget;
+      continue;
+    }
+    const children = rows.filter((r) => r.level === "ad_group" && r.campaignId === c.campaignId && (r.dailyBudget !== null || r.lifetimeBudget !== null));
+    if (children.length === 0) {
+      if (c.lifetimeBudget !== null) lifetimeCount++;
+      continue;
+    }
+    for (const g of children) {
+      if (g.dailyBudget !== null) daily += g.dailyBudget;
+      else lifetimeCount++;
+    }
+  }
+  return { daily: cents(daily), lifetimeCount };
+}

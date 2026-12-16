@@ -1,0 +1,53 @@
+import { z } from "zod";
+import { env } from "@/lib/env";
+import { UNLINKED_WINDSOR_ACCOUNTS, SEED } from "@/lib/test-mode/seed";
+import type { Deps } from "../deps";
+import { guarded, jsonResponse } from "../guard";
+import { runDailyLoad } from "./daily-load";
+
+// Starting the Windsor daily load: by Vercel Cron at 6:00, or by an Admin on System
+// health. In test mode the Admin can choose which saved Windsor answer comes back, to
+// see each data check stop the load (AC-03). An "only:<connector>:" answer breaks one
+// channel and gives the others normal figures (ticket #6).
+
+export const TEST_RESPONSES = {
+  normal: "Normal figures",
+  "missing:581-204-3367": "Nothing for Bargain Car Rentals' Google account",
+  "only:facebook:missing:act_3076451928": "Nothing for easyaml.com's Meta account (other channels normal)",
+  "only:facebook:connection_failed": "Meta can't be reached (other channels normal)",
+  empty: "Empty response",
+  over_quota: "Over quota (row of zeros)",
+  stale: "Out-of-date data",
+  connection_failed: "Connection failed",
+} as const;
+
+const body = z.object({ response: z.enum(Object.keys(TEST_RESPONSES) as [keyof typeof TEST_RESPONSES]).optional() }).strict();
+
+export const runLoadNow = guarded("jobs.runTest", async (req, { user, deps }) => {
+  const parsed = body.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success) return jsonResponse({ error: "Choose one of the listed Windsor responses." }, 400);
+  const testMode = await deps.testMode();
+  if (!testMode && parsed.data.response && parsed.data.response !== "normal") {
+    return jsonResponse({ error: "Choosing Windsor's answer only works in test mode." }, 409);
+  }
+  const { run, results } = await runDailyLoad(deps, { userId: user.id, fakeVariant: testMode ? parsed.data.response : undefined });
+  return jsonResponse({ run, results }, 201);
+});
+
+/** Vercel Cron: GET with "Authorization: Bearer $CRON_SECRET". Anyone else gets 401. */
+export async function cronDailyLoad(req: Request, deps: Deps): Promise<Response> {
+  const secret = env.cronSecret();
+  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return jsonResponse({ error: "Not allowed." }, 401);
+  const { run } = await runDailyLoad(deps, { userId: null });
+  return jsonResponse({ run }, 200);
+}
+
+/** Test mode scenario: link easyaml.com's US Google account (USD) to its AUD client, to see "Needs setup: currency". */
+export const linkUsdAccount = guarded("jobs.runTest", async (_req, { user, deps }) => {
+  if (!(await deps.testMode())) return jsonResponse({ error: "Switch test mode on first." }, 409);
+  const easyaml = SEED.find((c) => c.name === "easyaml.com")!;
+  const deal = easyaml.deals.find((d) => d.channel === "google_ads")!;
+  const usd = UNLINKED_WINDSOR_ACCOUNTS[0];
+  const link = await deps.linkedAccounts.link({ dealId: deal.id, connector: usd.connector, accountId: usd.accountId, accountName: usd.accountName, linkedBy: user.id });
+  return jsonResponse(link, 201);
+});

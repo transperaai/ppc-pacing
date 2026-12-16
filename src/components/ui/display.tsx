@@ -49,7 +49,7 @@ export function KpiChip({ name, value, change, good, alert }: { name: string; va
   );
 }
 
-type CardProps = HTMLAttributes<HTMLElement> & { title?: ReactNode; description?: ReactNode; actions?: ReactNode; padded?: boolean; as?: "section" | "div" };
+type CardProps = Omit<HTMLAttributes<HTMLElement>, "title"> & { title?: ReactNode; description?: ReactNode; actions?: ReactNode; padded?: boolean; as?: "section" | "div" };
 
 /** White surface on the ivory canvas. Most content sits in one. */
 export function Card({ title, description, actions, padded = true, as: Tag = "section", className, children, ...rest }: CardProps) {
