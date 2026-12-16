@@ -1,0 +1,59 @@
+/* TrendChart: plan, spend and forecast for one channel. Ink for plan and budget; the
+   channel's pace colour (a status token) for spend and forecast. */
+.wrap { position: relative; }
+.svg { display: block; width: 100%; height: auto; overflow: visible; }
+.grid { stroke: var(--border); stroke-width: 1; }
+.axis { font: var(--text-small); fill: var(--ink-muted); }
+.label { font: var(--text-small); fill: var(--ink); font-weight: 600; }
+.budget { stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 4 4; }
+.today { stroke: var(--border-strong); stroke-width: 1; }
+.cross { stroke: var(--ink-muted); stroke-width: 1; }
+.leader { stroke: var(--ink-muted); stroke-width: 1; }
+.plan { fill: none; stroke: var(--ink-muted); stroke-width: 2; stroke-linejoin: round; }
+.spent { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.forecast { fill: none; stroke-width: 2; stroke-dasharray: 2 4; stroke-linecap: round; }
+.dot { stroke: var(--surface); stroke-width: 2; }
+.planDot { fill: var(--ink-muted); stroke: var(--surface); stroke-width: 2; }
+.ring { fill: var(--surface); stroke: var(--ink-muted); stroke-width: 2; }
+
+.critical { stroke: var(--critical); }
+.over { stroke: var(--over); }
+.under { stroke: var(--under); }
+.on-track { stroke: var(--on-track); }
+.neutral, .brand { stroke: var(--ink-muted); }
+.dot.critical { fill: var(--critical); }
+.dot.over { fill: var(--over); }
+.dot.under { fill: var(--under); }
+.dot.on-track { fill: var(--on-track); }
+.dot.neutral, .dot.brand { fill: var(--ink-muted); }
+
+.tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  font: var(--text-small);
+  color: var(--ink);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.legend { display: inline-flex; align-items: center; gap: var(--space-4); font: var(--text-small); color: var(--ink-muted); }
+.legend > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.keyPlan, .keySpent, .keyForecast { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--ink-muted); }
+.keySpent.critical { border-top-color: var(--critical); }
+.keySpent.over { border-top-color: var(--over); }
+.keySpent.under { border-top-color: var(--under); }
+.keySpent.on-track { border-top-color: var(--on-track); }
+.keyForecast { border-top-style: dotted; }
+.keyForecast.critical { border-top-color: var(--critical); }
+.keyForecast.over { border-top-color: var(--over); }
+.keyForecast.under { border-top-color: var(--under); }
+.keyForecast.on-track { border-top-color: var(--on-track); }

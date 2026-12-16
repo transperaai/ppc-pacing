@@ -1,68 +1,61 @@
 import Link from "next/link";
 import { Gauge, LayoutGrid, Wallet } from "lucide-react";
-import { agencyToday, clientView } from "@/lib/client-state";
 import { Card, EmptyState, Notice, PageHeader, Segmented } from "@/components/ui";
 import { BoardView, type BoardClient } from "./board-view";
-import { loadToday } from "@/server/windsor/daily-load";
+import { globalThresholds, pacingWorld } from "@/server/pacing";
+import { clientPace } from "@/lib/pacing-view";
+import { paceRank } from "./board-rank";
 import { CHANNEL_ICON as ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, PPC_STATUS_LABELS } from "@/lib/clients";
-import { addDays, feedLabel } from "@/lib/windsor-load";
 import { NoDataModal } from "./no-data-modal";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
 
 const longDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+/** "6:04 am", Melbourne time. */
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Australia/Melbourne" }).replace(/\s?([ap])\.?m\.?$/i, " $1m").toLowerCase();
 const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 /**
  * The pacing board, laid out as the prototype's: the day as the title and how fresh the
- * data is, the Pacing / Budgets switch, then the board itself (see BoardView). Pace,
- * forecast and KPIs are placeholders until tickets #9 and #17 work them out.
+ * data is, the Pacing / Budgets switch, then the board itself (see BoardView). Pace and
+ * forecast come from the pacing engine (ticket #9); KPIs are placeholders until #17.
  * Only the current world shows: the seeded clients in test mode, the real ones otherwise.
  */
 export default async function BoardPage() {
   await pageUserWith("board.view");
   const deps = await supabaseDeps();
-  const [allClients, deals, testMode, feeds, alerts] = await Promise.all([
+  const [allClients, testMode, alerts, world, thresholds] = await Promise.all([
     deps.clients.list(),
-    deps.deals.list(),
     deps.testMode(),
-    deps.feeds.list(),
     deps.alerts.list({ status: "open" }),
+    pacingWorld(deps),
+    globalThresholds(deps),
   ]);
-  const today = agencyToday();
-  // Only live work: Ended and removed clients and channels are on Clients, under Not active (F-04).
-  const live = allClients.map((c) => ({ c, v: clientView(c, deals, today) })).filter((x) => x.v.active);
-  const clients = live.map((x) => x.c);
-  const now = deps.now();
   const noData = alerts.filter((a) => a.type === "no_data");
-  const day = await loadToday(deps);
-  const monthStart = `${addDays(day, -1).slice(0, 8)}01`;
-  const metrics = new Map(await Promise.all(clients.map(async (c) => [c.id, await deps.metrics.forClient(c.id, monthStart)] as const)));
-  const spentOn = (clientId: string, dealId: string) => {
-    const rows = (metrics.get(clientId) ?? []).filter((r) => r.dealId === dealId && r.level === "campaign");
-    return rows.length ? Math.round(rows.reduce((t, r) => t + r.spend * 100, 0)) / 100 : null;
-  };
-  const dataTo = feeds.filter((f) => clients.some((c) => c.id === f.clientId)).map((f) => f.lastGoodDate).filter(Boolean).sort().at(-1) ?? null;
+  const day = world.today;
 
-  const rows: BoardClient[] = clients.map((c) => {
-    const own = live.find((x) => x.c.id === c.id)!.v.liveLines;
-    const paced = own.filter((d) => d.channel).sort((a, b) => (b.monthlyBudget ?? 0) - (a.monthlyBudget ?? 0));
+  const rows: BoardClient[] = world.clients.map(({ client: c, channels, liveLines: allDeals }) => {
+    const paced = [...channels].sort((a, b) => (b.deal.monthlyBudget ?? 0) - (a.deal.monthlyBudget ?? 0));
     return {
       id: c.id,
       name: c.name,
       am: c.accountManager ?? null,
-      needsSetup: own.filter((d) => !d.channel).map((d) => d.dealName.replace(`${c.name} - `, "")),
-      channels: paced.map((d) => ({
-        id: d.id,
-        channel: d.channel!,
-        icon: ICON[d.channel!],
-        label: CHANNEL_LABELS[d.channel!],
-        note: d.ppcStatus !== "active" ? PPC_STATUS_LABELS[d.ppcStatus] : null,
-        spent: spentOn(c.id, d.id),
-        budget: d.monthlyBudget ?? 0,
-        feed: feedLabel(feeds.find((f) => f.clientId === c.id && f.channel === d.channel), now),
-      })),
+      needsSetup: allDeals.filter((d) => !d.channel).map((d) => d.dealName.replace(`${c.name} - `, "")),
+      channels: paced.map(({ deal: d, pace: p }) => {
+        const one = clientPace([{ channel: d.channel!, pace: p }]);
+        return {
+          id: d.id,
+          channel: d.channel!,
+          icon: ICON[d.channel!],
+          label: CHANNEL_LABELS[d.channel!],
+          note: d.ppcStatus !== "active" ? PPC_STATUS_LABELS[d.ppcStatus] : null,
+          spent: p.pacing && (p.pacing.spent > 0 || p.kind !== "not_paced") ? p.pacing.spent : null,
+          budget: d.monthlyBudget ?? 0,
+          forecast: p.pacing && p.kind !== "not_paced" ? p.pacing.forecast : null,
+          pace: { label: p.label, tone: p.tone, tab: one.tab, rank: paceRank(p), clientLabel: one.label },
+        };
+      }),
     };
   });
 
@@ -70,8 +63,8 @@ export default async function BoardPage() {
     <>
       <PageHeader
         eyebrow="Pacing board"
-        title={longDay(day)}
-        description={dataTo ? `Data up to ${shortDay(dataTo)}` : "No ad data loaded yet"}
+        title={world.loadedAt ? `${longDay(day)}, ${clock(world.loadedAt)}` : longDay(day)}
+        description={world.dataTo ? `Data up to ${shortDay(world.dataTo)}` : "No ad data loaded yet"}
         actions={
           <Segmented
             label="Board view"
@@ -106,14 +99,14 @@ export default async function BoardPage() {
           . Their figures are marked &quot;out of date&quot; until the data is back.
         </Notice>
       )}
-      {clients.length === 0 ? (
+      {rows.length === 0 ? (
         <Card>
           <EmptyState icon={<LayoutGrid size={22} />} title="No clients yet">
             {testMode ? "No seeded clients. Reset the seed on System health." : "They appear here once HubSpot is connected."}
           </EmptyState>
         </Card>
       ) : (
-        <BoardView clients={rows} />
+        <BoardView clients={rows} thresholds={thresholds} />
       )}
     </>
   );

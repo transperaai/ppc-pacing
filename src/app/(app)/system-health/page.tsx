@@ -9,7 +9,7 @@ import { pageUserWith } from "@/server/page-access";
 import { SERVICE_LABELS, type OutboundCall } from "@/server/outbound/http";
 import { supabaseDeps } from "@/server/supabase-deps";
 import { seedCheck } from "@/server/test-mode/seed-check";
-import { TEST_RESPONSES } from "@/server/windsor/handlers";
+import { PACING_SCENARIOS, TEST_RESPONSES } from "@/server/windsor/handlers";
 import { LATER_WINDSOR_ACCOUNTS } from "@/lib/test-mode/seed";
 import styles from "./health.module.css";
 import { TestModeButtons } from "./test-mode-actions";
@@ -156,6 +156,24 @@ export default async function SystemHealthPage() {
               <p className={styles.muted}>Currency check: link easyaml.com&apos;s US Google account, which reports in USD, to the AUD client. Then run the load. Resetting the seed unlinks it.</p>
               <TestModeButtons
                 actions={[{ label: "Link easyaml.com's USD account", url: "/api/test-mode/link-usd-account", icon: <Link2 size={14} />, done: "USD account linked to easyaml.com Google Ads" }]}
+              />
+            </div>
+            <div className={styles.section}>
+              <h3 className={styles.sectionTitle}>Pacing: Aussie Buckets&apos; Google spend to 14 Dec</h3>
+              <p className={styles.muted}>
+                Runs the morning load again for the whole month with Aussie Buckets&apos; Google account spending this much from 1 to 14 Dec (budget $6,000, so $2,709.68 is
+                expected by 14 Dec). Every other account gets the normal figures. For a mid-month change, pick $2,700, then set the Google deal&apos;s Client Channel Budget to
+                7500 in <Link href="/system-health/test-hubspot">Test HubSpot</Link>: it applies from today, 15 Dec.
+              </p>
+              <TestModeButtons
+                actions={Object.entries(PACING_SCENARIOS).map(([spend, label]) => ({
+                  label,
+                  url: "/api/test-mode/pacing-scenario",
+                  body: { spend },
+                  icon: <Play size={14} />,
+                  variant: spend === "2650" ? "primary" : "secondary",
+                  done: `Load finished with Aussie Buckets' Google at ${label.split(" ")[0]}. See the board.`,
+                }))}
               />
             </div>
           </>

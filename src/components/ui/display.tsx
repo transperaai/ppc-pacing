@@ -2,6 +2,7 @@ import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
 import { CircleAlert, CircleCheck, Info, ChevronRight } from "lucide-react";
 import { cx } from "./cx";
 import styles from "./display.module.css";
+import { Tooltip } from "./overlay";
 
 export type Status = "critical" | "over" | "under" | "on-track" | "neutral" | "brand";
 
@@ -22,6 +23,11 @@ export function Pill({ status = "neutral", dot = true, children }: { status?: St
       {children}
     </span>
   );
+}
+
+/** A status colour dot on its own, beside a word that names the status (status tabs, the trend chart's channel tabs). Never the only cue. */
+export function StatusDot({ status = "neutral" }: { status?: Status }) {
+  return <span className={cx(styles.statusDot, STATUS_CLASS[status])} aria-hidden="true" />;
 }
 
 /** A neutral label with an optional icon, such as a channel and its budget. `warn` marks something that needs setting up. Not a status: use `Pill` for that. */
@@ -47,24 +53,31 @@ export function Pending({ children, title }: { children: ReactNode; title: strin
   );
 }
 
-const SPLIT_SHADES = [100, 62, 38, 22, 50, 12];
+const SERIES = 8;
 
 /**
- * How one total divides into parts (the client page's budget split): one bar in shades of
- * ink, then a legend with each part's own label, amount and share. Not a status, so no colour.
+ * How one total divides into parts (the client page's budget split): one bar with a series
+ * colour per part, in the order given (never cycled past eight), and a legend that names each
+ * part with its amount and share. Hovering a segment names it too. Parts are not statuses, so
+ * the series colours, not the pacing colours. Pass the parts in a fixed order (the client
+ * page uses the channel order), so neighbours keep their checked colour-blind separation.
  */
-export function SplitBar({ label, parts, total }: { label: string; parts: { key: string; label: ReactNode; amount: number; note: ReactNode }[]; total: number }) {
-  const shade = (i: number) => `color-mix(in srgb, var(--ink) ${SPLIT_SHADES[i % SPLIT_SHADES.length]}%, var(--surface))`;
+export function SplitBar({ label, parts, total }: { label: string; parts: { key: string; label: ReactNode; amount: number; note: ReactNode; tip?: ReactNode }[]; total: number }) {
+  const colour = (i: number) => `var(--series-${Math.min(i, SERIES - 1) + 1})`;
   return (
     <div className={styles.split}>
       <div className={styles.splitBar} role="img" aria-label={label}>
-        {parts.map((p, i) => <span key={p.key} style={{ flex: Math.max(p.amount, 0) / (total || 1), background: shade(i) }} />)}
+        {parts.map((p, i) => (
+          <Tooltip key={p.key} content={p.tip ?? <>{p.label} · {p.note}</>}>
+            <span className={styles.splitSeg} style={{ flex: Math.max(p.amount, 0) / (total || 1), background: colour(i) }} />
+          </Tooltip>
+        ))}
       </div>
       <div className={styles.splitLegend}>
         {parts.map((p, i) => (
           <span key={p.key} className={styles.splitItem}>
-            <i style={{ background: shade(i) }} aria-hidden="true" />
-            {p.label}
+            <i style={{ background: colour(i) }} aria-hidden="true" />
+            <span className={styles.splitLabel}>{p.label}</span>
             <span className={styles.splitNote}>{p.note}</span>
           </span>
         ))}

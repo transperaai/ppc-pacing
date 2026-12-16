@@ -30,6 +30,8 @@ import type {
   TestSeedStore,
   TestWindsorStore,
   WindsorAccountStore,
+  BudgetChange,
+  BudgetChangeStore,
   LinkLogLine,
   Actor,
 } from "@/server/deps";
@@ -144,6 +146,7 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       for (const [k, m] of metrics) if (m.isTest) metrics.delete(k);
       for (const [k, f] of feeds) if (f.isTest) feeds.delete(k);
       for (let i = alerts.length - 1; i >= 0; i--) if (alerts[i].isTest) alerts.splice(i, 1);
+      for (let i = budgetChangeRows.length - 1; i >= 0; i--) if (budgetChangeRows[i].isTest) budgetChangeRows.splice(i, 1);
       for (const r of rows.clients as ClientSeedRow[]) {
         clients.set(r.id, {
           id: r.id,
@@ -310,6 +313,21 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       if (!w) throw new Error("No such account");
       Object.assign(w, i.ignored ? { ignoredAt: clock.now.toISOString(), ignoredBy: i.actor.id, ignoreReason: i.log.reason } : { ignoredAt: null, ignoredBy: null, ignoreReason: null });
       return logLink(i.actor, i.ignored ? "changed" : "removed", { ...i.log, clientId: null });
+    },
+  };
+
+  const budgetChangeRows: (BudgetChange & { isTest: boolean })[] = [];
+  const budgetChanges: BudgetChangeStore = {
+    list: async (from) => {
+      const t = await testMode();
+      return budgetChangeRows
+        .filter((r) => r.isTest === t && r.effectiveFrom >= from)
+        .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))
+        .map(({ isTest: _, ...r }) => ({ ...r }));
+    },
+    record: async (xs) => {
+      const t = await testMode();
+      for (const x of xs) budgetChangeRows.push({ ...x, isTest: t });
     },
   };
 
@@ -525,6 +543,7 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       testPortal,
       windsorAccounts,
       testWindsor,
+      budgetChanges,
     },
     /** Move the test clock (for the 30-hour stale rule). */
     clock,

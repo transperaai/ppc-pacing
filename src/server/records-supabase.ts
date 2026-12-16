@@ -25,6 +25,7 @@ import type {
   TestPortalStore,
   TestSeedStore,
   TestWindsorStore,
+  BudgetChangeStore,
   WindsorAccountStore,
   LinkLogLine,
 } from "./deps";
@@ -491,6 +492,27 @@ export function windsorAccountStore(db: SupabaseClient, testMode: () => Promise<
         }),
       ) as number;
       return entryById(db, Number(id));
+    },
+  };
+}
+
+export function budgetChangeStore(db: SupabaseClient, testMode: () => Promise<boolean>): BudgetChangeStore {
+  type Row = { deal_id: string; effective_from: string; monthly_budget: number | string | null; previous_budget: number | string | null; source: "hubspot" | "app" };
+  return {
+    list: async (fromDate) => {
+      const rows = (check(
+        await db.from("budget_changes").select("deal_id, effective_from, monthly_budget, previous_budget, source").eq("is_test", await testMode()).gte("effective_from", fromDate).order("effective_from").order("id"),
+      ) ?? []) as Row[];
+      return rows.map((r) => ({ dealId: r.deal_id, effectiveFrom: r.effective_from, monthlyBudget: num(r.monthly_budget), previousBudget: num(r.previous_budget), source: r.source }));
+    },
+    record: async (changes) => {
+      if (!changes.length) return;
+      const t = await testMode();
+      check(
+        await db.from("budget_changes").insert(
+          changes.map((c) => ({ deal_id: c.dealId, effective_from: c.effectiveFrom, monthly_budget: c.monthlyBudget, previous_budget: c.previousBudget, source: c.source, is_test: t })),
+        ),
+      );
     },
   };
 }

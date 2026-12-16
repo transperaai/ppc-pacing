@@ -6,7 +6,9 @@ import { AM_FROM_OWNER_KEY } from "@/lib/settings/catalogue";
 import { resolveSetting } from "@/lib/settings/resolve";
 import { SEED } from "@/lib/test-mode/seed";
 import { hubspot } from "../connectors";
-import type { Deps, Run } from "../deps";
+import type { ChannelDeal } from "@/lib/clients";
+import type { BudgetChange, Deps, Run } from "../deps";
+import { loadToday } from "../windsor/daily-load";
 import { recordRun } from "../runs/record-run";
 import { readAll, readCompanies } from "./read";
 
@@ -75,7 +77,21 @@ export async function applySnapshot(deps: Deps, snap: Snapshot, how: SyncHow, wh
       : undefined,
   });
   if (plan.clients.length || plan.deals.length || plan.changes.length) await deps.hubspotSync.apply(plan, SYNC_REASON[how]);
+  // Ticket #9: a deal's budget changed, so pacing keeps what's been spent and spreads the
+  // rest of the new budget from today (F-06's mid-month rule; the 6:00 load has spend to yesterday).
+  const changed = budgetChanges(deals, plan.deals, await loadToday(deps));
+  if (changed.length) await deps.budgetChanges.record(changed);
   return plan;
+}
+
+/** One budget change for each known deal whose monthly budget is now different, effective from `today`. */
+export function budgetChanges(before: ChannelDeal[], after: ChannelDeal[], today: string): BudgetChange[] {
+  const old = new Map(before.map((d) => [d.id, d]));
+  return after.flatMap((d) => {
+    const was = old.get(d.id);
+    if (!was || (was.monthlyBudget ?? null) === (d.monthlyBudget ?? null)) return [];
+    return [{ dealId: d.id, effectiveFrom: today, monthlyBudget: d.monthlyBudget ?? null, previousBudget: was.monthlyBudget ?? null, source: "hubspot" as const }];
+  });
 }
 
 /** The webhook path: only the companies and deals HubSpot said changed. */

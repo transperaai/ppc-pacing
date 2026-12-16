@@ -54,6 +54,8 @@ export type LoadOptions = {
   userId: string | null;
   /** Test mode only: which saved Windsor answer to use (see variantFor). */
   fakeVariant?: string;
+  /** Test mode only: read the whole month again, not just the last 3 days (ticket #9's pacing scenarios). */
+  wholeMonth?: boolean;
 };
 
 type Target = { client: Client; deal: ChannelDeal; links: LinkedAccount[] };
@@ -103,7 +105,7 @@ async function loadChannel(deps: Deps, channel: ProfiledChannel, run: Run, o: Lo
   const connector = WINDSOR_CONNECTORS[channel];
   const accounts = targets.flatMap((t) => t.links.map((l) => l.accountId));
   const newest = await deps.metrics.newestDates(accounts);
-  const window = loadWindow(today, accounts.map((a) => newest[a] ?? null));
+  const window = loadWindow(today, accounts.map((a) => (o.wholeMonth ? null : (newest[a] ?? null))));
   const rangeDays = daysBetween(window.from, window.to);
 
   // Per client channel: the first failure wins; rows wait until every level passed.

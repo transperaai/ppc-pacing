@@ -1,0 +1,139 @@
+import type { Status } from "@/components/ui";
+import type { Channel } from "./clients";
+import { formatVariance, monthInput, pace, PACE_LABELS, statusFor, tabOf, worse, type Pacing, type PaceStatus, type PaceTab, type Thresholds } from "./pacing";
+import type { FeedLabel } from "./windsor-load";
+
+// How one client channel's pacing reads on the board and the client page (ticket #9).
+// Every screen words a status the same way, from here.
+
+/** Short channel names for the client pill ("Critical · G −32%"), as the prototype writes them. */
+export const CHANNEL_SHORT: Record<Channel, string> = {
+  google_ads: "G",
+  meta: "M",
+  microsoft: "Ms",
+  linkedin: "Li",
+  tiktok: "Tt",
+  pinterest: "Pi",
+  reddit: "Rd",
+  chatgpt: "AI",
+};
+
+/**
+ * What a channel shows in the Pace column:
+ * - paced: a status from the engine.
+ * - no_data: the feed is out of date, so the figures are old ("No data"). Counts as critical, as in the prototype.
+ * - no_budget: spend with no budget in HubSpot. Counts as critical (an immediate alert in ticket #10).
+ * - not_paced: nothing to compare yet (waiting for data, budget but nothing to pace, currency to set up).
+ */
+export type ChannelPaceKind = "paced" | "no_data" | "no_budget" | "not_paced";
+
+export type ChannelPace = {
+  kind: ChannelPaceKind;
+  /** The engine's figures, when there are any (also for out-of-date feeds: figures to the last good day). */
+  pacing: Pacing | null;
+  /** The status for sorting, counting and tabs. Not paced channels have none. */
+  status: PaceStatus | null;
+  label: string;
+  tone: Status;
+};
+
+const TONE: Record<PaceStatus, Status> = { critical_over: "critical", critical_under: "critical", over: "over", under: "under", on_track: "on-track" };
+
+/** "Critical −32%", "Over +8%", "On track". */
+export function paceWords(p: Pick<Pacing, "status" | "variance" | "criticalBecause" | "forecast" | "budget">): string {
+  if (p.status === "on_track") return "On track";
+  if (p.criticalBecause === "forecast") return `Critical · ${forecastShare(p)}`;
+  return `${PACE_LABELS[p.status]} ${formatVariance(p.variance)}`;
+}
+
+/** "forecast 116%": the month-end forecast as a share of budget. */
+const forecastShare = (p: Pick<Pacing, "forecast" | "budget">) => `forecast ${p.budget > 0 ? Math.round((p.forecast / p.budget) * 100) : 0}%`;
+
+export type ChannelPaceInput = {
+  today: string;
+  budget: number | null;
+  changes: { effectiveFrom: string; monthlyBudget: number | null; previousBudget: number | null }[];
+  /** Daily spend for this client channel, all linked accounts added together. */
+  spend: Record<string, number>;
+  feed: FeedLabel;
+  /** The feed's last good day (the newest day with figures). */
+  lastGoodDate: string | null;
+  /** Budget but no linked account (ticket #8). */
+  nothingToPace: boolean;
+  /** Paused in HubSpot (deal stage Paused): figures shown, no status, no alerts (AC-18). */
+  paused?: boolean;
+  thresholds: Thresholds;
+};
+
+export function channelPace(i: ChannelPaceInput): ChannelPace {
+  if (i.nothingToPace) return { kind: "not_paced", pacing: null, status: null, label: "Budget but nothing to pace", tone: "over" };
+  if (i.feed.label === "Waiting for data" || i.feed.label === "Needs setup: currency" || !i.lastGoodDate) {
+    return { kind: "not_paced", pacing: null, status: null, label: i.feed.label === "Up to date" ? "Waiting for data" : i.feed.label, tone: i.feed.tone === "on-track" ? "neutral" : i.feed.tone };
+  }
+  const through = i.lastGoodDate < i.today ? i.lastGoodDate : null;
+  const shape = monthInput(i.today, i.budget ?? 0, i.changes.map((c) => ({ ...c, monthlyBudget: c.monthlyBudget ?? 0 })));
+  const p = pace({ ...shape, spend: i.spend, through: through && through >= shape.periodStart ? through : null, thresholds: i.thresholds });
+  if (i.paused) return { kind: "not_paced", pacing: p, status: null, label: "Paused", tone: "under" };
+  if (!i.budget) {
+    return p.spent > 0
+      ? { kind: "no_budget", pacing: p, status: "critical_over", label: "Spend, no budget", tone: "critical" }
+      : { kind: "not_paced", pacing: p, status: null, label: "No budget", tone: "neutral" };
+  }
+  if (i.feed.outOfDate) return { kind: "no_data", pacing: p, status: "critical_over", label: "No data", tone: "critical" };
+  return { kind: "paced", pacing: p, status: p.status, label: paceWords(p), tone: TONE[p.status] };
+}
+
+export type ClientPace = {
+  /** The worst channel, or null when no channel is paced yet. */
+  worst: { channel: Channel; pace: ChannelPace } | null;
+  tab: PaceTab | null;
+  label: string;
+  tone: Status;
+};
+
+const rank = (c: ChannelPace) => ({ status: c.status ?? "on_track", variance: c.kind === "paced" ? (c.pacing?.variance ?? 0) : 0 });
+
+/** Worst first: critical (incl. no data and spend with no budget), then over or under, then on track; ties by size of variance. */
+export function compareChannelPace(a: ChannelPace, b: ChannelPace): number {
+  if (!a.status !== !b.status) return a.status ? -1 : 1;
+  return worse(rank(a), rank(b));
+}
+
+/** The client row and header pill: its worst channel ("Critical · G −32%", "Critical · Rd no data") or "On track". */
+export function clientPace(channels: { channel: Channel; pace: ChannelPace }[]): ClientPace {
+  const paced = channels.filter((c) => c.pace.status);
+  if (!paced.length) {
+    const first = channels[0];
+    return { worst: null, tab: null, label: first ? first.pace.label : "No channels", tone: first ? first.pace.tone : "neutral" };
+  }
+  const w = [...paced].sort((a, b) => compareChannelPace(a.pace, b.pace))[0];
+  const s = w.pace.status!;
+  const tab = tabOf(s);
+  if (tab === "on_track") return { worst: w, tab, label: "On track", tone: "on-track" };
+  const short = CHANNEL_SHORT[w.channel];
+  const what =
+    w.pace.kind === "no_data" ? "no data" : w.pace.kind === "no_budget" ? "no budget" : w.pace.pacing?.criticalBecause === "forecast" ? forecastShare(w.pace.pacing) : formatVariance(w.pace.pacing?.variance ?? null);
+  return { worst: w, tab, label: `${PACE_LABELS[s]} · ${short} ${what}`, tone: w.pace.tone };
+}
+
+export type OverallPace = { spent: number; expected: number; budget: number; forecast: number; variance: number | null; status: PaceStatus; criticalBecause: "spend" | "forecast" | null; channels: number };
+
+/**
+ * The client page's Overall pace and Month-end forecast tiles: every paced channel added
+ * together (spend, expected, budget, forecast), judged by the same thresholds. Channels with
+ * nothing to pace, no data or no budget are left out, so the tiles never mix old figures in.
+ */
+export function overallPace(channels: ChannelPace[], t: Thresholds): OverallPace | null {
+  const ps = channels.filter((c) => c.kind === "paced" && c.pacing).map((c) => c.pacing!);
+  if (!ps.length) return null;
+  const add = (f: (p: Pacing) => number) => Math.round(ps.reduce((s, p) => s + Math.round(f(p) * 100), 0)) / 100;
+  const spent = add((p) => p.spent);
+  const expected = add((p) => p.expected);
+  const budget = add((p) => p.budget);
+  const forecast = add((p) => p.forecast);
+  const variance = expected > 0 ? (spent - expected) / expected : null;
+  const s = statusFor(variance, budget > 0 ? forecast / budget : null, t);
+  return { spent, expected, budget, forecast, variance, status: s.status, criticalBecause: s.because, channels: ps.length };
+}
+
+export const PACE_TONE = TONE;

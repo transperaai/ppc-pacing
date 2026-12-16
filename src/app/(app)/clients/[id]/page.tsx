@@ -14,6 +14,12 @@ import { Activity } from "./activity";
 import { Campaigns } from "./campaigns";
 import { PlanPacing, SOON } from "./plan-pacing";
 import { MuteDialog } from "./mute-dialog";
+import { clientThresholds, pacingWorld } from "@/server/pacing";
+import { forecastReading, formatVariance, monthOf } from "@/lib/pacing";
+import { overallPace, PACE_TONE, paceWords } from "@/lib/pacing-view";
+
+/** "$11.9k" / "$940". */
+const k = (n: number) => (Math.abs(n) >= 1000 ? `$${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k` : `$${Math.round(n).toLocaleString("en-AU")}`);
 
 function Lines({ client, lines, today, linked }: { client: Client; lines: ChannelDeal[]; today: string; linked: Set<string> }) {
   return (
@@ -88,10 +94,10 @@ const TABS = [
  * on the right; the four headline figures; then the five tabs in one card. Figures and tabs a
  * later ticket builds show a dashed placeholder naming it.
  */
-export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string }> }) {
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string; trend?: string }> }) {
   const user = await pageUserWith("board.view");
   const { id } = await params;
-  const { tab: asked, ch } = await searchParams;
+  const { tab: asked, ch, trend } = await searchParams;
   const tab = TABS.find((t) => t.id === asked && !("soon" in t))?.id ?? "plan";
   const deps = await supabaseDeps();
   const [client, all, deals, links] = await Promise.all([deps.clients.get(id), deps.clients.list(), deps.deals.list(), deps.linkedAccounts.list()]);
@@ -104,6 +110,12 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const history = await deps.changeLog.list({ clientIds: [client.id, ...mergedFrom.map((c) => c.id)], limit: 100 });
   const [mtd, openAlerts] = await Promise.all([monthToDate(deps, client.id), deps.alerts.list({ status: "open", clientId: client.id })]);
   const waiting = v.liveLines.filter((d) => lineState(client, d, { today, hasLinkedAccount: linked.has(d.id) }).waitingForData);
+  // Ticket #9: the pacing engine's figures for this client (the same ones the board shows).
+  const [world, t] = await Promise.all([pacingWorld(deps, { clientId: client.id }), clientThresholds(deps, client)]);
+  const pacing = world.clients[0] ?? null;
+  const overall = pacing ? overallPace(pacing.channels.map((x) => x.pace), t) : null;
+  const reading = overall ? forecastReading(overall.forecast, overall.budget, t) : null;
+  const monthEnd = new Date(`${monthOf(world.today).end}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 
   const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
   return (
@@ -113,7 +125,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         title={
           <span className={styles.headerPills}>
             {client.name} <ClientPill view={v} />
-            {v.active && <Pending title={SOON.pace}>Pace</Pending>}
+            {v.active && pacing && pacing.overall.worst && <Pill status={pacing.overall.tone}>{pacing.overall.label}</Pill>}
             {openAlerts.length > 0 && (
               <Link href={`/clients/${client.id}?tab=activity`} className={styles.alertLink}>
                 <Pill status="critical">{openAlerts.length} open alert{openAlerts.length === 1 ? "" : "s"}</Pill>
@@ -151,8 +163,24 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             value={<>{mtd.spent !== null ? money(Math.round(mtd.spent)) : "—"} <span className={styles.of}>/ {money(client.totalBudget)}</span></>}
             note={mtd.to ? `Month to date, to ${shortDay(mtd.to)}` : "Waiting for data"}
           />
-          <StatTile label="Overall pace" value={<Pending title={SOON.pace}>Pace</Pending>} note={<Pending title={SOON.plan}>Expected by today</Pending>} />
-          <StatTile label="Month-end forecast" value={<Pending title={SOON.forecast}>Forecast</Pending>} note={`of ${money(client.totalBudget)}`} />
+          <StatTile
+            label="Overall pace"
+            value={overall ? <Pill status={PACE_TONE[overall.status]}>{overall.status === "on_track" ? `On track ${formatVariance(overall.variance)}` : paceWords(overall)}</Pill> : "—"}
+            note={overall ? `Expected by today ${money(Math.round(overall.expected))}` : "Waiting for data"}
+          />
+          <StatTile
+            label="Month-end forecast"
+            value={overall ? <>{k(overall.forecast)} <span className={styles.of}>of {money(overall.budget)}</span></> : "—"}
+            note={
+              overall && reading
+                ? reading.kind === "over"
+                  ? `Heading ${money(Math.round(reading.by))} over by ${monthEnd}`
+                  : reading.kind === "under"
+                    ? `Heading ${money(Math.round(reading.by))} under by ${monthEnd}`
+                    : `On track to spend ${Math.round(reading.share * 100)}% by ${monthEnd}`
+                : `of ${money(client.totalBudget)}`
+            }
+          />
           <StatTile label="Main KPI" value={<Pending title={SOON.kpis}>Main KPI</Pending>} note={<Pending title={SOON.kpis}>Target</Pending>} />
         </div>
 
@@ -177,7 +205,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         {tab === "activity" && <Activity name={client.name} alerts={openAlerts} history={history} now={deps.now()} today={today} />}
 
         {tab === "plan" && <>
-        {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} linked={linked} />}
+        {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} linked={linked} pacing={pacing} changes={world.changes} trend={trend} />}
 
         <Collapsible title="From HubSpot" count={v.liveLines.length} description="Each channel deal as HubSpot holds it, how the app treats it, and the company record.">
         <div className={`${styles.grid} ${styles.inCollapsible}`}>

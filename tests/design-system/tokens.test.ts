@@ -17,7 +17,7 @@ describe("design tokens", () => {
   });
   it("components use tokens, not raw colours", () => {
     const dir = path.resolve(__dirname, "../../src/components/ui");
-    const files = ["button", "forms", "display", "overlay", "table", "page-header"].map((f) => readFileSync(path.join(dir, `${f}.module.css`), "utf8"));
+    const files = ["button", "forms", "display", "overlay", "table", "page-header", "trend-chart"].map((f) => readFileSync(path.join(dir, `${f}.module.css`), "utf8"));
     // White is allowed for the switch thumb only.
     expect(files.join("\n").match(/#[0-9a-fA-F]{3,6}\b/g)?.filter((h) => h.toLowerCase() !== "#fff") ?? []).toEqual([]);
   });

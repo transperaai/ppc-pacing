@@ -19,6 +19,7 @@ import {
   testPortalStore,
   testSeedStore,
   testWindsorStore,
+  budgetChangeStore,
   windsorAccountStore,
 } from "./records-supabase";
 import { TEST_MODE_KEY } from "@/lib/settings/catalogue";
@@ -178,5 +179,6 @@ export async function supabaseDeps(): Promise<Deps> {
     testPortal: portal,
     windsorAccounts: windsorAccountStore(db, testMode),
     testWindsor,
+    budgetChanges: budgetChangeStore(db, testMode),
   };
 }
