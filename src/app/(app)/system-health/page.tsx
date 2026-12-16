@@ -123,7 +123,7 @@ export default async function SystemHealthPage() {
             <div className={styles.section}>
               <h3 className={styles.sectionTitle}>Windsor daily load: choose what Windsor sends</h3>
               <p className={styles.muted}>
-                Runs the real 6:00 load on the seeded Google Ads, Meta, Microsoft and LinkedIn accounts. Pick an answer to see each data check stop the load, raise a No data alert and mark the old
+                Runs the real 6:00 load on the seeded accounts on all eight channels. Pick an answer to see each data check stop the load, raise a No data alert and mark the old
                 figures &quot;out of date&quot;. Load the normal figures first, so there are old figures to mark. Today is 15 Dec 2026 here, so the load reads to 14 Dec.
               </p>
               <TestModeButtons
