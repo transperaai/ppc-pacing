@@ -91,7 +91,7 @@ export function TeamTable({ users, meId }: { users: AppUser[]; meId: string }) {
                     onChange={(e) => {
                       const role = e.target.value as Role;
                       setPending((p) => ({ ...p, [u.id]: role }));
-                      void act(u.id, `/api/team/${u.id}`, "PATCH", { role }, `${display(u)} is now ${ROLE_LABELS[role] === "Admin" ? "an" : "a"} ${ROLE_LABELS[role]}`);
+                      void act(u.id, `/api/team/${u.id}`, "PATCH", { role }, `${display(u)} is now ${/^[AEIOU]/.test(ROLE_LABELS[role]) ? "an" : "a"} ${ROLE_LABELS[role]}`);
                     }}
                   >
                     {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
