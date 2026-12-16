@@ -57,6 +57,18 @@ export function seedDeals(c: SeedClient): PortalObject[] {
   }));
 }
 
+/**
+ * A fake portal saved before the deal stage became the status (16 Dec 2026) has a
+ * "ppc_status" label on each deal and no "dealstage". Read it as the matching stage, so
+ * an existing test world keeps its clients instead of every deal reading as Ended.
+ */
+export function withStage(props: Record<string, string | null>): Record<string, string | null> {
+  if (props[DEAL_PROPS.stage]) return props;
+  const legacy = (props.ppc_status ?? "Active").trim().toLowerCase();
+  const status = legacy === "paused" ? "paused" : legacy === "ended" ? "ended" : "active";
+  return { ...props, [DEAL_PROPS.stage]: TEST_STAGE_FOR[status] };
+}
+
 /** An SEO-only company: in HubSpot, but with no Performance Pipeline deal, so never a client. */
 export const SEO_ONLY: PortalObject[] = [
   {

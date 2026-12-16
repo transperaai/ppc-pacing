@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { clientView, lineState } from "@/lib/client-state";
 import type { Client, PpcStatus } from "@/lib/clients";
+import { withStage } from "@/lib/test-mode/fake-hubspot";
 import { DEAL_PROPERTY_LIST, parseChannel, stageStatuses, TEST_PIPELINE_STAGES } from "@/lib/hubspot/fields";
 import { SEED } from "@/lib/test-mode/seed";
 import { saveSetting } from "@/server/settings/handlers";
@@ -134,6 +135,14 @@ describe("scenario 2: a deal that isn't set up properly is flagged, not paced", 
       { id: "2547683776", label: "Paused", metadata: { isClosed: "false", probability: "0.5" } },
       { id: "122889350", label: "Contract sent", metadata: { isClosed: "false", probability: "0.9" } },
     ])).toEqual({ "122889351": "active", "122889352": "ended", "2547683776": "paused", "122889350": null });
+  });
+
+  it("a test portal saved before the stage change keeps its statuses", () => {
+    expect(withStage({ ppc_status: "Paused" }).dealstage).toBe("paused");
+    expect(withStage({ ppc_status: "Ended" }).dealstage).toBe("cancelled");
+    expect(withStage({ ppc_status: "Active" }).dealstage).toBe("closedwon");
+    expect(withStage({ ppc_status: null }).dealstage).toBe("closedwon");
+    expect(withStage({ dealstage: "closedlost", ppc_status: "Active" }).dealstage).toBe("closedlost");
   });
 
   it("never reads Amount (the agency retainer) as a budget", () => {
