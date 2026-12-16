@@ -497,8 +497,9 @@ export function changeWords(r: Pick<KpiReading, "kpi" | "shownWorseBy" | "shownA
   const up = KPIS[r.kpi].worse === "higher" ? w > 0 : w < 0;
   const arrow = pct === 0 ? "" : up ? "▲" : "▼";
   const against = r.shownAgainst === "target" ? "target" : "4-wk avg";
-  if (style === "word") return { text: pct === 0 ? "On target" : `${arrow}${pct}% ${w > 0 ? "worse" : "better"}`, good: w <= 0 };
-  return { text: `${arrow}${pct}% vs ${against}`, good: w <= 0 };
+  const good = pct === 0 || w <= 0;
+  if (style === "word") return { text: pct === 0 ? (r.shownAgainst === "target" ? "On target" : "Level with 4-wk avg") : `${arrow}${pct}% ${w > 0 ? "worse" : "better"}`, good };
+  return { text: `${arrow}${pct}% vs ${against}`, good };
 }
 
 /** The KPI alert's wording: "CPA $100.00 over the last 7 days vs target $80.00: 25% worse, 2 days in a row (15 conversions)." */
