@@ -1,4 +1,4 @@
-import { CHANNEL_REQUIRED, PERFORMANCE_MAX, type LoadLevel, type ProfiledChannel } from "./windsor";
+import { CAMPAIGN_ONLY_TYPES, CHANNEL_REQUIRED, type LoadLevel, type ProfiledChannel } from "./windsor";
 
 // The rules of the Windsor daily load (F-14, AC-01 to AC-03), as plain functions so
 // they're tested without a database. src/server/windsor/daily-load.ts runs them.
@@ -132,6 +132,9 @@ export type CommonRow = {
   lifetime_budget: number | null;
   shared_budget_id: string | null;
   frequency: number | null;
+  /** A lifetime budget's flight (first and last day), where the platform reports it. */
+  budget_start: string | null;
+  budget_end: string | null;
 };
 
 const n = (v: unknown) => (v === null || v === undefined || v === "" ? 0 : Number(v));
@@ -144,6 +147,21 @@ const budget = (v: unknown, divideBy = 1) => {
   return x === null || x === 0 ? null : cents(x / divideBy);
 };
 
+/** The date part of a platform timestamp ("2026-12-01 00:00:00", "2026-12-01T00:00:00Z"), or null. */
+const dateOf = (v: unknown) => {
+  const t = text(v);
+  return t && /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : null;
+};
+
+/** Split one budget figure into daily or lifetime by its mode text: anything naming TOTAL or LIFETIME is lifetime, DAY or DAILY is daily, anything else (unlimited, CBO) is none. */
+function byMode(amount: number | null, mode: unknown): { daily: number | null; lifetime: number | null } {
+  const m = String(mode ?? "").toUpperCase();
+  if (amount === null) return { daily: null, lifetime: null };
+  if (/TOTAL|LIFETIME/.test(m)) return { daily: null, lifetime: amount };
+  if (/DAY|DAILY/.test(m)) return { daily: amount, lifetime: null };
+  return { daily: null, lifetime: null };
+}
+
 /**
  * Map a raw Windsor row to the common shape.
  * - Google: budget_amount is the campaign's budget for the whole requested range, so it's divided by the range's days.
@@ -153,6 +171,15 @@ const budget = (v: unknown, divideBy = 1) => {
  *   Impression share lost to budget arrives as a percentage (0 to 100) and is stored as a share (0 to 1), like Google's.
  * - LinkedIn: the campaign level is Windsor's campaign group, the ad set level is Windsor's campaign,
  *   and the ad level is the creative. LinkedIn has no conversion value in Windsor.
+ * - TikTok: campaign_budget / budget with their budget modes (daily, dynamic daily, lifetime, unlimited).
+ *   Smart+ campaigns keep their automation type, so they're stored at campaign level only. A lifetime
+ *   budget's flight is the ad group's schedule. Conversions are the optimisation events; value is website purchases.
+ * - Pinterest: the ad group budget is daily or lifetime by ad_group_budget_type; a CBO campaign's budget is
+ *   its daily or lifetime spend cap. The ad level is the pin promotion (a Pinterest ad is a promoted Pin).
+ * - Reddit: a CBO campaign's budget arrives in micros (divided by 1,000,000); an ad group's is already in
+ *   currency. DAILY or LIFETIME in the goal type says which. Conversions are purchases plus leads (clicks and views).
+ * - ChatGPT ads: a campaign's optional daily or lifetime spend limit is its budget; ad groups have none.
+ *   No currency is sent, so the row's currency is null and the currency check can't run.
  */
 export function toCommonRow(channel: ProfiledChannel, r: Row, level: LoadLevel, rangeDays: number): CommonRow {
   const base = {
@@ -183,6 +210,8 @@ export function toCommonRow(channel: ProfiledChannel, r: Row, level: LoadLevel, 
       lifetime_budget: below ? budget(r.adset_lifetime_budget, 100) : budget(r.campaign_lifetime_budget),
       shared_budget_id: null,
       frequency: orNull(r.frequency),
+      budget_start: null,
+      budget_end: null,
     };
   }
   if (channel === "microsoft") {
@@ -206,6 +235,8 @@ export function toCommonRow(channel: ProfiledChannel, r: Row, level: LoadLevel, 
       lifetime_budget: null,
       shared_budget_id: below ? null : text(r.budget_id),
       frequency: null,
+      budget_start: null,
+      budget_end: null,
     };
   }
   if (channel === "linkedin") {
@@ -228,6 +259,111 @@ export function toCommonRow(channel: ProfiledChannel, r: Row, level: LoadLevel, 
       lifetime_budget: below ? budget(r.campaign_total_budget_amount) : budget(r.campaign_group_total_budget),
       shared_budget_id: null,
       frequency: orNull(r.average_frequency),
+      budget_start: null,
+      budget_end: null,
+    };
+  }
+  if (channel === "tiktok") {
+    const camp = byMode(budget(r.campaign_budget), r.campaign_budget_mode);
+    const group = byMode(budget(r.budget), r.ad_group_budget_mode);
+    const own = below ? group : camp;
+    const smartPlus = String(r.campaign_automation_type ?? "").toUpperCase() === "UPGRADED_SMART_PLUS";
+    return {
+      ...base,
+      currency: text(r.currency),
+      campaign_id: String(r.campaign_id),
+      campaign: String(r.campaign ?? ""),
+      campaign_type: smartPlus ? "UPGRADED_SMART_PLUS" : text(r.objective_type),
+      campaign_status: text(r.campaign_operation_status),
+      ad_group_id: below ? text(r.ad_group_id) : null,
+      ad_group_name: below ? text(r.ad_group_name) : null,
+      ad_group_status: below ? text(r.adgroup_status) : null,
+      ad_id: level === "ad" ? text(r.ad_id) : null,
+      ad_name: level === "ad" ? text(r.ad_name) : null,
+      conversions: n(r.conversions),
+      conversion_value: n(r.total_complete_payment_rate),
+      budget_lost_impression_share: null,
+      daily_budget: own.daily,
+      lifetime_budget: own.lifetime,
+      shared_budget_id: null,
+      frequency: orNull(r.frequency),
+      budget_start: below ? dateOf(r.schedule_start_time) : null,
+      budget_end: below ? dateOf(r.schedule_end_time) : null,
+    };
+  }
+  if (channel === "pinterest") {
+    const group = String(r.ad_group_budget_type ?? "").toUpperCase() === "CBO_ADGROUP" ? { daily: null, lifetime: null } : byMode(budget(r.ad_group_budget), r.ad_group_budget_type);
+    return {
+      ...base,
+      currency: text(r.currency),
+      campaign_id: String(r.campaign_id),
+      campaign: String(r.campaign_name ?? ""),
+      campaign_type: text(r.campaign_objective),
+      campaign_status: text(r.campaign_status),
+      ad_group_id: below ? text(r.ad_group_id) : null,
+      ad_group_name: below ? text(r.ad_group_name) : null,
+      ad_group_status: below ? text(r.ad_group_status) : null,
+      ad_id: level === "ad" ? text(r.pin_promotion_id) : null,
+      ad_name: level === "ad" ? text(r.pin_promotion_name) : null,
+      conversions: n(r.total_conversions),
+      conversion_value: n(r.total_conversions_value),
+      budget_lost_impression_share: null,
+      daily_budget: below ? group.daily : budget(r.campaign_daily_spend_cap),
+      lifetime_budget: below ? group.lifetime : budget(r.campaign_lifetime_spend_cap),
+      shared_budget_id: null,
+      frequency: orNull(r.frequency),
+      budget_start: below ? null : dateOf(r.campaign_start_time),
+      budget_end: below ? null : dateOf(r.campaign_end_time),
+    };
+  }
+  if (channel === "reddit") {
+    const cbo = r.campaign_is_campaign_budget_optimization === true || String(r.campaign_is_campaign_budget_optimization).toLowerCase() === "true";
+    const own = below ? byMode(budget(r.ad_group_budget), r.ad_group_goal_type) : cbo ? byMode(budget(r.campaign_goal_value, 1_000_000), r.campaign_goal_type) : { daily: null, lifetime: null };
+    return {
+      ...base,
+      currency: text(r.account_currency),
+      campaign_id: String(r.campaign_id),
+      campaign: String(r.campaign_name ?? ""),
+      campaign_type: text(r.campaign_objective),
+      campaign_status: text(r.campaign_configured_status),
+      ad_group_id: below ? text(r.ad_group_id) : null,
+      ad_group_name: below ? text(r.ad_group_name) : null,
+      ad_group_status: below ? text(r.ad_group_configured_status) : null,
+      ad_id: level === "ad" ? text(r.ad_id) : null,
+      ad_name: level === "ad" ? text(r.ad_name) : null,
+      conversions: n(r.conversion_purchase_clicks) + n(r.conversion_purchase_views) + n(r.conversion_lead_clicks) + n(r.conversion_lead_views),
+      conversion_value: n(r.purchase_total_value),
+      budget_lost_impression_share: null,
+      daily_budget: own.daily,
+      lifetime_budget: own.lifetime,
+      shared_budget_id: null,
+      frequency: orNull(r.frequency),
+      budget_start: null,
+      budget_end: null,
+    };
+  }
+  if (channel === "chatgpt") {
+    return {
+      ...base,
+      currency: null,
+      campaign_id: String(r.campaign_id),
+      campaign: String(r.campaign ?? ""),
+      campaign_type: null,
+      campaign_status: text(r.campaign_status),
+      ad_group_id: below ? text(r.ad_group_id) : null,
+      ad_group_name: below ? text(r.ad_group) : null,
+      ad_group_status: below ? text(r.ad_group_status) : null,
+      ad_id: level === "ad" ? text(r.ad_id) : null,
+      ad_name: level === "ad" ? text(r.ad) : null,
+      conversions: n(r.conversions),
+      conversion_value: n(r.order_created_attributed_sales),
+      budget_lost_impression_share: null,
+      daily_budget: below ? null : budget(r.campaign_budget_daily),
+      lifetime_budget: below ? null : budget(r.campaign_budget_lifetime),
+      shared_budget_id: null,
+      frequency: null,
+      budget_start: below ? null : dateOf(r.campaign_start_time),
+      budget_end: below ? null : dateOf(r.campaign_end_time),
     };
   }
   // Google Ads.
@@ -251,6 +387,8 @@ export function toCommonRow(channel: ProfiledChannel, r: Row, level: LoadLevel, 
     lifetime_budget: null,
     shared_budget_id: null,
     frequency: null,
+    budget_start: null,
+    budget_end: null,
   };
 }
 
@@ -286,14 +424,17 @@ export type MetricRow = {
   lifetimeBudget: number | null;
   /** Microsoft: campaigns with the same id share one daily budget, counted once. */
   sharedBudgetId: string | null;
-  /** Average times each person saw the ads that day (Meta, LinkedIn). */
+  /** Average times each person saw the ads that day (Meta, LinkedIn, TikTok, Pinterest, Reddit). */
   frequency: number | null;
+  /** A lifetime budget's flight, first and last day, where the platform reports it (TikTok, Pinterest, ChatGPT ads). */
+  budgetStart: string | null;
+  budgetEnd: string | null;
 };
 
 /**
  * Turn common rows into stored rows, keyed account + day + level + entity. Rows with
  * the same key are added together (so a key appears once and a re-run overwrites it).
- * Performance Max is kept at campaign level only.
+ * Performance Max and TikTok Smart+ are kept at campaign level only.
  */
 export function toMetricRows(
   rows: CommonRow[],
@@ -302,7 +443,7 @@ export function toMetricRows(
   const out = new Map<string, MetricRow>();
   for (const r of rows) {
     if (r.account_id !== o.accountId) continue;
-    if (o.level !== "campaign" && r.campaign_type === PERFORMANCE_MAX) continue;
+    if (o.level !== "campaign" && (CAMPAIGN_ONLY_TYPES as readonly (string | null)[]).includes(r.campaign_type)) continue;
     const entityId = String(o.level === "campaign" ? r.campaign_id : o.level === "ad_group" ? r.ad_group_id : r.ad_id);
     const key = `${r.date}|${entityId}`;
     const prev = out.get(key);
@@ -334,6 +475,8 @@ export function toMetricRows(
       lifetimeBudget: r.lifetime_budget,
       sharedBudgetId: r.shared_budget_id,
       frequency: r.frequency,
+      budgetStart: r.budget_start,
+      budgetEnd: r.budget_end,
     };
     out.set(key, row);
   }
@@ -392,4 +535,59 @@ export function channelDailyBudget(rows: Pick<MetricRow, "level" | "campaignId" 
     }
   }
   return { daily: cents(daily), lifetimeCount };
+}
+
+/** A lifetime budget's days, first to last inclusive, or null when the flight isn't known. */
+export function flightDays(start: string | null, end: string | null): number | null {
+  if (!start || !end || end < start) return null;
+  return daysBetween(start, end);
+}
+
+/** A lifetime budget spread evenly over its flight, to the cent; null when the flight isn't known. */
+export function perDayEquivalent(lifetime: number | null, start: string | null, end: string | null): number | null {
+  const days = flightDays(start, end);
+  return lifetime === null || days === null ? null : cents(lifetime / days);
+}
+
+/**
+ * A campaign's lifetime flight from its ad groups' schedules (TikTok sets the schedule on the
+ * ad group): the earliest start and the latest end. Campaign rows without their own flight
+ * take it from their ad groups, so the screen can show a per-day equivalent.
+ */
+export function fillCampaignFlights(rows: MetricRow[]): MetricRow[] {
+  return rows.map((r) => {
+    if (r.level !== "campaign" || r.budgetStart || r.lifetimeBudget === null) return r;
+    const kids = rows.filter((g) => g.level === "ad_group" && g.accountId === r.accountId && g.campaignId === r.campaignId && g.budgetStart && g.budgetEnd);
+    if (kids.length === 0) return r;
+    return { ...r, budgetStart: kids.map((k) => k.budgetStart!).sort()[0], budgetEnd: kids.map((k) => k.budgetEnd!).sort().at(-1)! };
+  });
+}
+
+/**
+ * Where a channel's pacing budget comes from (ticket #7, F-14, F-20). "platform": the ad
+ * platform has budgets (or spend limits) set, so budget suggestions can work from them.
+ * "hubspot_only": nothing is set in the platform (ChatGPT ads with no spend limit), so
+ * pacing compares HubSpot's Client Channel Budget with spend and suggestions are switched
+ * off for the channel ("not available for this channel").
+ */
+export type BudgetBasis = "platform" | "hubspot_only";
+
+export function budgetBasis(rows: Pick<MetricRow, "level" | "campaignId" | "dailyBudget" | "lifetimeBudget" | "sharedBudgetId">[]): BudgetBasis {
+  const b = channelDailyBudget(rows);
+  return b.daily > 0 || b.lifetimeCount > 0 ? "platform" : "hubspot_only";
+}
+
+/** Whether budget suggestions (ticket #19) can be made for a channel's rows on one day. */
+export const suggestionsAvailable = (rows: Parameters<typeof budgetBasis>[0]) => budgetBasis(rows) === "platform";
+
+/**
+ * The pacing line for a channel paced on HubSpot's budget alone: the month's budget spread
+ * evenly over the month's days, against spend to date. Expected to date = budget × days
+ * elapsed ÷ days in the month (the same straight line ticket #9 uses for every channel).
+ */
+export function hubspotPacingLine(monthlyBudget: number, spentToDate: number, throughDate: string) {
+  const [y, m, d] = throughDate.split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const expected = cents((monthlyBudget * d) / daysInMonth);
+  return { budget: monthlyBudget, spent: cents(spentToDate), expected, daysElapsed: d, daysInMonth, ratio: expected > 0 ? spentToDate / expected : null };
 }

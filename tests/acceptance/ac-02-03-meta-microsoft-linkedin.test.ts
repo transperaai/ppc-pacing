@@ -49,7 +49,9 @@ describe("AC-02 · scenario 1: Meta, Microsoft and LinkedIn load like Google", (
     const { run, results } = await runDailyLoad(deps, { userId: null });
     expect(run.result).toBe("succeeded");
     const easy = results.filter((r) => r.clientId === EASYAML.id);
+    // Ticket #7 added easyaml.com's ChatGPT ads to the load, so all five channels load.
     expect(easy.map((r) => [r.channel, r.state]).sort()).toEqual([
+      ["chatgpt", "ok"],
       ["google_ads", "ok"],
       ["linkedin", "ok"],
       ["meta", "ok"],
@@ -240,7 +242,7 @@ describe("AC-03 · scenario 4: a failure on one channel leaves the others runnin
     expect(run.result).toBe("failed");
     expect(run.message).toContain("No data for easyaml.com Meta");
     const easy = Object.fromEntries(results.filter((r) => r.clientId === EASYAML.id).map((r) => [r.channel, r.state]));
-    expect(easy).toEqual({ google_ads: "ok", meta: "no_data", microsoft: "ok", linkedin: "ok" });
+    expect(easy).toEqual({ google_ads: "ok", meta: "no_data", microsoft: "ok", linkedin: "ok", chatgpt: "ok" });
     // Only that one client channel stopped; the other Meta clients loaded.
     expect(results.filter((r) => r.state === "no_data").map((r) => `${r.clientName} ${r.channel}`)).toEqual(["easyaml.com meta"]);
     const alerts = await deps.alerts.list({ status: "open" });

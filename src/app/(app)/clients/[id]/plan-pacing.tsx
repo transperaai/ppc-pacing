@@ -5,12 +5,13 @@ import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { agencyToday, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
-import { addDays, feedLabel } from "@/lib/windsor-load";
+import { addDays, budgetBasis, feedLabel, hubspotPacingLine } from "@/lib/windsor-load";
 import type { Deps } from "@/server/deps";
 import { loadToday } from "@/server/windsor/daily-load";
 import styles from "./client.module.css";
 
 const money = (n: number) => `$${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`;
+const moneyCents = (n: number) => `$${n.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const sum = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x * 100, 0)) / 100;
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -35,7 +36,7 @@ export const SOON = {
 export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; client: Client; deals: ChannelDeal[]; linked: ReadonlySet<string> }) {
   const today = await loadToday(deps);
   const yesterday = addDays(today, -1);
-  const [feeds, rows, alerts] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, `${yesterday.slice(0, 8)}01`), deps.alerts.list({ status: "open", clientId: client.id })]);
+  const [feeds, rows, alerts, links] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, `${yesterday.slice(0, 8)}01`), deps.alerts.list({ status: "open", clientId: client.id }), deps.linkedAccounts.list()]);
   const lines = deals.filter((d) => d.clientId === client.id && d.channel).sort((a, b) => (b.monthlyBudget ?? 0) - (a.monthlyBudget ?? 0));
   const total = client.totalBudget ?? 0;
   const allocated = sum(lines.map((d) => d.monthlyBudget ?? 0));
@@ -97,6 +98,9 @@ export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; 
             const last7 = [...new Set(own.map((r) => r.date))].sort().slice(-7);
             const perDay = last7.length ? sum(own.filter((r) => last7.includes(r.date)).map((r) => r.spend)) / last7.length : null;
             const newest = own.map((r) => r.date).sort().at(-1);
+            // Ticket #7: a channel with no budget set in the platform (ChatGPT ads with no spend limit) paces on HubSpot's budget alone.
+            const hubspotOnly = newest !== undefined && budgetBasis(rows.filter((r) => r.dealId === d.id && r.date === newest)) === "hubspot_only";
+            const line = hubspotOnly && spent !== null && newest ? hubspotPacingLine(budget, spent, newest) : null;
             return (
               <Card key={d.id} as="div" className={styles.block}>
                 <div className={styles.blockTop}>
@@ -127,7 +131,9 @@ export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; 
                 {spent === null ? (
                   nothing ? null : <p className={styles.muted}>
                     {feed.label === "Waiting for data"
-                      ? "Waiting for data: spend shows here after the first 6:00 load once the Windsor account is linked."
+                      ? links.some((l) => l.dealId === d.id)
+                        ? "Waiting for data: the Windsor account is linked, and spend shows here after the next 6:00 load."
+                        : "Waiting for data: spend shows here after the first 6:00 load once the Windsor account is linked."
                       : "No spend has loaded for this channel yet."}
                   </p>
                 ) : (
@@ -139,6 +145,13 @@ export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; 
                       <span className={styles.muted}> · </span>
                       <Pending title={SOON.plan}>Ahead / behind plan</Pending>
                     </div>
+                    {line && newest && (
+                      <Notice tone="info">
+                        <strong>Paced on the HubSpot budget only.</strong> {CHANNEL_LABELS[d.channel!]} has no budget or spend limit set in the platform, so this line compares
+                        HubSpot&apos;s {money(budget)} a month with spend: {moneyCents(line.expected)} expected by {day(newest)} ({line.daysElapsed} of {line.daysInMonth} days), {moneyCents(line.spent)} spent.
+                        Budget suggestions are not available for this channel.
+                      </Notice>
+                    )}
                   </>
                 )}
                 <div className={styles.blockKpis}>

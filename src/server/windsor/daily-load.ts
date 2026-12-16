@@ -8,6 +8,7 @@ import {
   checkAccount,
   checkResponse,
   daysBetween,
+  fillCampaignFlights,
   isRetryLater,
   loadWindow,
   melbourneToday,
@@ -24,7 +25,7 @@ import { checkWindsorAccounts } from "./accounts";
 
 // The 6:00 Windsor load (F-14, AC-01 to AC-03). Ticket #5 built it for Google Ads;
 // ticket #6 adds Meta, Microsoft and LinkedIn with their own fields (src/lib/windsor.ts),
-// and ticket #7 adds the rest. Each channel is loaded on its own, so one failing
+// and ticket #7 adds TikTok, Pinterest, Reddit and ChatGPT ads, so all eight channels load. Each channel is loaded on its own, so one failing
 // leaves the others running.
 //
 // For each channel: one Windsor call per level (campaign, ad group, ad) for all the
@@ -164,7 +165,7 @@ async function loadChannel(deps: Deps, channel: ProfiledChannel, run: Run, o: Lo
 
     if (!failure) {
       // Store only accounts whose currency matches; the rest of the channel waits for setup.
-      goodRows = await deps.metrics.upsert(rows.get(t.deal.id) ?? [], run.id);
+      goodRows = await deps.metrics.upsert(fillCampaignFlights(rows.get(t.deal.id) ?? []), run.id);
     }
 
     if (failure) {

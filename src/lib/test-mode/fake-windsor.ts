@@ -140,6 +140,15 @@ const LINKEDIN_CAMPAIGN_GROUPS: Record<string, string> = { "508812374": "AML Com
 /** Ticket #6 scenario 3: easyaml.com's Meta ad set whose budget arrives as 15000 (cents), $150.00/day. */
 export const META_CENTS_SCENARIO = { accountId: "act_3076451928", campaign: "Lead Gen - AU Accountants", adSet: "AU Accountants - Broad", cents: 15000 };
 
+/** Ticket #7 scenario 3: MUJI's TikTok campaign with a $1,500 lifetime budget over 30 days (1 to 30 Dec), $50.00 a day. */
+export const TIKTOK_LIFETIME_SCENARIO = { accountId: "7301855302167", campaign: "Christmas Gifting", lifetime: 1500, start: "2026-12-01", end: "2026-12-30" };
+
+/** TikTok Smart+ campaigns (TikTok automates their ad groups and ads): Bargain Car Rentals' awareness campaign. */
+const TIKTOK_SMART_PLUS: Record<string, string> = { "7301844291056": "Summer Awareness" };
+
+/** ChatGPT ads spend limits per account: easyaml.com sets none (ticket #7 scenario 2); Leaselab caps its campaign per day. */
+const CHATGPT_DAILY_LIMIT: Record<string, boolean> = { oa_leaselab_01: true };
+
 /** Microsoft shared budgets: Aussie Buckets' two campaigns draw on one daily budget. */
 const BING_SHARED_BUDGETS: Record<string, { id: string; daily: number }> = { B013572468: { id: "86420013", daily: 40 } };
 
@@ -175,10 +184,19 @@ function tree(connector: string, a: Account): Node[] {
     const short = (name: string) => name.split(" - ")[/^Lead Gen/.test(name) ? 1 : 0];
     return a.campaigns.map((name) => ({ name, children: META_AD_SETS.map((g) => ({ key: g, name: `${short(name)} - ${g}` })) }));
   }
+  if (OWN_AD_GROUPS[connector]) return a.campaigns.map((name) => ({ name, children: OWN_AD_GROUPS[connector].map((g) => ({ key: g, name: g })) }));
   return a.campaigns.map((name) => ({ name, children: AD_GROUPS.map((g) => ({ key: g, name: `${name.replace(/^\w+ - /, "")} - ${g}` })) }));
 }
 
-const ADS_FOR: Record<string, string[]> = { facebook: META_ADS, linkedin: LINKEDIN_CREATIVES };
+const ADS_FOR: Record<string, string[]> = {
+  facebook: META_ADS,
+  linkedin: LINKEDIN_CREATIVES,
+  tiktok: ["In-feed video A", "Spark post B"],
+  pinterest: ["Promoted Pin - Lounge", "Promoted Pin - Kitchen"],
+  reddit: ["Conversation ad A", "Conversation ad B"],
+  openai_ads: ["Answer card A", "Answer card B"],
+};
+const OWN_AD_GROUPS: Record<string, string[]> = { tiktok: ["Broad 18-44", "Interest - Gifting"], pinterest: ["Interest - Home decor", "Keywords - Living room"], reddit: ["Subreddit targeting", "Interest targeting"], openai_ads: ["Compliance questions", "Comparison questions"] };
 
 /** A row as Windsor's connector names it. Only the fields the request asks for are sent (see pick). */
 export type ConnectorRow = Record<string, string | number>;
@@ -275,7 +293,100 @@ function named(connector: string, f: Facts): ConnectorRow {
     if (f.ad) Object.assign(out, { creative_id: f.ad.id, creative_name: f.ad.name });
     return out;
   }
-  // Google Ads (and, until ticket #7, the other connectors).
+  if (connector === "tiktok") {
+    const life = a.accountId === TIKTOK_LIFETIME_SCENARIO.accountId && f.top.name === TIKTOK_LIFETIME_SCENARIO.campaign;
+    const smart = TIKTOK_SMART_PLUS[a.accountId] === f.top.name;
+    // CBO: the lifetime scenario, Smart+ and "Spark Ads - UGC" set the budget on the campaign; the rest on each ad group.
+    const cbo = life || smart || /UGC/.test(f.top.name);
+    Object.assign(out, {
+      currency: a.currency,
+      campaign_id: f.topId,
+      campaign: f.top.name,
+      campaign_operation_status: "ENABLE",
+      objective_type: /Awareness/.test(f.top.name) ? "REACH" : "WEB_CONVERSIONS",
+      campaign_automation_type: smart ? "UPGRADED_SMART_PLUS" : "MANUAL",
+      campaign_budget: life ? TIKTOK_LIFETIME_SCENARIO.lifetime : cbo ? f.topDailyBudget : 0,
+      campaign_budget_mode: life ? "BUDGET_MODE_TOTAL" : cbo ? "BUDGET_MODE_DAY" : "BUDGET_MODE_INFINITE",
+      conversions: m.conversions,
+      total_complete_payment_rate: m.conversion_value,
+      frequency: f.frequency,
+    });
+    if (f.child) {
+      Object.assign(out, {
+        ad_group_id: f.child.id,
+        ad_group_name: f.child.name,
+        adgroup_status: "ENABLE",
+        // Under a CBO campaign TikTok reports the ad group as unlimited.
+        budget: cbo ? 0 : f.child.dailyBudget,
+        ad_group_budget_mode: cbo ? "BUDGET_MODE_INFINITE" : "BUDGET_MODE_DAY",
+        schedule_start_time: life ? `${TIKTOK_LIFETIME_SCENARIO.start} 00:00:00` : "2026-11-01 00:00:00",
+        schedule_end_time: life ? `${TIKTOK_LIFETIME_SCENARIO.end} 23:59:59` : "",
+      });
+    }
+    if (f.ad) Object.assign(out, { ad_id: f.ad.id, ad_name: f.ad.name });
+    return out;
+  }
+  if (connector === "pinterest") {
+    Object.assign(out, {
+      currency: a.currency,
+      campaign_id: f.topId,
+      campaign_name: f.top.name,
+      campaign_status: "RUNNING",
+      campaign_objective: "CONSIDERATION",
+      // Budgets on each ad group, so the campaign has no spend cap.
+      campaign_daily_spend_cap: 0,
+      campaign_lifetime_spend_cap: 0,
+      campaign_start_time: "2026-11-01 00:00:00",
+      campaign_end_time: "",
+      total_conversions: m.conversions,
+      total_conversions_value: m.conversion_value,
+      frequency: f.frequency,
+    });
+    if (f.child) Object.assign(out, { ad_group_id: f.child.id, ad_group_name: f.child.name, ad_group_status: "ACTIVE", ad_group_budget: f.child.dailyBudget, ad_group_budget_type: "DAILY" });
+    if (f.ad) Object.assign(out, { pin_promotion_id: f.ad.id, pin_promotion_name: f.ad.name });
+    return out;
+  }
+  if (connector === "reddit") {
+    // Campaign budget optimisation: a daily campaign budget, in micros; ad groups carry none.
+    Object.assign(out, {
+      account_currency: a.currency,
+      campaign_id: f.topId,
+      campaign_name: f.top.name,
+      campaign_configured_status: "ACTIVE",
+      campaign_objective: "CONVERSIONS",
+      campaign_is_campaign_budget_optimization: true,
+      campaign_goal_type: "DAILY_SPEND",
+      campaign_goal_value: f.topDailyBudget * 1_000_000,
+      conversion_purchase_clicks: m.conversions,
+      conversion_purchase_views: 0,
+      conversion_lead_clicks: 0,
+      conversion_lead_views: 0,
+      purchase_total_value: m.conversion_value,
+      frequency: f.frequency,
+    });
+    if (f.child) Object.assign(out, { ad_group_id: f.child.id, ad_group_name: f.child.name, ad_group_configured_status: "ACTIVE", ad_group_budget: 0, ad_group_goal_type: "" });
+    if (f.ad) Object.assign(out, { ad_id: f.ad.id, ad_name: f.ad.name });
+    return out;
+  }
+  if (connector === "openai_ads") {
+    // No currency field; spend limits are optional and empty when not set.
+    const limited = CHATGPT_DAILY_LIMIT[a.accountId];
+    Object.assign(out, {
+      campaign_id: f.topId,
+      campaign: f.top.name,
+      campaign_status: "ACTIVE",
+      campaign_budget_daily: limited ? f.topDailyBudget : "",
+      campaign_budget_lifetime: "",
+      campaign_start_time: "2026-11-15T00:00:00Z",
+      campaign_end_time: "",
+      conversions: m.conversions,
+      order_created_attributed_sales: m.conversion_value,
+    });
+    if (f.child) Object.assign(out, { ad_group_id: f.child.id, ad_group: f.child.name, ad_group_status: "ACTIVE" });
+    if (f.ad) Object.assign(out, { ad_id: f.ad.id, ad: f.ad.name });
+    return out;
+  }
+  // Google Ads.
   Object.assign(out, {
     currency: a.currency,
     account_currency_code: a.currency,
@@ -298,7 +409,7 @@ function rowsFor(connector: string, a: Account, from: string, to: string, level:
   const rangeDays = days(from, to).length;
   const nodes = tree(connector, a);
   const topNames = nodes.map((n) => n.name);
-  const google = !["facebook", "bing", "linkedin"].includes(connector);
+  const google = connector === "google_ads";
   const rows: ConnectorRow[] = [];
   const metrics = (cents: number, key: string) => {
     const r = rng(hash(key));
@@ -380,6 +491,7 @@ function pick(rows: ConnectorRow[], fields: string[] | null): unknown[] {
 const LEVEL_FIELDS: Record<string, { ad: string; group: string }> = {
   facebook: { ad: "ad_id", group: "adset_id" },
   linkedin: { ad: "creative_id", group: "campaign_id" },
+  pinterest: { ad: "pin_promotion_id", group: "ad_group_id" },
 };
 
 const addDays = (d: string, n: number) => {
