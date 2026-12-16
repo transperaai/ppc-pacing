@@ -209,7 +209,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                   </li>
                   <li>
                     <span className={styles.stepDot}>2</span>
-                    <span>Link the Windsor ad accounts<SubText>{waiting.map((d) => CHANNEL_LABELS[d.channel!]).join(", ")} (a later update)</SubText></span>
+                    <span>Link the Windsor ad accounts<SubText>{waiting.map((d) => CHANNEL_LABELS[d.channel!]).join(", ")}</SubText></span>
                   </li>
                   <li>
                     <span className={styles.stepDot}>3</span>

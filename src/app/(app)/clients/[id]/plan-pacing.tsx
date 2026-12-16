@@ -3,7 +3,7 @@ import { Button, Card, ChannelIcon, Notice, Pending, Pill, ProgressBar, SplitBar
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
-import { addDays, feedLabel } from "@/lib/windsor-load";
+import { addDays, budgetBasis, feedLabel, hubspotPacingLine } from "@/lib/windsor-load";
 import type { Deps } from "@/server/deps";
 import { loadToday } from "@/server/windsor/daily-load";
 import styles from "./client.module.css";
@@ -93,6 +93,9 @@ export async function PlanPacing({ deps, client, deals }: { deps: Deps; client: 
             const last7 = [...new Set(own.map((r) => r.date))].sort().slice(-7);
             const perDay = last7.length ? sum(own.filter((r) => last7.includes(r.date)).map((r) => r.spend)) / last7.length : null;
             const newest = own.map((r) => r.date).sort().at(-1);
+            // Ticket #7: a channel with no budget set in the platform (ChatGPT ads with no spend limit) paces on HubSpot's budget alone.
+            const hubspotOnly = newest !== undefined && budgetBasis(rows.filter((r) => r.dealId === d.id && r.date === newest)) === "hubspot_only";
+            const line = hubspotOnly && spent !== null && newest ? hubspotPacingLine(budget, spent, newest) : null;
             return (
               <Card key={d.id} as="div" className={styles.block}>
                 <div className={styles.blockTop}>
@@ -124,6 +127,13 @@ export async function PlanPacing({ deps, client, deals }: { deps: Deps; client: 
                       <span className={styles.muted}> · </span>
                       <Pending title={SOON.plan}>Ahead / behind plan</Pending>
                     </div>
+                    {line && newest && (
+                      <Notice tone="info">
+                        <strong>Paced on the HubSpot budget only.</strong> {CHANNEL_LABELS[d.channel!]} has no budget or spend limit set in the platform, so this line compares
+                        HubSpot&apos;s {money(budget)} a month with spend: {money(line.expected)} expected by {day(newest)} ({line.daysElapsed} of {line.daysInMonth} days), {money(line.spent)} spent.
+                        Budget suggestions are not available for this channel.
+                      </Notice>
+                    )}
                   </>
                 )}
                 <div className={styles.blockKpis}>
