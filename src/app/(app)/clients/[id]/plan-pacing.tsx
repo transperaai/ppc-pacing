@@ -9,6 +9,7 @@ import { loadToday } from "@/server/windsor/daily-load";
 import styles from "./client.module.css";
 
 const money = (n: number) => `$${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`;
+const moneyCents = (n: number) => `$${n.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const sum = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x * 100, 0)) / 100;
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -130,7 +131,7 @@ export async function PlanPacing({ deps, client, deals }: { deps: Deps; client: 
                     {line && newest && (
                       <Notice tone="info">
                         <strong>Paced on the HubSpot budget only.</strong> {CHANNEL_LABELS[d.channel!]} has no budget or spend limit set in the platform, so this line compares
-                        HubSpot&apos;s {money(budget)} a month with spend: {money(line.expected)} expected by {day(newest)} ({line.daysElapsed} of {line.daysInMonth} days), {money(line.spent)} spent.
+                        HubSpot&apos;s {money(budget)} a month with spend: {moneyCents(line.expected)} expected by {day(newest)} ({line.daysElapsed} of {line.daysInMonth} days), {moneyCents(line.spent)} spent.
                         Budget suggestions are not available for this channel.
                       </Notice>
                     )}

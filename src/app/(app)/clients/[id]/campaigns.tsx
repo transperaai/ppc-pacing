@@ -141,17 +141,25 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
         </Notice>
       )}
 
-      <Card title={`${label} daily budgets`} description={`Do the budgets set in ${label} add up to what this channel needs per day to land on plan?`}>
-        <div className={styles.budgetHead}>
-          <Pending title={SOON_NEEDED}>Too high / too low, and by how much</Pending>
-        </div>
-        <p className={styles.budgetLine}>
-          To land on plan this channel needs about <Pending title={SOON_NEEDED}>$/day</Pending>. Active daily budgets total <strong>{active.daily > 0 ? `${money(active.daily, true)}/day` : "—"}</strong>
-          {active.lifetimeCount ? `, plus ${active.lifetimeCount} lifetime budget${active.lifetimeCount === 1 ? "" : "s"}` : ""}.
-        </p>
-        <ProgressBar value={active.daily} max={Math.max(active.daily, 1) * 1.1} status="neutral" label={`Active daily budgets ${money(active.daily, true)} a day`} />
-        <p className={styles.muted}>Active daily budgets now <strong>{money(active.daily, true)}/day</strong> · Needed to land on plan <Pending title={SOON_NEEDED}>$/day</Pending></p>
-      </Card>
+      {canSuggest ? (
+        <Card title={`${label} daily budgets`} description={`Do the budgets set in ${label} add up to what this channel needs per day to land on plan?`}>
+          <div className={styles.budgetHead}>
+            <Pending title={SOON_NEEDED}>Too high / too low, and by how much</Pending>
+          </div>
+          <p className={styles.budgetLine}>
+            To land on plan this channel needs about <Pending title={SOON_NEEDED}>$/day</Pending>. Active daily budgets total <strong>{active.daily > 0 ? `${money(active.daily, true)}/day` : "—"}</strong>
+            {active.lifetimeCount ? `, plus ${active.lifetimeCount} lifetime budget${active.lifetimeCount === 1 ? "" : "s"}` : ""}.
+          </p>
+          <ProgressBar value={active.daily} max={Math.max(active.daily, 1) * 1.1} status="neutral" label={`Active daily budgets ${money(active.daily, true)} a day`} />
+          <p className={styles.muted}>Active daily budgets now <strong>{money(active.daily, true)}/day</strong> · Needed to land on plan <Pending title={SOON_NEEDED}>$/day</Pending></p>
+        </Card>
+      ) : (
+        <Card title={`${label} daily budgets`} description={`No budget or spend limit is set in ${label}, so there are no daily budgets to compare.`}>
+          <p className={styles.budgetLine}>
+            This channel paces on its HubSpot budget{deal.monthlyBudget !== null ? <> of <strong>{money(deal.monthlyBudget)} a month</strong></> : ""} against spend. Plan &amp; pacing shows the line.
+          </p>
+        </Card>
+      )}
 
       <Card title="Campaigns" description={`Where ${label} spend is going this month and the budget set for each. Biggest spend first.`}>
         <ExpandAll className={styles.campaignList}>
@@ -233,7 +241,7 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
             <div className={styles.campaignTop}>
               <strong>{label} total</strong>
               <div className={styles.figure}><span className={styles.figLabel}>Spent this month</span><strong>{money(channelSpend)}</strong></div>
-              <div className={styles.figure}><span className={styles.figLabel}>Active daily budgets</span><strong>{money(active.daily, true)}/day</strong></div>
+              <div className={styles.figure}><span className={styles.figLabel}>Active daily budgets</span><strong>{canSuggest ? `${money(active.daily, true)}/day` : "None set"}</strong></div>
               <div className={styles.figure}><span className={styles.figLabel}>Needed daily</span><Pending title={SOON_NEEDED}>$/day</Pending></div>
             </div>
             <Chips t={totals(camps)} />
