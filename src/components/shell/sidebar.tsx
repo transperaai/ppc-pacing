@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ComponentType } from "react";
-import { Activity, History, LayoutGrid, Menu as MenuIcon, Palette, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Users, X } from "lucide-react";
+import { Activity, Building2, History, LayoutGrid, Menu as MenuIcon, Palette, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Users, X } from "lucide-react";
 import type { MenuItem } from "@/lib/auth/menu";
 import { SIDEBAR_COOKIE } from "@/lib/theme";
 import { Button, Tooltip, cx } from "@/components/ui";
@@ -11,6 +11,7 @@ import styles from "./shell.module.css";
 // Each screen's icon. Later tickets add theirs here alongside their MENU entry.
 const ICONS: Record<string, ComponentType<{ size?: number; "aria-hidden"?: boolean }>> = {
   "/": LayoutGrid,
+  "/clients": Building2,
   "/change-log": History,
   "/settings": SlidersHorizontal,
   "/system-health": Activity,

@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { LayoutGrid } from "lucide-react";
+import { agencyToday, clientView } from "@/lib/client-state";
 import { Card, ChannelIcon, EmptyState, PageHeader, SubText, Table, tableStyles, Tag, type Channel as IconChannel } from "@/components/ui";
 import { CHANNEL_LABELS, PPC_STATUS_LABELS, SIZE_BAND_LABELS, type Channel } from "@/lib/clients";
 import { pageUserWith } from "@/server/page-access";
@@ -27,7 +29,11 @@ const ICON: Record<Channel, IconChannel> = {
 export default async function BoardPage() {
   await pageUserWith("board.view");
   const deps = await supabaseDeps();
-  const [clients, deals, testMode] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.testMode()]);
+  const [allClients, deals, testMode] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.testMode()]);
+  const today = agencyToday();
+  // Only live work: Ended and removed clients and channels are on Clients, under Not active (F-04).
+  const live = allClients.map((c) => ({ c, v: clientView(c, deals, today) })).filter((x) => x.v.active);
+  const clients = live.map((x) => x.c);
   const total = clients.reduce((s, c) => s + (c.totalBudget ?? 0), 0);
 
   return (
@@ -59,11 +65,11 @@ export default async function BoardPage() {
             </thead>
             <tbody>
               {clients.map((c) => {
-                const own = deals.filter((d) => d.clientId === c.id);
+                const own = live.find((x) => x.c.id === c.id)!.v.liveLines;
                 return (
                   <tr key={c.id} className={styles.row}>
                     <td>
-                      <strong>{c.name}</strong>
+                      <Link href={`/clients/${c.id}`} className={styles.name}>{c.name}</Link>
                       <SubText>{c.sizeBand ? SIZE_BAND_LABELS[c.sizeBand] : "No size band"}</SubText>
                     </td>
                     <td>{c.accountManager ?? <SubText>None</SubText>}</td>

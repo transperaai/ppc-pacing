@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Channel, ChannelDeal, Client, PpcStatus, RemovedReason, SizeBand } from "@/lib/clients";
-import type { PortalObject } from "@/lib/test-mode/fake-hubspot";
+import { seedPortal, type PortalObject } from "@/lib/test-mode/fake-hubspot";
 import type { SettingValue } from "@/lib/settings/catalogue";
 import { targetKey, type StoredSetting, type Target } from "@/lib/settings/resolve";
 import type { ChangeEntry, ChangeLog, ClientStore, DealStore, HubspotSyncStore, Run, RunStore, SettingsStore, TestPortalStore, TestSeedStore } from "./deps";
@@ -440,16 +440,25 @@ const toPortalRow = (o: PortalObject): PortalRow => ({
 });
 
 export function testPortalStore(db: SupabaseClient): TestPortalStore {
-  return {
-    list: async () =>
-      ((check(await db.from("test_hubspot_objects").select("*").order("object_type").order("id")) ?? []) as PortalRow[]).map((r) => ({
+  const store: TestPortalStore = {
+    list: async () => {
+      const rows = (check(await db.from("test_hubspot_objects").select("*").order("object_type").order("id")) ?? []) as PortalRow[];
+      // A test world loaded before ticket #4 has no portal yet: start it as the seed, so the
+      // fake HubSpot never reads as empty (which would mark every test client removed).
+      if (rows.length === 0) {
+        const seeded = seedPortal();
+        await store.replace(seeded);
+        return seeded;
+      }
+      return rows.map((r) => ({
         type: r.object_type,
         id: r.id,
         properties: r.properties,
         companyId: r.company_id,
         deletedAt: r.deleted_at,
         mergedInto: r.merged_into,
-      })),
+      }));
+    },
     save: async (objects) => {
       if (objects.length) check(await db.from("test_hubspot_objects").upsert(objects.map(toPortalRow), { onConflict: "object_type,id" }));
     },
@@ -458,4 +467,5 @@ export function testPortalStore(db: SupabaseClient): TestPortalStore {
       if (objects.length) check(await db.from("test_hubspot_objects").insert(objects.map(toPortalRow)));
     },
   };
+  return store;
 }

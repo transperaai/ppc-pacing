@@ -1,0 +1,7 @@
+.stack { display: flex; flex-direction: column; gap: var(--space-5); }
+.row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.row + * { margin-top: var(--space-3); }
+.company td { background: var(--surface-sunken); }
+.deal { padding-left: var(--space-6) !important; }
+.muted td { color: var(--ink-muted); }
+.dealForm { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: var(--space-3); }

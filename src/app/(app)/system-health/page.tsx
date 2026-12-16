@@ -1,6 +1,7 @@
 import { Activity, FlaskConical, MessageSquare, Network, Play, RotateCcw, Send, Upload } from "lucide-react";
 import { SettingDialog } from "@/components/setting-dialog";
-import { Card, EmptyState, PageHeader, Pill, SubText, Table, tableStyles } from "@/components/ui";
+import Link from "next/link";
+import { buttonClass, Card, EmptyState, PageHeader, Pill, SubText, Table, tableStyles } from "@/components/ui";
 import { formatWhen } from "@/lib/format";
 import { settingDef, TEST_MODE_KEY } from "@/lib/settings/catalogue";
 import { resolveSetting } from "@/lib/settings/resolve";
@@ -49,7 +50,7 @@ export default async function SystemHealthPage() {
   const [runs, calls, slackMessages, clients, deals] = await Promise.all([
     deps.runs.list(50),
     deps.outboundLog.list({ limit: 25, testMode }),
-    deps.outboundLog.list({ service: "slack", limit: 5, testMode: true }),
+    deps.outboundLog.list({ service: "slack", limit: 10, testMode: true }),
     deps.clients.list(),
     deps.deals.list(),
   ]);
@@ -102,6 +103,13 @@ export default async function SystemHealthPage() {
               </div>
             </div>
             <div className={styles.section}>
+              <h3 className={styles.sectionTitle}>Test HubSpot</h3>
+              <p className={styles.muted}>Change the fake HubSpot portal (add a client, pause or end a deal, change the AM, delete something, drop a webhook) and watch the app follow.</p>
+              <div>
+                <Link href="/system-health/test-hubspot" className={buttonClass("secondary", "sm")}>Open Test HubSpot</Link>
+              </div>
+            </div>
+            <div className={styles.section}>
               <h3 className={styles.sectionTitle}>Try what would leave the app</h3>
               <p className={styles.muted}>Each one runs the real code path. In test mode the answer comes from a saved fake response and shows in the log below.</p>
               <TestModeButtons
@@ -128,11 +136,11 @@ export default async function SystemHealthPage() {
           ) : (
             <div className={styles.slackList}>
               {slackMessages.map((m) => {
-                const b = (m.requestBody ?? {}) as { channel?: string; text?: string };
+                const b = (m.requestBody ?? {}) as { channel?: string; text?: string; thread_ts?: string };
                 return (
                   <div key={m.id}>
                     <div className={styles.slackMeta}>
-                      {formatWhen(m.at)} · to {b.channel} · call #{m.id}
+                      {formatWhen(m.at)} · to {b.channel}{b.thread_ts ? " · in the summary's thread" : ""} · call #{m.id}
                     </div>
                     <pre className={styles.slack}>{b.text}</pre>
                   </div>

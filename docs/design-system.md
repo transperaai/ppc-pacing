@@ -58,6 +58,7 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 | `Badge` | Counts waiting on someone (nav, tabs) | Coral. |
 | `KpiChip` | A KPI against its target | `good` sets the colour of the change; `alert` marks a breach. |
 | `Card` | Most content | Use `padded={false}` for a table inside. |
+| `Collapsible` | Things kept for the record but out of the way, such as the "Not active" list | Starts closed. A title, a count and an optional line of description; any content inside, often a `Table`. Added in ticket #4. |
 | `StatTile` | Headline numbers; board status filters | With `onSelect` it becomes a filter button. |
 | `ProgressBar` | Spend against budget, with the plan marker | The client page, one per channel. Never put it in a table cell. |
 | `Table`, `tableStyles.num`, `SubText` | Data tables | Numbers are right-aligned. Rows fade in and highlight on hover. |
