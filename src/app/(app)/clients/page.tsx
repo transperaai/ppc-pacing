@@ -57,7 +57,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader
         title="Clients"
-        description={`Who looks after each client, and its channels. Every client comes from HubSpot: a company with deals in the Performance Pipeline, one deal per channel.${testMode ? " Test mode: these come from the fake HubSpot portal." : ""}`}
+        description={`Who looks after each client, and its channels. Every client comes from HubSpot.${testMode ? " Test mode: from the fake HubSpot portal." : ""}`}
       />
       <LinkTabs label="Clients and accounts" tabs={[{ href: "/clients", label: <>Clients <TabCount>{live.length}</TabCount></>, current: true }]} />
       <FilterForm action="/clients" keep={{ who: who === "mine" ? "mine" : undefined }}>
@@ -160,6 +160,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       </Card>
 
       {(notActiveClients.length > 0 || endedLines.length > 0) && (
+        <div className={styles.after}>
         <Collapsible
           title="Not active"
           count={notActiveClients.length + endedLines.length}
@@ -205,6 +206,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
             </tbody>
           </Table>
         </Collapsible>
+        </div>
       )}
     </>
   );

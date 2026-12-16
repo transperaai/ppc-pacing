@@ -14,3 +14,4 @@
 .stepDot { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 600 11px/1 var(--font-sans); background: var(--surface-sunken); color: var(--ink-muted); }
 .stepDone { background: var(--on-track-tint); color: var(--on-track-ink); }
 .headerPills { display: inline-flex; gap: var(--space-2); align-items: center; }
+.after { margin-top: var(--space-5); }
