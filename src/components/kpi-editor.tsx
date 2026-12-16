@@ -234,9 +234,7 @@ export function KpiEditor({ client, open, onOpenChange, canEdit, startOn }: { cl
                     {u && u !== "$" && <span className={styles.unit}>{u}</span>}
                   </span>
                   {canEdit && (
-                    <Button variant="ghost" size="sm" aria-label={`Stop watching ${KPIS[l.kpi].name}${scope === OVERALL ? "" : ` on ${label}`}`} title={`Stop watching ${KPIS[l.kpi].name}${scope === OVERALL ? " for the whole client" : ` on ${label} only`}`} onClick={() => remove(l.kpi)}>
-                      <X size={14} />
-                    </Button>
+                    <Button variant="ghost" size="sm" aria-label={`Stop watching ${KPIS[l.kpi].name}${scope === OVERALL ? "" : ` on ${label}`}`} title={`Stop watching ${KPIS[l.kpi].name}${scope === OVERALL ? " for the whole client" : ` on ${label} only`}`} icon={<X size={16} />} onClick={() => remove(l.kpi)} />
                   )}
                 </li>
               );
