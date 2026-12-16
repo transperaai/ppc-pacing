@@ -2,7 +2,7 @@ import { CHANNEL_LABELS, type Channel, type ChannelDeal, type Client } from "@/l
 import { resolveSetting } from "@/lib/settings/resolve";
 import { WINDSOR_WRITE_ACTIONS_KEY } from "@/lib/settings/catalogue";
 import { SEED_TODAY } from "@/lib/test-mode/seed";
-import { GOOGLE_ADS_FIELDS, LOAD_LEVELS, WINDSOR_CONNECTORS, type LoadLevel } from "@/lib/windsor";
+import { CHANNEL_FIELDS, LOAD_LEVELS, PROFILED_CHANNELS, WINDSOR_CONNECTORS, type ProfiledChannel } from "@/lib/windsor";
 import {
   accountCurrency,
   checkAccount,
@@ -11,6 +11,7 @@ import {
   isRetryLater,
   loadWindow,
   melbourneToday,
+  toCommonRow,
   toMetricRows,
   type CheckFailure,
   type MetricRow,
@@ -20,8 +21,10 @@ import type { Deps, LinkedAccount, Run } from "../deps";
 import { recordRun } from "../runs/record-run";
 import { postNoDataAlert } from "./no-data-alert";
 
-// The 6:00 Windsor load (F-14, AC-01 to AC-03). Ticket #5 builds it for Google Ads;
-// tickets #6 and #7 add the other channels to LOADED_CHANNELS with their own fields.
+// The 6:00 Windsor load (F-14, AC-01 to AC-03). Ticket #5 built it for Google Ads;
+// ticket #6 adds Meta, Microsoft and LinkedIn with their own fields (src/lib/windsor.ts),
+// and ticket #7 adds the rest. Each channel is loaded on its own, so one failing
+// leaves the others running.
 //
 // For each channel: one Windsor call per level (campaign, ad group, ad) for all the
 // linked accounts at once, never the `all` endpoint. Every response is checked before
@@ -30,16 +33,24 @@ import { postNoDataAlert } from "./no-data-alert";
 
 export const DAILY_LOAD_JOB = "Windsor daily load";
 
-export const LOADED_CHANNELS: Channel[] = ["google_ads"];
+export const LOADED_CHANNELS: ProfiledChannel[] = [...PROFILED_CHANNELS];
 
-const FIELDS: Partial<Record<Channel, Record<LoadLevel, string[]>>> = { google_ads: GOOGLE_ADS_FIELDS };
+/**
+ * Test mode only: a saved answer can be aimed at one connector ("only:facebook:empty"),
+ * so one channel breaks while the others get normal figures.
+ */
+export function variantFor(variant: string | undefined, connector: string): string | undefined {
+  if (!variant?.startsWith("only:")) return variant;
+  const [, target, ...rest] = variant.split(":");
+  return target === connector ? rest.join(":") : "normal";
+}
 
 /** Retries on 429 / retry_later and on connection errors, waiting longer each time. */
 const RETRY_WAITS_MS = [2_000, 8_000, 30_000];
 
 export type LoadOptions = {
   userId: string | null;
-  /** Test mode only: which saved Windsor answer to use. */
+  /** Test mode only: which saved Windsor answer to use (see variantFor). */
   fakeVariant?: string;
 };
 
@@ -84,7 +95,7 @@ async function targetsFor(deps: Deps, channel: Channel): Promise<Target[]> {
     .filter((t): t is Target => !!t.client && t.links.length > 0);
 }
 
-async function loadChannel(deps: Deps, channel: Channel, run: Run, o: LoadOptions, today: string): Promise<ChannelResult[]> {
+async function loadChannel(deps: Deps, channel: ProfiledChannel, run: Run, o: LoadOptions, today: string): Promise<ChannelResult[]> {
   const targets = await targetsFor(deps, channel);
   if (targets.length === 0) return [];
   const connector = WINDSOR_CONNECTORS[channel];
@@ -102,10 +113,11 @@ async function loadChannel(deps: Deps, channel: Channel, run: Run, o: LoadOption
   for (const level of LOAD_LEVELS) {
     const res = await fetchWithRetry(
       deps,
-      { connector, accounts, dateFrom: window.from, dateTo: window.to, fields: FIELDS[channel]![level], fakeVariant: o.fakeVariant, level },
+      { connector, accounts, dateFrom: window.from, dateTo: window.to, fields: CHANNEL_FIELDS[channel][level], fakeVariant: variantFor(o.fakeVariant, connector), level },
       o.userId,
     );
-    const checked = checkResponse(res.status, res.body, level);
+    const checked = checkResponse(res.status, res.body, level, channel);
+    const common = checked.ok ? checked.rows.map((r) => toCommonRow(channel, r, level, rangeDays)) : [];
     for (const t of targets) {
       if (failed.has(t.deal.id)) continue;
       if (!checked.ok) {
@@ -114,7 +126,7 @@ async function loadChannel(deps: Deps, channel: Channel, run: Run, o: LoadOption
       }
       for (const link of t.links) {
         if (wrongCurrency.has(link.accountId)) continue;
-        const currency = accountCurrency(checked.rows, link.accountId);
+        const currency = accountCurrency(common, link.accountId);
         const clientCurrency = t.client.currency ?? "AUD";
         if (currency && currency !== clientCurrency) {
           // No silent conversion: the channel needs setup and this account's figures aren't stored.
@@ -127,13 +139,13 @@ async function loadChannel(deps: Deps, channel: Channel, run: Run, o: LoadOption
         }
         // Campaign level carries the per-account checks; lower levels may be empty for, say, a PMax-only account.
         if (level === "campaign") {
-          const problem = checkAccount(checked.rows, link.accountId, window.yesterday);
+          const problem = checkAccount(common, link.accountId, window.yesterday);
           if (problem) {
             failed.set(t.deal.id, problem);
             break;
           }
         }
-        const levelRows = toMetricRows(checked.rows, { level, dealId: t.deal.id, clientId: t.client.id, channel, accountId: link.accountId, rangeDays });
+        const levelRows = toMetricRows(common, { level, dealId: t.deal.id, clientId: t.client.id, channel, accountId: link.accountId });
         rows.set(t.deal.id, [...(rows.get(t.deal.id) ?? []), ...levelRows]);
       }
     }

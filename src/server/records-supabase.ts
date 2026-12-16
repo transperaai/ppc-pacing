@@ -415,6 +415,7 @@ type MetricDbRow = {
   campaign_status: string | null;
   ad_group_id: string | null;
   ad_group_name: string | null;
+  ad_group_status: string | null;
   ad_id: string | null;
   ad_name: string | null;
   currency: string;
@@ -422,9 +423,12 @@ type MetricDbRow = {
   impressions: number | string;
   clicks: number | string;
   conversions: number | string;
-  conversion_value: number | string;
+  conversion_value: number | string | null;
   budget_lost_impression_share: number | string | null;
   daily_budget: number | string | null;
+  lifetime_budget: number | string | null;
+  shared_budget_id: string | null;
+  frequency: number | string | null;
   loaded_at: string;
 };
 
@@ -442,6 +446,7 @@ const toMetric = (r: MetricDbRow): StoredMetric => ({
   campaignStatus: r.campaign_status,
   adGroupId: r.ad_group_id,
   adGroupName: r.ad_group_name,
+  adGroupStatus: r.ad_group_status,
   adId: r.ad_id,
   adName: r.ad_name,
   currency: r.currency,
@@ -449,9 +454,12 @@ const toMetric = (r: MetricDbRow): StoredMetric => ({
   impressions: Number(r.impressions),
   clicks: Number(r.clicks),
   conversions: Number(r.conversions),
-  conversionValue: Number(r.conversion_value),
+  conversionValue: num(r.conversion_value),
   budgetLostImpressionShare: num(r.budget_lost_impression_share),
   dailyBudget: num(r.daily_budget),
+  lifetimeBudget: num(r.lifetime_budget),
+  sharedBudgetId: r.shared_budget_id,
+  frequency: num(r.frequency),
   loadedAt: r.loaded_at,
 });
 
@@ -484,6 +492,7 @@ export function metricStore(db: SupabaseClient, testMode: () => Promise<boolean>
         campaign_status: r.campaignStatus,
         ad_group_id: r.adGroupId,
         ad_group_name: r.adGroupName,
+        ad_group_status: r.adGroupStatus,
         ad_id: r.adId,
         ad_name: r.adName,
         currency: r.currency,
@@ -494,6 +503,9 @@ export function metricStore(db: SupabaseClient, testMode: () => Promise<boolean>
         conversion_value: r.conversionValue,
         budget_lost_impression_share: r.budgetLostImpressionShare,
         daily_budget: r.dailyBudget,
+        lifetime_budget: r.lifetimeBudget,
+        shared_budget_id: r.sharedBudgetId,
+        frequency: r.frequency,
         run_id: runId,
         loaded_at: now,
         is_test: t,

@@ -24,12 +24,17 @@ const BARGAIN = client("Bargain Car Rentals");
 const EASYAML = client("easyaml.com");
 const GOOGLE_CLIENTS = SEED.filter((c) => c.deals.some((d) => d.channel === "google_ads"));
 
-/** Joe (Admin) in test mode with the seed loaded (seeded Google accounts linked). Today is 15 Dec 2026. */
+/**
+ * Joe (Admin) in test mode with the seed loaded. Today is 15 Dec 2026. These are the
+ * Google Ads tests, so only the seeded Google accounts stay linked; ticket #6's tests
+ * (ac-02-03-meta-microsoft-linkedin) cover the other channels and all four together.
+ */
 async function world() {
   const deps = memoryDeps({ testMode: true });
   const joe = deps.seed({ email: "joe@aperitif.agency", role: "admin" });
   deps.signInAs(joe);
   await loadSeed(deps, joe.id);
+  for (let i = deps.records.linkRows.length - 1; i >= 0; i--) if (deps.records.linkRows[i].connector !== "google_ads") deps.records.linkRows.splice(i, 1);
   return { deps, joe };
 }
 
