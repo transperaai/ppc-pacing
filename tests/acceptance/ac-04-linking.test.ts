@@ -4,7 +4,7 @@
 //        flagged "Budget but nothing to pace"; a deal with no channel stays "Needs setup".
 import { describe, expect, it } from "vitest";
 import { lineState } from "@/lib/client-state";
-import { matchScore, nothingToPace, suggestionFor, unmappedAccounts } from "@/lib/linking";
+import { ignoredAccounts, matchScore, nothingToPace, suggestionFor, unmappedAccounts } from "@/lib/linking";
 import { SEED, SEED_TODAY } from "@/lib/test-mode/seed";
 import { buildSummary, loadSeed } from "@/server/test-mode/handlers";
 import { checkNow, confirmLink, connectTestAccount, ignoreAccount, unlinkAccount } from "@/server/windsor/accounts";
@@ -33,7 +33,7 @@ async function world(role: "admin" | "editor" | "viewer" = "admin") {
 }
 type World = Awaited<ReturnType<typeof world>>;
 
-const unmapped = async (deps: World["deps"]) => unmappedAccounts(await deps.windsorAccounts.list(), await deps.linkedAccounts.list());
+const unmapped = async (deps: World["deps"]) => unmappedAccounts(await deps.windsorAccounts.list(), await deps.linkedAccounts.list(), deps.now());
 const unlink = (deps: World["deps"], connector: string, accountId: string, reason = "Practising") => unlinkAccount(post("/api/links/unlink", { connector, accountId, reason }), deps);
 const confirm = (deps: World["deps"], connector: string, accountId: string, dealId: string) => confirmLink(post("/api/links/confirm", { connector, accountId, dealId }), deps);
 
@@ -119,12 +119,36 @@ describe("AC-04 · scenario 2: spend never goes untracked (Unmapped)", () => {
 
     const res = await ignoreAccount(post("/x", { connector: "facebook", accountId: "act_7712093345", ignored: true }), deps);
     expect(res.status).toBe(201);
-    expect(deps.records.log.at(-1)).toMatchObject({ kind: "link", scopeLabel: "Ignored account", before: "Unmapped", after: "Ignored" });
+    expect(deps.records.log.at(-1)).toMatchObject({ kind: "link", scopeLabel: "Ignored account", before: "Unmapped", after: "Ignored until 22 Dec" });
     expect((await buildSummary(deps, SEED_TODAY)).main).not.toContain("Harbour Physio");
 
     expect((await ignoreAccount(post("/x", { connector: "facebook", accountId: "act_7712093345", ignored: false }), deps)).status).toBe(201);
     expect(deps.records.log.at(-1)).toMatchObject({ before: "Ignored", after: "Unmapped" });
     expect((await buildSummary(deps, SEED_TODAY)).main).toContain("Harbour Physio");
+  });
+
+  it("Ignore only hides an account for 7 days: then it's back in Needs linking and the summary, and can be ignored again", async () => {
+    const { deps } = await world();
+    const ignore = () => ignoreAccount(post("/x", { connector: "facebook", accountId: "act_7712093345", ignored: true }), deps);
+    expect((await ignore()).status).toBe(201);
+    expect((await unmapped(deps)).some((a) => a.accountName === "Harbour Physio")).toBe(false);
+    expect((await ignore()).status).toBe(409);
+
+    // Six days on, still hidden.
+    deps.records.clock.now = new Date(deps.now().getTime() + 6 * 86_400_000);
+    expect((await unmapped(deps)).some((a) => a.accountName === "Harbour Physio")).toBe(false);
+    expect(ignoredAccounts(await deps.windsorAccounts.list(), deps.now()).map((a) => a.accountName)).toEqual(["Harbour Physio"]);
+
+    // Seven days after Ignore it comes back, with nobody pressing anything.
+    deps.records.clock.now = new Date(deps.now().getTime() + 1 * 86_400_000);
+    expect((await unmapped(deps)).some((a) => a.accountName === "Harbour Physio")).toBe(true);
+    expect(ignoredAccounts(await deps.windsorAccounts.list(), deps.now())).toEqual([]);
+    expect((await buildSummary(deps, "2026-12-22")).main).toContain("Harbour Physio (Meta act_7712093345)");
+
+    // Ignoring it again hides it for another 7 days.
+    expect((await ignore()).status).toBe(201);
+    expect(deps.records.log.at(-1)).toMatchObject({ before: "Unmapped", after: "Ignored until 29 Dec" });
+    expect((await unmapped(deps)).some((a) => a.accountName === "Harbour Physio")).toBe(false);
   });
 
   it("a linked account can't be ignored", async () => {

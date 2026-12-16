@@ -58,7 +58,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <ClientsHead tab="clients" clients={live.length} toLink={unmappedAccounts(accounts, links).length} testMode={testMode} />
+      <ClientsHead tab="clients" clients={live.length} toLink={unmappedAccounts(accounts, links, deps.now()).length} testMode={testMode} />
       <FilterForm action="/clients" keep={{ who: who === "mine" ? "mine" : undefined }}>
         <Toolbar
           className={styles.toolbar}

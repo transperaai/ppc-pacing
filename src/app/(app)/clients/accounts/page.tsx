@@ -5,8 +5,8 @@ import { ChannelMark, money, shortDate } from "@/components/client-bits";
 import { can } from "@/lib/auth/permissions";
 import { agencyToday, clientView } from "@/lib/client-state";
 import { CHANNEL_LABELS, type Channel } from "@/lib/clients";
-import { formatWhen } from "@/lib/format";
-import { accountLabel, channelOfConnector, dealChoices, ignoredAccounts, nothingToPace, suggestionFor, unmappedAccounts } from "@/lib/linking";
+import { formatDay, formatWhen } from "@/lib/format";
+import { accountLabel, channelOfConnector, dealChoices, IGNORE_DAYS, ignoredAccounts, ignoredUntil, nothingToPace, suggestionFor, unmappedAccounts } from "@/lib/linking";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
 import { loadToday } from "@/server/windsor/daily-load";
@@ -40,9 +40,9 @@ export default async function AdAccountsPage({ searchParams }: { searchParams: P
   const linkedDeals = new Set(links.map((l) => l.dealId));
   const liveClients = clients.filter((c) => clientView(c, deals, today, linkedDeals).active).length;
 
-  const unmapped = unmappedAccounts(accounts, links);
+  const unmapped = unmappedAccounts(accounts, links, deps.now());
   const noAccount = nothingToPace(clients, deals, linkedDeals, today).sort((a, b) => a.client.name.localeCompare(b.client.name));
-  const ignored = ignoredAccounts(accounts);
+  const ignored = ignoredAccounts(accounts, deps.now());
 
   const q = (p.q ?? "").trim().toLowerCase();
   const chFilter = p.ch ?? "";
@@ -201,12 +201,13 @@ export default async function AdAccountsPage({ searchParams }: { searchParams: P
         </Card>
 
         {ignored.length > 0 && (
-          <Collapsible title="Ignored accounts" count={ignored.length} description="Not a client's account, so never listed as Unmapped. Stop ignoring puts one back in Needs linking.">
+          <Collapsible title="Ignored accounts" count={ignored.length} description={`Hidden from Needs linking and the Slack summary for ${IGNORE_DAYS} days, then back to be linked. Stop ignoring brings one back now.`}>
             <Table>
               <thead>
                 <tr>
                   <th>Ad account</th>
                   <th>Ignored</th>
+                  <th>Back in Needs linking</th>
                   <th><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -224,6 +225,7 @@ export default async function AdAccountsPage({ searchParams }: { searchParams: P
                       {formatWhen(a.ignoredAt!)}
                       {a.ignoreReason && <SubText>{a.ignoreReason}</SubText>}
                     </td>
+                    <td>{formatDay(ignoredUntil(a)!)}</td>
                     <td className={tableStyles.actions}>
                       <StopIgnoring connector={a.connector} accountId={a.accountId} name={a.accountName} canEdit={canEdit} />
                     </td>

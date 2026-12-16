@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { agencyToday } from "@/lib/client-state";
 import { CHANNEL_LABELS, CHANNELS } from "@/lib/clients";
-import { accountLabel, channelOfConnector, dealChoices, matchScore } from "@/lib/linking";
+import { accountLabel, channelOfConnector, dealChoices, IGNORE_DAYS, isIgnored, matchScore } from "@/lib/linking";
+import { formatDay } from "@/lib/format";
 import { LATER_WINDSOR_ACCOUNTS, SEED_TODAY } from "@/lib/test-mode/seed";
 import { WINDSOR_CONNECTORS } from "@/lib/windsor";
 import { windsor } from "../connectors";
@@ -105,7 +106,7 @@ export const confirmLink = guarded("links.write", async (req, { user, deps }) =>
       subject: `${account.accountName} (${accountLabel(account)})`,
       scopeLabel: `Linked account · ${ch}`,
       clientId: choice.client.id,
-      before: account.ignoredAt ? "Ignored" : "Unmapped",
+      before: isIgnored(account, deps.now()) ? "Ignored" : "Unmapped",
       after: `${choice.client.name} · ${ch}`,
       reason: `Confirmed in the app (name match ${Math.round(matchScore(account.accountName, choice.client.name) * 100)}%). Spend joins pacing from the next load.`,
     },
@@ -138,7 +139,7 @@ export const unlinkAccount = guarded("links.write", async (req, { user, deps }) 
 
 const ignoreBody = accountRef.extend({ ignored: z.boolean(), reason: z.string().trim().max(500).optional() }).strict();
 
-/** Ignore an account (not a client's), or stop ignoring it. Logged and reversible. */
+/** Ignore an account for IGNORE_DAYS (it then comes back to Needs linking), or stop ignoring it now. Logged. */
 export const ignoreAccount = guarded("links.write", async (req, { user, deps }) => {
   const parsed = ignoreBody.safeParse(await req.json().catch(() => undefined));
   if (!parsed.success) return jsonResponse({ error: "Choose an account." }, 400);
@@ -147,14 +148,16 @@ export const ignoreAccount = guarded("links.write", async (req, { user, deps }) 
   const account = accounts.find((a) => a.connector === connector && a.accountId === accountId);
   if (!account) return jsonResponse({ error: "Windsor doesn't list that account." }, 404);
   if (ignored && links.some((l) => l.connector === connector && l.accountId === accountId)) return jsonResponse({ error: "It's linked to a client. Unlink it first." }, 409);
-  if (!!account.ignoredAt === ignored) return jsonResponse({ error: ignored ? "Already ignored." : "It isn't ignored." }, 409);
+  // Ignore only hides an account for IGNORE_DAYS; after that it can be ignored again (Austin, 16 Dec 2026).
+  if (isIgnored(account, deps.now()) === ignored) return jsonResponse({ error: ignored ? "Already ignored." : "It isn't ignored." }, 409);
+  const until = formatDay(new Date(deps.now().getTime() + IGNORE_DAYS * 86_400_000));
   const reason = parsed.data.reason?.trim() || (ignored ? "Not a client's account" : "Back on the Needs linking list");
   const entry = await deps.windsorAccounts.setIgnored({
     connector,
     accountId,
     ignored,
     actor: actorOf(user),
-    log: { subject: `${account.accountName} (${accountLabel(account)})`, scopeLabel: "Ignored account", clientId: null, before: ignored ? "Unmapped" : "Ignored", after: ignored ? "Ignored" : "Unmapped", reason },
+    log: { subject: `${account.accountName} (${accountLabel(account)})`, scopeLabel: "Ignored account", clientId: null, before: ignored ? "Unmapped" : "Ignored", after: ignored ? `Ignored until ${until}` : "Unmapped", reason },
   });
   return jsonResponse({ entry }, 201);
 });

@@ -18,7 +18,7 @@ export type WindsorAccount = {
   accountName: string;
   firstSeenAt: string;
   lastSeenAt: string;
-  /** Set when an Editor marked it Ignored (not a client's account). Reversible. */
+  /** Set when an Editor last pressed Ignore. Ignore only hides it for IGNORE_DAYS (Austin, 16 Dec 2026), then it's back in Needs linking. */
   ignoredAt: string | null;
   ignoredBy: string | null;
   ignoreReason: string | null;
@@ -130,15 +130,29 @@ export function suggestionFor(account: Pick<WindsorAccount, "connector" | "accou
 type LinkKey = { connector: string; accountId: string };
 const key = (l: LinkKey) => `${l.connector}|${l.accountId}`;
 
-/** Unmapped (F-02): accounts Windsor lists that no deal claims and nobody has ignored. */
-export function unmappedAccounts<A extends WindsorAccount>(accounts: A[], links: LinkKey[]): A[] {
-  const linked = new Set(links.map(key));
-  return accounts.filter((a) => !a.ignoredAt && !linked.has(key(a))).sort((a, b) => a.firstSeenAt.localeCompare(b.firstSeenAt) || a.accountName.localeCompare(b.accountName));
+/** How long Ignore hides an account. After that it's back in Needs linking and the Slack summary (Austin, 16 Dec 2026: ignore never stops the reminder for good). */
+export const IGNORE_DAYS = 7;
+
+/** When an ignored account comes back, or null if it isn't ignored. */
+export function ignoredUntil(a: Pick<WindsorAccount, "ignoredAt">): Date | null {
+  return a.ignoredAt ? new Date(new Date(a.ignoredAt).getTime() + IGNORE_DAYS * 86_400_000) : null;
 }
 
-/** Ignored accounts, newest first. */
-export const ignoredAccounts = <A extends WindsorAccount>(accounts: A[]): A[] =>
-  accounts.filter((a) => a.ignoredAt).sort((a, b) => (b.ignoredAt ?? "").localeCompare(a.ignoredAt ?? ""));
+/** Ignored right now: pressed Ignore less than IGNORE_DAYS ago. */
+export function isIgnored(a: Pick<WindsorAccount, "ignoredAt">, now: Date): boolean {
+  const until = ignoredUntil(a);
+  return !!until && until.getTime() > now.getTime();
+}
+
+/** Unmapped (F-02): accounts Windsor lists that no deal claims and aren't ignored right now. */
+export function unmappedAccounts<A extends WindsorAccount>(accounts: A[], links: LinkKey[], now: Date): A[] {
+  const linked = new Set(links.map(key));
+  return accounts.filter((a) => !isIgnored(a, now) && !linked.has(key(a))).sort((a, b) => a.firstSeenAt.localeCompare(b.firstSeenAt) || a.accountName.localeCompare(b.accountName));
+}
+
+/** Accounts ignored right now, the soonest back first. */
+export const ignoredAccounts = <A extends WindsorAccount>(accounts: A[], now: Date): A[] =>
+  accounts.filter((a) => isIgnored(a, now)).sort((a, b) => (a.ignoredAt ?? "").localeCompare(b.ignoredAt ?? ""));
 
 /** "Google Ads 412-873-1190" */
 export function accountLabel(a: Pick<WindsorAccount, "connector" | "accountId">): string {

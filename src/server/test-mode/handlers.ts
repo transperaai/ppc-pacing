@@ -94,7 +94,7 @@ export async function buildSummary(deps: Deps, today = agencyToday()): Promise<S
   ];
   const needsSetup = live.flatMap((x) => x.v.liveLines.filter((d) => !d.channel).map((d) => d.dealName));
   // Ticket #8: listed in every summary until linked or ignored (F-02), and deals with a budget and no account (F-03).
-  const unmapped = unmappedAccounts(accounts, links).map((a) => `${a.accountName} (${accountLabel(a)})`);
+  const unmapped = unmappedAccounts(accounts, links, deps.now()).map((a) => `${a.accountName} (${accountLabel(a)})`);
   const noAccount = nothingToPace(clients, deals, linked, today).map(({ client, deal }) => `${client.name} ${CHANNEL_LABELS[deal.channel!]} ${money(deal.monthlyBudget ?? 0)}`);
 
   const main = [

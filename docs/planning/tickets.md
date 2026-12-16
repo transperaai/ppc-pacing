@@ -435,8 +435,8 @@ _Flows F-02, F-03 · proved by done scenarios 2, 3_
 - Suggestions: for each unlinked account, the live channel deal on the same channel whose client name best matches the account name (platform words like "Google Ads" and punctuation ignored; every word of the client's name in the account's name counts as a strong match). The score is shown as a %; below 60% there's no suggestion and the person chooses. Nothing links without an Editor or Admin clicking Confirm; checking Windsor and the daily load never link.
 - An account links only to a deal on its own channel whose client and deal aren't Ended or removed. An account already linked can't be linked again until it's unlinked.
 - A channel deal can have several linked accounts; their figures are added together.
-- Flags: Unmapped (account with no deal and not ignored: in Needs linking and in every summary until linked or ignored), Budget but nothing to pace (live deal with a budget and no account: on the client page, the Clients list, under Needs linking and in the summary), Needs setup (deal with no channel, or currency mismatch, unchanged).
-- Ignore account: hides it from Unmapped and the summary (logged, reversible with Stop ignoring). A linked account can't be ignored.
+- Flags: Unmapped (account with no deal and not ignored: in Needs linking and in every summary until linked; Ignore only pauses it), Budget but nothing to pace (live deal with a budget and no account: on the client page, the Clients list, under Needs linking and in the summary), Needs setup (deal with no channel, or currency mismatch, unchanged).
+- Ignore account: hides it from Needs linking and the summary for 7 days only, then it's back to be linked (Austin, 16 Dec 2026: Ignore never stops the reminder for good). Ignored accounts show the date they come back; Stop ignoring brings one back now; it can be ignored again once back. Logged. A linked account can't be ignored.
 - Unlink: needs a reason; figures already loaded stay with the client; new spend stops counting and the account goes back to Needs linking.
 - Every link, unlink and ignore is logged on Change log (kind "Linked accounts", with who and why). Links live in the app only, never written to HubSpot or Windsor.
 - Viewers see everything but can't link, unlink, ignore or check Windsor (checked on the server).
@@ -452,7 +452,7 @@ _Flows F-02, F-03 · proved by done scenarios 2, 3_
 2. **Spend never goes untracked** (F-02 · AC-04)  
    Given Harbour Physio, a Windsor Meta account that no deal claims.  
    When the 9:00 summary posts.  
-   Then it's listed as Unmapped every weekday until someone links it or marks it Ignored (logged, reversible).
+   Then it's listed as Unmapped every weekday until someone links it. Ignore only hides it for 7 days (logged), then it's back in Needs linking and the summary.
 3. **A budget with nothing to pace is caught** (F-03 · AC-04 · Vision §3 (LinkedIn wasn't tracked))  
    Given easyaml.com's LinkedIn deal has $1,200 but no linked account (in test mode: unlink it).  
    When Shrishti opens the client.  
@@ -469,7 +469,7 @@ _Flows F-02, F-03 · proved by done scenarios 2, 3_
 - [ ] Clients & accounts → Ad accounts: Needs linking shows Bargain Car Rentals NZ suggested for Bargain Car Rentals · Google Ads with its score; Confirm links it and it moves to the linked list.
 - [ ] Edit Aussie Buckets AU → Unlink with a reason: it comes back in Needs linking with its suggestion; Confirm puts it back. Change log shows both.
 - [ ] Unlink easyaml.com's LinkedIn: the client page shows "Budget but nothing to pace", and so does the list under Needs linking.
-- [ ] Ignore Harbour Physio: it folds into Ignored accounts and Change log shows it; Stop ignoring brings it back.
+- [ ] Ignore Harbour Physio: the toast says it's ignored for 7 days, it folds into Ignored accounts with the date it comes back, and Change log shows "Ignored until …"; Stop ignoring brings it back now.
 - [ ] System health → Connect "MUJI Online Store" in Windsor, then Check Windsor now: it's in Needs linking straight away.
 - [ ] Send the Slack summary (System health): it lists the Unmapped accounts and Budget but nothing to pace.
 - [ ] As a Viewer: the buttons are greyed out.

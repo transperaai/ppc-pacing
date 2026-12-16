@@ -4,6 +4,8 @@ import { useState, type ReactNode } from "react";
 import { Link2Off, RefreshCw } from "lucide-react";
 import styles from "../clients.module.css";
 import { Button, DetailList, Dialog, DialogClose, Field, Notice, Select, TaskRow, Textarea, useToast } from "@/components/ui";
+import { formatDay } from "@/lib/format";
+import { IGNORE_DAYS } from "@/lib/linking";
 
 // The Ad accounts tab's buttons (ticket #8). Each posts to its endpoint, which checks
 // the role on the server, then confirms with a toast and refreshes the page.
@@ -81,7 +83,7 @@ export function LinkTask({
     const r = await post("/api/windsor/accounts/ignore", { connector, accountId, ignored: true });
     setBusy(null);
     if (!r.ok) return toast(r.error!, "critical");
-    toast(`${title} ignored. It's under Ignored accounts if you need it back.`);
+    toast(`${title} ignored until ${formatDay(new Date(Date.now() + IGNORE_DAYS * 86_400_000))}. It comes back to Needs linking then.`);
     router.refresh();
   };
   const ro = canEdit ? undefined : "Editors and Admins can link accounts";
@@ -107,7 +109,7 @@ export function LinkTask({
               Confirm
             </Button>
           )}
-          <Button size="sm" variant="ghost" loading={busy === "ignore"} disabled={!canEdit || busy !== null} title={ro ?? "Not a client's account, e.g. an internal test account"} onClick={() => void ignore()}>
+          <Button size="sm" variant="ghost" loading={busy === "ignore"} disabled={!canEdit || busy !== null} title={ro ?? `Hide it for ${IGNORE_DAYS} days. It comes back to Needs linking after that.`} onClick={() => void ignore()}>
             Ignore
           </Button>
         </>
