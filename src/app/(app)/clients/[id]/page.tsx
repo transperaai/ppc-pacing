@@ -10,6 +10,7 @@ import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
 import styles from "../clients.module.css";
 import clientStyles from "./client.module.css";
+import { budgetMismatch, RECONCILE_DRIFT } from "@/lib/budget-check";
 import { monthToDate } from "./ad-figures";
 import { Activity } from "./activity";
 import { Campaigns } from "./campaigns";
@@ -126,6 +127,10 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const canEdit = can(user.role, "budgets.write");
   const ew = v.active ? await editWorld(deps, client) : null;
   const failedWrites = await deps.budgetEdits.list({ clientId: client.id, statuses: ["failed"] });
+  // Ticket #15: the client total against its active channels (F-08), and what last night's reconcile found (F-09).
+  const mismatch = v.active ? budgetMismatch(client, deals) : null;
+  const drift = openAlerts.filter((a) => a.type === RECONCILE_DRIFT);
+  const attention = failedWrites.length > 0 || mismatch !== null || drift.length > 0;
   const editProps: Omit<EditBudgetProps, "place"> | null =
     ew && ew.ctx.deals.length
       ? {
@@ -178,9 +183,27 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         }
       />
       <div className={styles.stack}>
-        {failedWrites.length > 0 && (
+        {attention && (
           <Card title="Things need attention">
             <ul className={clientStyles.attention}>
+              {mismatch && (
+                <li className={clientStyles.attentionItem}>
+                  <div>
+                    <strong>Client total and channels don&apos;t add up</strong>
+                    <p className={clientStyles.attentionDetail}>
+                      Client Total Budget {money(mismatch.total)} vs channels {money(mismatch.channels)}: {money(Math.abs(mismatch.gap))} {mismatch.gap > 0 ? "not given to any channel" : "more than the total"}. Pacing uses the channel budgets. Fix either side, in HubSpot or with Edit budget.
+                    </p>
+                  </div>
+                </li>
+              )}
+              {drift.map((a) => (
+                <li key={a.ref} className={clientStyles.attentionItem}>
+                  <div>
+                    <strong>{a.title}</strong>
+                    <p className={clientStyles.attentionDetail}>{a.detail}</p>
+                  </div>
+                </li>
+              ))}
               {failedWrites.map((e) => (
                 <li key={e.id} className={clientStyles.attentionItem}>
                   <div>
@@ -210,8 +233,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         <div className={styles.summaryTiles}>
           <StatTile
             label="Spent / budget"
-            value={<>{mtd.spent !== null ? money(Math.round(mtd.spent)) : "—"} <span className={styles.of}>/ {money(client.totalBudget)}</span></>}
-            note={mtd.to ? `Month to date, to ${shortDay(mtd.to)}` : "Waiting for data"}
+            value={<>{mtd.spent !== null ? money(Math.round(mtd.spent)) : "—"} <span className={styles.of}>/ {money(mismatch ? mismatch.channels : client.totalBudget)}</span></>}
+            note={mismatch ? `Channel budgets; client total is ${money(mismatch.total)}` : mtd.to ? `Month to date, to ${shortDay(mtd.to)}` : "Waiting for data"}
           />
           <StatTile
             label="Overall pace"

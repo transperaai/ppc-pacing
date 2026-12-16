@@ -1,6 +1,7 @@
 import { ArrowRight, Bell, Building2, History, Settings2, User } from "lucide-react";
 import { Button, Card, EmptyState, Pill, Tag, TabCount } from "@/components/ui";
 import { describeChange } from "@/lib/settings/describe";
+import { ALERT_TYPE_LABELS } from "@/lib/budget-check";
 import type { Alert, ChangeEntry, ChangeSource } from "@/server/deps";
 import styles from "./client.module.css";
 
@@ -51,7 +52,7 @@ export function Activity({ name, alerts, history, now, today }: { name: string; 
                   <strong>{a.title}</strong>
                   <p className={styles.attentionDetail}>{a.detail}</p>
                   <span className={styles.tags}>
-                    <Pill status="critical">{a.type === "no_data" ? "No data" : a.type}</Pill>
+                    <Pill status="critical">{ALERT_TYPE_LABELS[a.type] ?? a.type}</Pill>
                     <Tag>{openFor(a.openedAt, now)}</Tag>
                     <Tag>{a.ref}</Tag>
                     {a.accountManager && <Tag icon={<Bell size={14} />}>{a.accountManager}</Tag>}

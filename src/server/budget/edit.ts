@@ -25,6 +25,7 @@ import { StaleBudget, type AppUser, type BudgetEdit, type Deps, type HeldChange,
 import { guarded, jsonResponse } from "../guard";
 import { linesOf } from "../pacing";
 import { loadToday } from "../windsor/daily-load";
+import { checkMismatches, RECONCILE_DRIFT } from "./mismatch";
 
 // Edit budget (ticket #13; F-06, F-09, F-10; AC-15). A save goes:
 // 1. A channel with a big HubSpot change waiting (F-07) can't be edited until it's decided.
@@ -219,7 +220,14 @@ type Outcome = { status: BudgetEdit["status"]; editId: number; message: string; 
  * Do a planned save: write HubSpot (unless write-back is off) and read it back, then save
  * in the app. Used by a new save, Retry and a scheduled change on its day.
  */
-async function commit(
+async function commit(deps: Deps, o: Parameters<typeof commitSave>[1]): Promise<Outcome> {
+  const out = await commitSave(deps, o);
+  // Ticket #15 (F-08): the client total and its channels may now add up, or stop adding up.
+  await checkMismatches(deps, { clientIds: [o.w.client.id] });
+  return out;
+}
+
+async function commitSave(
   deps: Deps,
   o: { w: EditWorld; plan: EditPlan; mode: "client" | "channel"; dealId: string | null; reason: string; clientApproved: boolean; actor: { id: string | null; name: string }; system?: boolean; editId?: number; base: Base; hsSeen: HsValues | null; lines: unknown },
 ): Promise<Outcome> {
@@ -302,6 +310,8 @@ async function commit(
     await replaceMarks(touched);
     await deps.alerts.close({ clientId: w.client.id, channel: null, type: OUT_OF_SYNC, reason: "Budget written to HubSpot" }).catch(() => null);
     for (const c of new Set(w.deals.map((d) => d.channel))) await deps.alerts.close({ clientId: w.client.id, channel: c, type: OUT_OF_SYNC, reason: "Budget written to HubSpot" }).catch(() => null);
+    // Ticket #15: what the nightly reconcile found for this client is settled by a write that read back.
+    for (const c of [null, ...new Set(w.deals.map((d) => d.channel))]) await deps.alerts.close({ clientId: w.client.id, channel: c, type: RECONCILE_DRIFT, reason: "Budget written to HubSpot" }).catch(() => null);
     return { status: "written", editId, message: "Saved and written to HubSpot. Both values read back." };
   } finally {
     await deps.budgetEdits.removeMarks(markIds);
