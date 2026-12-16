@@ -119,10 +119,10 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                         .map((d) => {
                           const s = lineState(c, d, { today });
                           return (
-                            <span key={d.id} className={styles.channel} title={`${d.dealName}: ${money(d.monthlyBudget)} a month, ${s.label}`}>
-                              <ChannelMark channel={d.channel!} />
-                              {s.status === "paused" && <span className={styles.paused}>Paused</span>}
-                            </span>
+                            <Tag key={d.id} title={`${d.dealName}: ${money(d.monthlyBudget)} a month, ${s.label}`} icon={<ChannelMark channel={d.channel!} />}>
+                              {CHANNEL_LABELS[d.channel!]}
+                              {s.status === "paused" && <span className={styles.paused}> · Paused</span>}
+                            </Tag>
                           );
                         })}
                       {v.needsSetup > 0 && (

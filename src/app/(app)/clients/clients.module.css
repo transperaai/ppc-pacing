@@ -1,6 +1,7 @@
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
 .search { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-left: auto; }
 .search input { width: 220px; }
+.search select { width: 180px; }
 .count { font: var(--text-small); color: var(--ink-muted); }
 .row td { vertical-align: top; }
 .name { color: var(--ink); font-weight: 600; text-decoration: none; }
