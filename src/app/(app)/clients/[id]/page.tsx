@@ -9,6 +9,7 @@ import { CHANNEL_LABELS, PPC_STATUS_LABELS, REMOVED_REASON_LABELS, SIZE_BAND_LAB
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
 import styles from "../clients.module.css";
+import clientStyles from "./client.module.css";
 import { monthToDate } from "./ad-figures";
 import { Activity } from "./activity";
 import { Campaigns } from "./campaigns";
@@ -179,16 +180,16 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       <div className={styles.stack}>
         {failedWrites.length > 0 && (
           <Card title="Things need attention">
-            <ul className={styles.attention}>
+            <ul className={clientStyles.attention}>
               {failedWrites.map((e) => (
-                <li key={e.id} className={styles.attentionItem}>
+                <li key={e.id} className={clientStyles.attentionItem}>
                   <div>
                     <strong>HubSpot didn&apos;t save the last budget change</strong>
-                    <p className={styles.attentionDetail}>
+                    <p className={clientStyles.attentionDetail}>
                       {[...(e.totalAfter !== null ? [`Monthly budget ${money(e.totalBefore)} → ${money(e.totalAfter)}`] : []), ...e.channels.map((c) => `${c.label} ${money(c.before)} → ${money(c.after)}`)].join(", ")}, by {e.actorName}. {e.error} Pacing uses the app&apos;s last confirmed amount meanwhile.
                     </p>
                   </div>
-                  {canEdit && <span className={styles.attentionActions}><RetryWrite editId={e.id} /></span>}
+                  {canEdit && <span className={clientStyles.attentionActions}><RetryWrite editId={e.id} /></span>}
                 </li>
               ))}
             </ul>
