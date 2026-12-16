@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import {
   Badge, Button, ButtonTabs, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
-  MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, Tag, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
+  MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
 import { TestModeBanner } from "@/components/test-mode-banner";
@@ -321,6 +321,15 @@ export function DesignKit() {
           <div className={styles.col} style={{ gap: 8, maxWidth: 420 }}>
             <Skeleton width="80%" /><Skeleton width="60%" /><Skeleton width="70%" />
           </div>
+          <p className={styles.note}>A task row is one item on a short to-do list in the page, such as an ad account waiting to be linked. Warn when a suggestion is ready, info when someone has to decide.</p>
+          <TaskRow
+            icon={<ChannelIcon channel="google" size={20} />}
+            title="Aussie Buckets AU"
+            meta="Google Ads 412-873-1190 · first seen 15 Dec"
+            hint="Looks like Aussie Buckets · Google Ads, 92% match"
+            actions={<><Select size="sm" aria-label="Channel deal" defaultValue="a"><option value="a">Aussie Buckets · Google Ads</option></Select><Button size="sm" variant="primary" onClick={() => toast("Linked")}>Confirm</Button><Button size="sm" variant="ghost">Ignore</Button></>}
+          />
+          <TaskRow tone="info" icon={<ChannelIcon channel="meta" size={20} />} title="Harbour Physio" meta="Meta act_7712093345 · first seen 15 Dec" hint="No channel deal matches. Link it to one, or ignore it." actions={<Button size="sm" variant="ghost">Ignore</Button>} />
           <Collapsible title="Not active" count={2} description="Ended or removed in HubSpot. Kept for the record, never paced, and closed until you open it.">
             <p className={styles.note} style={{ padding: "0 var(--space-5) var(--space-4)" }}>MUJI · Whole client, every deal Ended in HubSpot</p>
           </Collapsible>

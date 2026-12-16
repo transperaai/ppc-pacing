@@ -27,6 +27,15 @@ export const windsor = {
       who,
     );
   },
+  /**
+   * The ad accounts connected in Windsor for one connector (ds-accounts; ticket #8).
+   * One call per connector, never `datasource=all`. Read only.
+   */
+  accounts(outbound: Outbound, q: { connector: string; fakeVariant?: string }, who: Who = {}): Promise<OutboundResult> {
+    const u = new URL("https://onboard.windsor.ai/api/common/ds-accounts");
+    u.searchParams.set("datasource", q.connector);
+    return outbound.call({ service: "windsor", method: "GET", url: u.toString(), purpose: `Windsor account list: ${q.connector}`, fakeVariant: q.fakeVariant }, who);
+  },
 };
 
 const HS = "https://api.hubapi.com";

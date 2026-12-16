@@ -102,6 +102,7 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 | `useToast()` | Confirming something just happened | Past tense, e.g. "Role changed". Gone after 4 s. |
 | `DetailList` | One record's fields, such as a change's before, after and reason | Labels are muted on the left. |
 | `Notice` | A message in the page (info, critical, success, neutral) | |
+| `TaskRow` | One item on a short to-do list in the page, such as an ad account waiting to be linked (the prototype's Needs mapping rows) | Tinted warn (a suggestion is ready) or info (someone has to decide). Icon, title, a quiet meta line and a hint on the left; actions on the right, wrapping under on phones. Added in ticket #8. |
 | `Skeleton` | Holding space while data loads | Size it like what will replace it. |
 | `EmptyState` | A screen or list with nothing in it | Say what will appear and how it gets there. |
 | `PageHeader` | Top of every page | A small context line, the title in brand-ink, then the actions. |

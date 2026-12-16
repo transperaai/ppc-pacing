@@ -72,7 +72,9 @@ describe("scenario 1: a new client arrives from HubSpot on its own", () => {
     expect(c.channels.sort()).toEqual(["google_ads", "meta", "microsoft"]);
     const deals = await dealsOf(deps, c);
     expect(deals.map((d) => [d.channel, d.monthlyBudget]).sort()).toEqual([["google_ads", 6000], ["meta", 3000], ["microsoft", 1000]]);
-    expect(deals.map((d) => lineState(c, d, { today: TODAY }).label)).toEqual(["Waiting for data", "Waiting for data", "Waiting for data"]);
+    // Waiting for data until accounts are linked; each deal has a budget, so since ticket #8 its line says "Budget but nothing to pace" (F-03).
+    expect(deals.every((d) => lineState(c, d, { today: TODAY }).waitingForData)).toBe(true);
+    expect(deals.map((d) => lineState(c, d, { today: TODAY }).label)).toEqual(["Budget but nothing to pace", "Budget but nothing to pace", "Budget but nothing to pace"]);
     const log = deps.records.log.filter((e) => e.clientId === c.id);
     expect(log).toHaveLength(1);
     expect(log[0]).toMatchObject({ source: "hubspot", scopeLabel: "New client from HubSpot", after: "3 channel deals: Google Ads, Meta, Microsoft", reason: "From HubSpot (webhook)" });

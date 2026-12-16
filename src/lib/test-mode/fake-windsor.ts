@@ -1,4 +1,4 @@
-import { SEED, SEED_SPEND_FROM, SEED_SPEND_TO, UNLINKED_WINDSOR_ACCOUNTS } from "./seed";
+import { LATER_WINDSOR_ACCOUNTS, SEED, SEED_SPEND_FROM, SEED_SPEND_TO, UNLINKED_WINDSOR_ACCOUNTS, seededWindsorAccounts } from "./seed";
 import { WINDSOR_CONNECTORS } from "@/lib/windsor";
 
 // Saved fake Windsor responses for test mode, generated from the seed. The same
@@ -46,7 +46,7 @@ type Account = {
   accountName: string;
   currency: string;
   spendToDate: number;
-  fixedDays?: Record<string, number>;
+  fixedDays?: Readonly<Record<string, number>>;
   campaigns: readonly string[];
 };
 
@@ -55,6 +55,7 @@ const ACCOUNTS: Account[] = [
     c.deals.flatMap((d) => (d.channel && d.windsor ? [{ connector: WINDSOR_CONNECTORS[d.channel], ...d.windsor }] : [])),
   ),
   ...UNLINKED_WINDSOR_ACCOUNTS,
+  ...LATER_WINDSOR_ACCOUNTS,
 ];
 
 /** FNV-1a: a stable number from a string. */
@@ -528,4 +529,18 @@ export function fakeWindsorResponse(
 export function seededWindsorAccount(clientId: string, channel: string): string | null {
   const c = SEED.find((s) => s.id === clientId);
   return c?.deals.find((d) => d.channel === channel)?.windsor?.accountId ?? null;
+}
+
+/** An account as Windsor's ds-accounts endpoint lists it. */
+export type WindsorListedAccount = { datasource: string; account_id: string; account_name: string };
+
+/**
+ * Test mode's answer to Windsor's account list (ds-accounts) for one connector: the
+ * seeded accounts, plus any "connected later" on System health (ticket #8 scenario 5).
+ */
+export function fakeWindsorAccountList(connector: string, connected: { connector: string; accountId: string; accountName: string }[] = []): WindsorListedAccount[] {
+  const seen = new Set<string>();
+  return [...seededWindsorAccounts(), ...connected]
+    .filter((a) => a.connector === connector && !seen.has(a.accountId) && seen.add(a.accountId))
+    .map((a) => ({ datasource: a.connector, account_id: a.accountId, account_name: a.accountName }));
 }

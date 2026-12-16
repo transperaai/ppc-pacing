@@ -18,6 +18,8 @@ import {
   settingsStore,
   testPortalStore,
   testSeedStore,
+  testWindsorStore,
+  windsorAccountStore,
 } from "./records-supabase";
 import { TEST_MODE_KEY } from "@/lib/settings/catalogue";
 import { createOutbound } from "./outbound/http";
@@ -123,6 +125,7 @@ export async function supabaseDeps(): Promise<Deps> {
   const testMode = async () => resolveSetting(TEST_MODE_KEY, await store.list()).value === true;
   const log = outboundLog(db);
   const portal = testPortalStore(db);
+  const testWindsor = testWindsorStore(db);
   return {
     currentAuthUser: async () => {
       const { data } = await (await supabaseForRequest()).auth.getUser();
@@ -163,7 +166,7 @@ export async function supabaseDeps(): Promise<Deps> {
     errors: sentryReporter,
     testMode,
     outboundLog: log,
-    outbound: createOutbound({ testMode, fetch: (...a) => fetch(...a), fakes: async (req) => fakeResponse(req, req.service === "hubspot" ? await portal.list() : []), log, credentials: env.connectorCredentials }),
+    outbound: createOutbound({ testMode, fetch: (...a) => fetch(...a), fakes: async (req) => fakeResponse(req, req.service === "hubspot" ? await portal.list() : [], req.url.includes("/ds-accounts") ? await testWindsor.list() : []), log, credentials: env.connectorCredentials }),
     testSeed: testSeedStore(db),
     linkedAccounts: linkedAccountStore(db, testMode),
     metrics: metricStore(db, testMode),
@@ -173,5 +176,7 @@ export async function supabaseDeps(): Promise<Deps> {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     hubspotSync: hubspotSyncStore(db),
     testPortal: portal,
+    windsorAccounts: windsorAccountStore(db, testMode),
+    testWindsor,
   };
 }

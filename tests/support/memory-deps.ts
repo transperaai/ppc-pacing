@@ -81,7 +81,7 @@ export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean
     outbound: createOutbound({
       testMode: records.stores.testMode,
       fetch: spyFetch,
-      fakes: async (req) => fakeResponse(req, req.service === "hubspot" ? await records.stores.testPortal.list() : []),
+      fakes: async (req) => fakeResponse(req, req.service === "hubspot" ? await records.stores.testPortal.list() : [], req.url.includes("/ds-accounts") ? await records.stores.testWindsor.list() : []),
       log: records.stores.outboundLog,
       credentials: () => ({ hubspot: "test-hubspot-token", windsor: "test-windsor-key", slack: "test-slack-token" }),
     }),

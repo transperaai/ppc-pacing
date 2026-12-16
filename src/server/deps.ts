@@ -5,6 +5,7 @@ import type { PortalObject } from "@/lib/test-mode/fake-hubspot";
 import type { Outbound, OutboundLog } from "./outbound/http";
 import type { RunResult } from "@/lib/runs/outcome";
 import type { FeedState, MetricRow } from "@/lib/windsor-load";
+import type { WindsorAccount } from "@/lib/linking";
 import type { SettingValue } from "@/lib/settings/catalogue";
 import type { StoredSetting, Target } from "@/lib/settings/resolve";
 
@@ -185,11 +186,42 @@ export type LinkedAccount = {
   isTest: boolean;
 };
 
+export type Actor = { id: string; name: string };
+
+/** What a link, unlink or ignore writes to the change log (kind "link"). */
+export type LinkLogLine = { subject: string; scopeLabel: string; clientId: string | null; before: unknown; after: unknown; reason: string };
+
 export interface LinkedAccountStore {
   /** The current world's links (test ones in test mode). */
   list(): Promise<LinkedAccount[]>;
-  /** Link an account to a channel deal in the current world. Linking the same account again does nothing. */
+  /** Link an account to a channel deal in the current world. Linking the same account again does nothing. Used by the test seed. */
   link(input: { dealId: string; connector: string; accountId: string; accountName: string | null; linkedBy: string | null }): Promise<LinkedAccount>;
+  /**
+   * A person confirmed a link (ticket #8): the link, clearing any Ignore, and its change-log
+   * line, in one transaction. Refused if the account is already linked.
+   */
+  confirm(input: { dealId: string; connector: string; accountId: string; accountName: string; actor: Actor; log: LinkLogLine }): Promise<{ link: LinkedAccount; entry: ChangeEntry }>;
+  /** Remove a link and write its change-log line, in one transaction. Figures already loaded are kept. */
+  unlink(input: { connector: string; accountId: string; actor: Actor; log: LinkLogLine }): Promise<ChangeEntry>;
+}
+
+/** Windsor's account list as the app last read it (ds-accounts), per world. */
+export interface WindsorAccountStore {
+  list(): Promise<WindsorAccount[]>;
+  /** Record the accounts Windsor listed: new ones get first seen now; known ones get last seen and their current name. */
+  seen(accounts: { connector: string; accountId: string; accountName: string }[], at: string): Promise<{ added: number }>;
+  /** Test mode seed reset: forget the test world's account list (it's read again straight after). */
+  resetTest(): Promise<void>;
+  /** Mark an account Ignored (or not), with its change-log line, in one transaction. */
+  setIgnored(input: { connector: string; accountId: string; ignored: boolean; actor: Actor; log: LinkLogLine }): Promise<ChangeEntry>;
+}
+
+/** Test mode only: accounts "connected in Windsor" on System health, so the fake Windsor lists them (ticket #8 scenario 5). */
+export interface TestWindsorStore {
+  list(): Promise<{ connector: string; accountId: string; accountName: string; connectedAt: string }[]>;
+  connect(a: { connector: string; accountId: string; accountName: string }): Promise<void>;
+  /** Back to the seed: nothing connected later. */
+  clear(): Promise<void>;
 }
 
 export type StoredMetric = MetricRow & { loadedAt: string };
@@ -201,6 +233,8 @@ export interface MetricStore {
   newestDates(accountIds: string[]): Promise<Record<string, string | null>>;
   /** A client's stored rows from a day on (current world). */
   forClient(clientId: string, fromDate: string): Promise<StoredMetric[]>;
+  /** Spend per account, campaign level, from a day on, and the newest load time (current world). */
+  spendByAccount(fromDate: string): Promise<{ accountId: string; spend: number; loadedAt: string | null }[]>;
   /** Spend per client + channel per day, campaign level, from a day on (current world). */
   dailySpend(fromDate: string): Promise<{ clientId: string; channel: string; date: string; spend: number }[]>;
 }
@@ -293,4 +327,6 @@ export type Deps = {
   sleep(ms: number): Promise<void>;
   hubspotSync: HubspotSyncStore;
   testPortal: TestPortalStore;
+  windsorAccounts: WindsorAccountStore;
+  testWindsor: TestWindsorStore;
 };
