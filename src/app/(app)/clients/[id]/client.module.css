@@ -105,3 +105,5 @@
 .ad > strong { font: var(--text-label); text-align: right; }
 .adName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 800px) { .ad { grid-template-columns: auto minmax(0, 1fr) auto; } .ad .chips { grid-column: 1 / -1; } }
+.verdict svg { flex: none; }
+.verdict strong { flex: 1 1 200px; }
