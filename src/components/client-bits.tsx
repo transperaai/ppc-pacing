@@ -24,6 +24,7 @@ export function ChannelMark({ channel, size = 20 }: { channel: Channel; size?: n
 
 const LINE_PILL: Record<LineLabel, Status> = {
   "Waiting for data": "neutral",
+  "Budget but nothing to pace": "over",
   Active: "on-track",
   "Needs setup": "over",
   Paused: "under",

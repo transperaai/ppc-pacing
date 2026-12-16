@@ -1,5 +1,5 @@
 import { fakeHubspotAnswer, type PortalObject } from "@/lib/test-mode/fake-hubspot";
-import { fakeWindsorResponse, type FakeWindsorVariant } from "@/lib/test-mode/fake-windsor";
+import { fakeWindsorAccountList, fakeWindsorResponse, type FakeWindsorVariant } from "@/lib/test-mode/fake-windsor";
 import type { FakeAnswer, OutboundRequest } from "./http";
 
 // The saved fake responses per connected tool (A8). Each request the connectors
@@ -7,10 +7,21 @@ import type { FakeAnswer, OutboundRequest } from "./http";
 
 let slackTs = 0;
 
-/** `portal`: the fake HubSpot portal as it is now (test mode keeps it in the database). */
-export function fakeResponse(req: OutboundRequest, portal: PortalObject[] = []): FakeAnswer | null {
+export type ConnectedLater = { connector: string; accountId: string; accountName: string };
+
+/**
+ * `portal`: the fake HubSpot portal as it is now (test mode keeps it in the database).
+ * `windsorConnected`: accounts "connected in Windsor" on System health since the seed.
+ */
+export function fakeResponse(req: OutboundRequest, portal: PortalObject[] = [], windsorConnected: ConnectedLater[] = []): FakeAnswer | null {
   const u = new URL(req.url);
   const path = u.pathname;
+
+  // Windsor's account list (ticket #8): one call per connector.
+  if (req.service === "windsor" && req.method === "GET" && u.hostname === "onboard.windsor.ai" && path === "/api/common/ds-accounts") {
+    if (req.fakeVariant === "connection_failed") return { status: 503, body: { error: "Service unavailable" } };
+    return { status: 200, body: fakeWindsorAccountList(u.searchParams.get("datasource") ?? "", windsorConnected) };
+  }
 
   if (req.service === "windsor" && req.method === "GET") {
     const connector = path.replace(/^\//, "");

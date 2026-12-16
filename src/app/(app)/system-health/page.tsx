@@ -10,6 +10,7 @@ import { SERVICE_LABELS, type OutboundCall } from "@/server/outbound/http";
 import { supabaseDeps } from "@/server/supabase-deps";
 import { seedCheck } from "@/server/test-mode/seed-check";
 import { TEST_RESPONSES } from "@/server/windsor/handlers";
+import { LATER_WINDSOR_ACCOUNTS } from "@/lib/test-mode/seed";
 import styles from "./health.module.css";
 import { TestModeButtons } from "./test-mode-actions";
 
@@ -109,6 +110,22 @@ export default async function SystemHealthPage() {
               <div>
                 <Link href="/system-health/test-hubspot" className={buttonClass("secondary", "sm")}>Open Test HubSpot</Link>
               </div>
+            </div>
+            <div className={styles.section}>
+              <h3 className={styles.sectionTitle}>Test Windsor: connect an ad account</h3>
+              <p className={styles.muted}>
+                As if an AM connected a new ad account in Windsor&apos;s own screen. It shows in Needs linking at the next load, or straight away with Check Windsor now on Clients &amp; accounts → Ad
+                accounts. Resetting the seed disconnects it.
+              </p>
+              <TestModeButtons
+                actions={LATER_WINDSOR_ACCOUNTS.map((a) => ({
+                  label: `Connect "${a.accountName}" in Windsor`,
+                  url: "/api/test-mode/windsor-connect",
+                  body: { accountId: a.accountId },
+                  icon: <Link2 size={14} />,
+                  done: `${a.accountName} connected in the test Windsor`,
+                }))}
+              />
             </div>
             <div className={styles.section}>
               <h3 className={styles.sectionTitle}>Try what would leave the app</h3>

@@ -58,6 +58,8 @@ function Lines({ client, lines, today, linked }: { client: Client; lines: Channe
                         ? client.ppcStatus === "paused" ? "Client is Paused: shown, no alerts" : "Shown, no alerts"
                         : s.status === "ended"
                           ? "Not paced, history kept"
+                          : s.nothingToPace
+                            ? "No Windsor account linked, so spend isn't tracked"
                           : s.waitingForData
                             ? s.alerted ? "Paced and alerted once data arrives" : "Paced once data arrives; alerts muted"
                             : s.alerted ? "Paced and alerted" : "Paced, alerts muted"}
@@ -175,7 +177,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         {tab === "activity" && <Activity name={client.name} alerts={openAlerts} history={history} now={deps.now()} today={today} />}
 
         {tab === "plan" && <>
-        {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} />}
+        {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} linked={linked} />}
 
         <Collapsible title="From HubSpot" count={v.liveLines.length} description="Each channel deal as HubSpot holds it, how the app treats it, and the company record.">
         <div className={`${styles.grid} ${styles.inCollapsible}`}>
@@ -209,7 +211,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                   </li>
                   <li>
                     <span className={styles.stepDot}>2</span>
-                    <span>Link the Windsor ad accounts<SubText>{waiting.map((d) => CHANNEL_LABELS[d.channel!]).join(", ")} (a later update)</SubText></span>
+                    <span><Link href="/clients/accounts">Link the Windsor ad accounts</Link><SubText>{waiting.map((d) => CHANNEL_LABELS[d.channel!]).join(", ")}, on Clients &amp; accounts → Ad accounts</SubText></span>
                   </li>
                   <li>
                     <span className={styles.stepDot}>3</span>

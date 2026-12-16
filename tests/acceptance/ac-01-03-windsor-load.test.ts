@@ -74,7 +74,8 @@ describe("AC-01 · scenario 1: yesterday's Google spend is there and matches Win
   it("makes one call per level to the google_ads connector, never the `all` endpoint, filtered to the linked accounts", async () => {
     const { deps } = await world();
     await runDailyLoad(deps, { userId: null });
-    const calls = await deps.outboundLog.list({ service: "windsor" });
+    // Ticket #8 also reads Windsor's account list (ds-accounts, one call per connector); these are the figure calls.
+    const calls = (await deps.outboundLog.list({ service: "windsor" })).filter((c) => !c.url.includes("/ds-accounts"));
     expect(calls).toHaveLength(3);
     for (const c of calls) {
       const u = new URL(c.url);
@@ -274,10 +275,11 @@ describe("protections", () => {
       deps,
     );
     expect(res.status).toBe(201);
+    const before = (await deps.outboundLog.list({ service: "windsor", limit: 1000 })).length; // the seed read Windsor's account list
     const { run } = await runDailyLoad(deps, { userId: null });
     expect(run.result).toBe("failed");
     expect(run.message).toContain("Windsor write actions are switched on");
-    expect(await deps.outboundLog.list({ service: "windsor" })).toEqual([]);
+    expect(await deps.outboundLog.list({ service: "windsor", limit: 1000 })).toHaveLength(before); // not even the account list
   });
 
   it("choosing Windsor's answer only works in test mode, and only Admins can run the load by hand", async () => {

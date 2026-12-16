@@ -31,6 +31,8 @@ Test mode loads the 6 pilot clients with their real HubSpot channel deals and AM
 
 Worked figures used below: Aussie Buckets Google expected to 14 Dec = $6,000 × 14/31 = $2,709.68.
 
+Windsor accounts (ticket #8): every deal above has its own Windsor account, linked as if an AM had confirmed it (Aussie Buckets' Google account is named "Aussie Buckets AU" in Windsor). Windsor also lists three accounts no deal claims, so they start in Needs linking: easyaml.com US (Google, USD), Bargain Car Rentals NZ (Google, $200 on 14 Dec; Bargain Car Rentals' own Google account spent $300 that day) and Harbour Physio (Meta, no client). "MUJI Online Store" (Google) isn't in Windsor until "Connect in Windsor" on System health. Resetting the seed puts all of this back.
+
 ---
 
 ## #1 App skeleton, Google sign-in and roles
@@ -429,40 +431,49 @@ _Flows F-02, F-03 · proved by done scenarios 2, 3_
 
 **What to build:** The one place HubSpot and Windsor get joined, always confirmed by a person.
 **Logic baked in:**
-- Windsor's account list (`ds-accounts`) is read at every load and on "Check Windsor now", so new accounts don't wait for 6:00.
-- Suggestions: for each unlinked account, the channel deal on the same channel whose client name best matches the account name (fuzzy match, score shown). Nothing links without an Editor clicking Confirm.
+- Windsor's account list (`ds-accounts`) is read one connector at a time (never `datasource=all`) at every daily load and on "Check Windsor now", so new accounts don't wait for 6:00. Each read is a run ("Windsor account check"); a connector that can't be read is named and the rest still count. An account missing from a later list is never removed (Windsor answers an empty list when the key is wrong).
+- Suggestions: for each unlinked account, the live channel deal on the same channel whose client name best matches the account name (platform words like "Google Ads" and punctuation ignored; every word of the client's name in the account's name counts as a strong match). The score is shown as a %; below 60% there's no suggestion and the person chooses. Nothing links without an Editor or Admin clicking Confirm; checking Windsor and the daily load never link.
+- An account links only to a deal on its own channel whose client and deal aren't Ended or removed. An account already linked can't be linked again until it's unlinked.
 - A channel deal can have several linked accounts; their figures are added together.
-- Flags: Unmapped (account with no deal: in the 9:00 summary until linked or ignored), Budget but nothing to pace (deal with a budget and no account), Needs setup (deal with no channel, or currency mismatch).
-- Ignore account: hides it from Unmapped (logged, reversible).
-- Every link, unlink and ignore is logged. Links live in the app only, never written to HubSpot.
+- Flags: Unmapped (account with no deal and not ignored: in Needs linking and in every summary until linked or ignored), Budget but nothing to pace (live deal with a budget and no account: on the client page, the Clients list, under Needs linking and in the summary), Needs setup (deal with no channel, or currency mismatch, unchanged).
+- Ignore account: hides it from Unmapped and the summary (logged, reversible with Stop ignoring). A linked account can't be ignored.
+- Unlink: needs a reason; figures already loaded stay with the client; new spend stops counting and the account goes back to Needs linking.
+- Every link, unlink and ignore is logged on Change log (kind "Linked accounts", with who and why). Links live in the app only, never written to HubSpot or Windsor.
+- Viewers see everything but can't link, unlink, ignore or check Windsor (checked on the server).
+- Screen: Clients & accounts → Ad accounts, laid out as the prototype's Ad accounts tab: Needs linking (a row per account with its suggested deal, Confirm and Ignore), then Budget but nothing to pace, then the toolbar (channel filter, count, search, Check Windsor now) and the linked accounts (Ad account, Client, Spend this month, Last load, Edit with Unlink), then Ignored accounts, folded.
 **Acceptance criteria:**
 - [ ] AC-04: every seeded case gets the right flag; two accounts on one deal are summed; no link without a confirm.
 **Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
 
 1. **The app suggests, a person confirms** (F-01 · AC-04 · Vision §6 (which ad accounts belong to which client))  
-   Given Windsor has a new account "Aussie Buckets AU" (Google) and Aussie Buckets has an unlinked Google deal.  
-   When Shrishti opens Clients & accounts → Needs linking.  
+   Given Windsor has the account "Aussie Buckets AU" (Google) and Aussie Buckets' Google deal has no linked account (in test mode: unlink it from Ad accounts → Edit).  
+   When Shrishti opens Clients & accounts → Ad accounts → Needs linking.  
    Then the account is suggested against the Aussie Buckets Google deal with its match score; nothing is linked until she clicks Confirm, and then pacing starts at the next load.
 2. **Spend never goes untracked** (F-02 · AC-04)  
-   Given a Windsor Meta account that no deal claims.  
+   Given Harbour Physio, a Windsor Meta account that no deal claims.  
    When the 9:00 summary posts.  
    Then it's listed as Unmapped every weekday until someone links it or marks it Ignored (logged, reversible).
 3. **A budget with nothing to pace is caught** (F-03 · AC-04 · Vision §3 (LinkedIn wasn't tracked))  
-   Given easyaml.com's LinkedIn deal has $1,200 but no linked account.  
+   Given easyaml.com's LinkedIn deal has $1,200 but no linked account (in test mode: unlink it).  
    When Shrishti opens the client.  
    Then LinkedIn shows "Budget but nothing to pace" and it's in the summary.
 4. **Two accounts on one channel add up** (F-01 · AC-04)  
-   Given two Google accounts linked to Bargain Car Rentals' Google deal, $300 and $200 yesterday.  
+   Given Bargain Car Rentals NZ confirmed on Bargain Car Rentals' Google deal beside its own account, $200 and $300 yesterday.  
    When the load runs.  
    Then Google shows $500 for yesterday against the one $15,000 budget.
 5. **Check Windsor now** (F-01)  
-   Given an account was connected in Windsor at 11:00.  
+   Given "MUJI Online Store" was connected in Windsor at 11:00 (System health → Connect in Windsor).  
    When Shrishti clicks "Check Windsor now".  
-   Then it appears in Needs linking straight away, without waiting for 6:00.
+   Then it appears in Needs linking straight away, suggested for MUJI's Google deal, without waiting for 6:00.
 **QA checklist:**
-- [ ] Clients & accounts → Needs linking: a suggested match shows with its score; Confirm links it.
-- [ ] A deal with no account shows "Budget but nothing to pace".
-- [ ] Ignore an account: it folds away and the log shows it.
+- [ ] Clients & accounts → Ad accounts: Needs linking shows Bargain Car Rentals NZ suggested for Bargain Car Rentals · Google Ads with its score; Confirm links it and it moves to the linked list.
+- [ ] Edit Aussie Buckets AU → Unlink with a reason: it comes back in Needs linking with its suggestion; Confirm puts it back. Change log shows both.
+- [ ] Unlink easyaml.com's LinkedIn: the client page shows "Budget but nothing to pace", and so does the list under Needs linking.
+- [ ] Ignore Harbour Physio: it folds into Ignored accounts and Change log shows it; Stop ignoring brings it back.
+- [ ] System health → Connect "MUJI Online Store" in Windsor, then Check Windsor now: it's in Needs linking straight away.
+- [ ] Send the Slack summary (System health): it lists the Unmapped accounts and Budget but nothing to pace.
+- [ ] As a Viewer: the buttons are greyed out.
+- [ ] Quick look at Ad accounts in dark mode and at phone width.
 **Covers:** AC-04 · F-01, F-02, F-03 · **Blocked by:** #4, #5
 
 ## #9 Pacing engine and pacing board

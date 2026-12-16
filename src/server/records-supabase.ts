@@ -24,7 +24,11 @@ import type {
   StoredMetric,
   TestPortalStore,
   TestSeedStore,
+  TestWindsorStore,
+  WindsorAccountStore,
+  LinkLogLine,
 } from "./deps";
+import type { WindsorAccount } from "@/lib/linking";
 import type { OutboundCall, OutboundLog } from "./outbound/http";
 
 // Supabase adapters for ticket #2's records: clients, settings, change log, runs.
@@ -398,6 +402,114 @@ export function linkedAccountStore(db: SupabaseClient, testMode: () => Promise<b
         checkOne(await db.from("linked_accounts").select("*").eq("is_test", t).eq("connector", i.connector).eq("account_id", i.accountId).single<LinkRow>()),
       );
     },
+    confirm: async (i) => {
+      const t = await testMode();
+      const out = checkOne(
+        await db
+          .rpc("confirm_account_link", {
+            p_is_test: t,
+            p_deal_id: i.dealId,
+            p_connector: i.connector,
+            p_account_id: i.accountId,
+            p_account_name: i.accountName,
+            p_actor_id: i.actor.id,
+            p_actor_name: i.actor.name,
+            p_log: logJson(i.log),
+          })
+          .single<{ link_id: string; log_id: number }>(),
+      );
+      const link = toLink(checkOne(await db.from("linked_accounts").select("*").eq("id", out.link_id).single<LinkRow>()));
+      return { link, entry: await entryById(db, Number(out.log_id)) };
+    },
+    unlink: async (i) => {
+      const t = await testMode();
+      const id = check(
+        await db.rpc("unlink_account", { p_is_test: t, p_connector: i.connector, p_account_id: i.accountId, p_actor_id: i.actor.id, p_actor_name: i.actor.name, p_log: logJson(i.log) }),
+      ) as number;
+      return entryById(db, Number(id));
+    },
+  };
+}
+
+const logJson = (l: LinkLogLine) => ({ subject: l.subject, scope_label: l.scopeLabel, client_id: l.clientId, before: l.before ?? null, after: l.after ?? null, reason: l.reason });
+
+async function entryById(db: SupabaseClient, id: number): Promise<ChangeEntry> {
+  const e = await changeLog(db).get(id);
+  if (!e) throw new Error("Change-log line missing");
+  return e;
+}
+
+// Ticket #8: Windsor's account list and test mode's "connected later" accounts.
+type WindsorAccountRow = {
+  connector: string;
+  account_id: string;
+  account_name: string;
+  first_seen_at: string;
+  last_seen_at: string;
+  ignored_at: string | null;
+  ignored_by: string | null;
+  ignore_reason: string | null;
+};
+
+const toWindsorAccount = (r: WindsorAccountRow): WindsorAccount => ({
+  connector: r.connector,
+  accountId: r.account_id,
+  accountName: r.account_name,
+  firstSeenAt: r.first_seen_at,
+  lastSeenAt: r.last_seen_at,
+  ignoredAt: r.ignored_at,
+  ignoredBy: r.ignored_by,
+  ignoreReason: r.ignore_reason,
+});
+
+export function windsorAccountStore(db: SupabaseClient, testMode: () => Promise<boolean>): WindsorAccountStore {
+  return {
+    list: async () => ((check(await db.from("windsor_accounts").select("*").eq("is_test", await testMode()).order("first_seen_at")) ?? []) as WindsorAccountRow[]).map(toWindsorAccount),
+    seen: async (accounts, at) => {
+      const added = check(
+        await db.rpc("windsor_accounts_seen", {
+          p_is_test: await testMode(),
+          p_accounts: accounts.map((a) => ({ connector: a.connector, account_id: a.accountId, account_name: a.accountName })),
+          p_at: at,
+        }),
+      ) as number;
+      return { added: Number(added ?? 0) };
+    },
+    resetTest: async () => {
+      check(await db.from("windsor_accounts").delete().eq("is_test", true));
+    },
+    setIgnored: async (i) => {
+      const id = check(
+        await db.rpc("set_account_ignored", {
+          p_is_test: await testMode(),
+          p_connector: i.connector,
+          p_account_id: i.accountId,
+          p_ignored: i.ignored,
+          p_actor_id: i.actor.id,
+          p_actor_name: i.actor.name,
+          p_log: logJson(i.log),
+        }),
+      ) as number;
+      return entryById(db, Number(id));
+    },
+  };
+}
+
+export function testWindsorStore(db: SupabaseClient): TestWindsorStore {
+  return {
+    list: async () =>
+      ((check(await db.from("test_windsor_accounts").select("*").order("connected_at")) ?? []) as { connector: string; account_id: string; account_name: string; connected_at: string }[]).map((r) => ({
+        connector: r.connector,
+        accountId: r.account_id,
+        accountName: r.account_name,
+        connectedAt: r.connected_at,
+      })),
+    connect: async (a) => {
+      check(await db.from("test_windsor_accounts").upsert({ connector: a.connector, account_id: a.accountId, account_name: a.accountName }, { onConflict: "connector,account_id", ignoreDuplicates: true }));
+    },
+    clear: async () => {
+      check(await db.from("test_windsor_accounts").delete().neq("connector", ""));
+    },
   };
 }
 
@@ -532,6 +644,20 @@ export function metricStore(db: SupabaseClient, testMode: () => Promise<boolean>
         db.from("ad_metrics_daily").select("*").eq("is_test", t).eq("client_id", clientId).gte("date", from).order("id").range(a, b),
       );
       return rows.map(toMetric);
+    },
+    spendByAccount: async (from) => {
+      const t = await testMode();
+      const rows = await readAll<{ account_id: string; spend: number | string; loaded_at: string }>((a, b) =>
+        db.from("ad_metrics_daily").select("account_id,spend,loaded_at").eq("is_test", t).eq("level", "campaign").gte("date", from).order("id").range(a, b),
+      );
+      const sums = new Map<string, { accountId: string; spend: number; loadedAt: string | null }>();
+      for (const r of rows) {
+        const prev = sums.get(r.account_id) ?? { accountId: r.account_id, spend: 0, loadedAt: null };
+        prev.spend = Math.round((prev.spend + Number(r.spend)) * 100) / 100;
+        if (!prev.loadedAt || r.loaded_at > prev.loadedAt) prev.loadedAt = r.loaded_at;
+        sums.set(r.account_id, prev);
+      }
+      return [...sums.values()];
     },
     dailySpend: async (from) => {
       const t = await testMode();

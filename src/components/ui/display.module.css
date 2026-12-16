@@ -104,3 +104,16 @@ button.tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset
 .splitItem { display: inline-flex; align-items: center; gap: var(--space-2); }
 .splitItem i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
 .splitNote { color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+
+/* TaskRow: one to-do item in the page (Needs linking). */
+.taskRow { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); }
+.taskRowWarn { background: var(--over-tint); }
+.taskRowInfo { background: var(--under-tint); }
+.taskIcon { flex: none; display: inline-flex; align-self: flex-start; margin-top: 2px; }
+.taskText { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.taskTitle { font: var(--text-body); font-weight: 600; color: var(--ink); }
+.taskMeta { font: var(--text-small); color: var(--ink-muted); }
+.taskRowWarn .taskHint { font: var(--text-small); color: var(--over-ink); }
+.taskRowInfo .taskHint { font: var(--text-small); color: var(--under-ink); }
+.taskActions { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+@media (max-width: 720px) { .taskRow { flex-wrap: wrap; } .taskActions { flex: 1 1 100%; } }

@@ -28,7 +28,12 @@ import type {
   StoredMetric,
   TestPortalStore,
   TestSeedStore,
+  TestWindsorStore,
+  WindsorAccountStore,
+  LinkLogLine,
+  Actor,
 } from "@/server/deps";
+import type { WindsorAccount } from "@/lib/linking";
 import type { OutboundCall, OutboundLog } from "@/server/outbound/http";
 
 /**
@@ -218,6 +223,34 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     list: async () => [...runs].reverse(),
   };
 
+  // Ticket #8: Windsor's account list per world, and test mode's "connected later" accounts.
+  const windsorRows = new Map<string, WindsorAccount & { isTest: boolean }>();
+  const connectedLater: { connector: string; accountId: string; accountName: string; connectedAt: string }[] = [];
+  const logLink = (actor: Actor, action: ChangeEntry["action"], l: LinkLogLine): ChangeEntry => {
+    if (!l.reason.trim()) throw new Error("reason required");
+    const entry: ChangeEntry = {
+      id: log.length + 1,
+      at: new Date((tick += 60_000)).toISOString(),
+      source: "app",
+      actorId: actor.id,
+      actorName: actor.name,
+      kind: "link",
+      action,
+      subject: l.subject,
+      scopeLabel: l.scopeLabel,
+      clientId: l.clientId,
+      before: l.before ?? null,
+      after: l.after ?? null,
+      reason: l.reason,
+      settingKey: null,
+      settingTarget: null,
+      restoresId: null,
+      restoredById: null,
+    };
+    log.push(entry);
+    return entry;
+  };
+
   const linkedAccounts: LinkedAccountStore = {
     list: async () => {
       const t = await testMode();
@@ -231,6 +264,61 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       links.push(l);
       return l;
     },
+    confirm: async (i) => {
+      const t = await testMode();
+      if (links.some((l) => l.isTest === t && l.connector === i.connector && l.accountId === i.accountId)) throw new Error("Already linked");
+      const l: LinkedAccount = { id: randomUUID(), dealId: i.dealId, connector: i.connector, accountId: i.accountId, accountName: i.accountName, isTest: t };
+      links.push(l);
+      const w = windsorRows.get(`${t}|${i.connector}|${i.accountId}`);
+      if (w) Object.assign(w, { ignoredAt: null, ignoredBy: null, ignoreReason: null });
+      return { link: l, entry: logLink(i.actor, "changed", i.log) };
+    },
+    unlink: async (i) => {
+      const t = await testMode();
+      const at = links.findIndex((l) => l.isTest === t && l.connector === i.connector && l.accountId === i.accountId);
+      if (at < 0) throw new Error("Not linked");
+      links.splice(at, 1);
+      return logLink(i.actor, "removed", i.log);
+    },
+  };
+
+  const windsorAccounts: WindsorAccountStore = {
+    list: async () => {
+      const t = await testMode();
+      return [...windsorRows.values()].filter((a) => a.isTest === t).map(({ isTest: _, ...a }) => a);
+    },
+    seen: async (accounts, at) => {
+      const t = await testMode();
+      let added = 0;
+      for (const a of accounts) {
+        const k = `${t}|${a.connector}|${a.accountId}`;
+        const was = windsorRows.get(k);
+        if (was) Object.assign(was, { accountName: a.accountName, lastSeenAt: at });
+        else {
+          added++;
+          windsorRows.set(k, { ...a, firstSeenAt: at, lastSeenAt: at, ignoredAt: null, ignoredBy: null, ignoreReason: null, isTest: t });
+        }
+      }
+      return { added };
+    },
+    resetTest: async () => {
+      for (const [k, a] of windsorRows) if (a.isTest) windsorRows.delete(k);
+    },
+    setIgnored: async (i) => {
+      const t = await testMode();
+      const w = windsorRows.get(`${t}|${i.connector}|${i.accountId}`);
+      if (!w) throw new Error("No such account");
+      Object.assign(w, i.ignored ? { ignoredAt: clock.now.toISOString(), ignoredBy: i.actor.id, ignoreReason: i.log.reason } : { ignoredAt: null, ignoredBy: null, ignoreReason: null });
+      return logLink(i.actor, i.ignored ? "changed" : "removed", { ...i.log, clientId: null });
+    },
+  };
+
+  const testWindsor: TestWindsorStore = {
+    list: async () => connectedLater.map((a) => ({ ...a })),
+    connect: async (a) => {
+      if (!connectedLater.some((x) => x.connector === a.connector && x.accountId === a.accountId)) connectedLater.push({ ...a, connectedAt: clock.now.toISOString() });
+    },
+    clear: async () => void connectedLater.splice(0),
   };
 
   const metricStore: MetricStore = {
@@ -251,6 +339,18 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     forClient: async (clientId, from) => {
       const t = await testMode();
       return [...metrics.values()].filter((m) => m.isTest === t && m.clientId === clientId && m.date >= from).map(({ isTest: _, ...m }) => m);
+    },
+    spendByAccount: async (from) => {
+      const t = await testMode();
+      const sums = new Map<string, { accountId: string; spend: number; loadedAt: string | null }>();
+      for (const m of metrics.values()) {
+        if (m.isTest !== t || m.level !== "campaign" || m.date < from) continue;
+        const prev = sums.get(m.accountId) ?? { accountId: m.accountId, spend: 0, loadedAt: null };
+        prev.spend = Math.round((prev.spend + m.spend) * 100) / 100;
+        if (!prev.loadedAt || m.loadedAt > prev.loadedAt) prev.loadedAt = m.loadedAt;
+        sums.set(m.accountId, prev);
+      }
+      return [...sums.values()];
     },
     dailySpend: async (from) => {
       const t = await testMode();
@@ -423,6 +523,8 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       sleep: async () => {},
       hubspotSync,
       testPortal,
+      windsorAccounts,
+      testWindsor,
     },
     /** Move the test clock (for the 30-hour stale rule). */
     clock,
@@ -430,6 +532,8 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     alertRows: alerts,
     portal,
     linkRows: links,
+    windsorRows,
+    connectedLater,
     log,
     calls,
     deals,

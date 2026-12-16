@@ -8,6 +8,7 @@ import type { ChannelDeal, Client, PpcStatus } from "./clients";
 // - The client level wins: a Paused or Ended client overrides its channel deals.
 // - Removed in HubSpot (deleted, or moved out of the Performance Pipeline) counts as Ended.
 // - A deal with no Performance Channel (or "Other") needs setup and is never paced.
+// - A paced deal with a budget and no linked Windsor account is "Budget but nothing to pace" (F-03, ticket #8).
 // - Mute alerts until a date (app only) silences a client's alerts up to and including that date.
 
 export type LineState = {
@@ -21,11 +22,13 @@ export type LineState = {
   alerted: boolean;
   /** Paced but no Windsor account linked yet, so there is nothing to pace (accounts are linked in ticket #8). */
   waitingForData: boolean;
+  /** F-03: waiting for data and the deal has a budget, so it is flagged "Budget but nothing to pace". */
+  nothingToPace: boolean;
   /** The words shown for the line. */
   label: LineLabel;
 };
 
-export type LineLabel = "Waiting for data" | "Active" | "Needs setup" | "Paused" | "Ended" | "Removed in HubSpot";
+export type LineLabel = "Waiting for data" | "Budget but nothing to pace" | "Active" | "Needs setup" | "Paused" | "Ended" | "Removed in HubSpot";
 
 export const isMuted = (client: Pick<Client, "muteUntil">, today: string) => !!client.muteUntil && client.muteUntil >= today;
 
@@ -35,7 +38,7 @@ export function clientStatus(client: Pick<Client, "ppcStatus" | "removedInHubspo
 
 export function lineState(
   client: Pick<Client, "ppcStatus" | "removedInHubspotAt" | "muteUntil">,
-  deal: Pick<ChannelDeal, "channel" | "ppcStatus" | "removedInHubspotAt">,
+  deal: Pick<ChannelDeal, "channel" | "ppcStatus" | "removedInHubspotAt"> & { monthlyBudget?: number | null },
   o: { today: string; hasLinkedAccount?: boolean },
 ): LineState {
   const removed = !!deal.removedInHubspotAt;
@@ -46,14 +49,16 @@ export function lineState(
   const paced = status === "active" && !needsSetup;
   const alerted = paced && !isMuted(client, o.today);
   const waitingForData = paced && !o.hasLinkedAccount;
+  const nothingToPace = waitingForData && (deal.monthlyBudget ?? 0) > 0;
   const label: LineLabel =
     removed ? "Removed in HubSpot"
     : status === "ended" ? "Ended"
     : needsSetup ? "Needs setup"
     : status === "paused" ? "Paused"
+    : nothingToPace ? "Budget but nothing to pace"
     : waitingForData ? "Waiting for data"
     : "Active";
-  return { status, removed, needsSetup, paced, alerted, waitingForData, label };
+  return { status, removed, needsSetup, paced, alerted, waitingForData, nothingToPace, label };
 }
 
 export type ClientView = {

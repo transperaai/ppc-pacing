@@ -20,6 +20,7 @@ import { windsor } from "../connectors";
 import type { Deps, LinkedAccount, Run } from "../deps";
 import { recordRun } from "../runs/record-run";
 import { postNoDataAlert } from "./no-data-alert";
+import { checkWindsorAccounts } from "./accounts";
 
 // The 6:00 Windsor load (F-14, AC-01 to AC-03). Ticket #5 built it for Google Ads;
 // ticket #6 adds Meta, Microsoft and LinkedIn with their own fields (src/lib/windsor.ts),
@@ -220,6 +221,9 @@ export async function runDailyLoad(deps: Deps, o: LoadOptions): Promise<{ run: R
       if (resolveSetting(WINDSOR_WRITE_ACTIONS_KEY, await deps.settingsStore.list()).value === true) {
         throw new Error("Windsor write actions are switched on, so the load refused to run. Switch them off in Windsor and on Settings, then run it again.");
       }
+      // Ticket #8: Windsor's account list is read at every load, so new accounts show in Needs linking.
+      // It has its own run; a failure there doesn't stop the figures loading.
+      await checkWindsorAccounts(deps, { userId: o.userId });
       const today = await loadToday(deps);
       for (const channel of LOADED_CHANNELS) results.push(...(await loadChannel(deps, channel, run, o, today)));
       const recordCount = results.reduce((s, r) => s + r.rows, 0);
