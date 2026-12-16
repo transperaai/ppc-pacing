@@ -6,12 +6,12 @@ import { ChannelMark, ClientPill, LinePill, money, shortDate } from "@/component
 import { can } from "@/lib/auth/permissions";
 import { agencyToday, clientView, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, PPC_STATUS_LABELS, REMOVED_REASON_LABELS, SIZE_BAND_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
-import { formatWhen } from "@/lib/format";
-import { describeChange } from "@/lib/settings/describe";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
 import styles from "../clients.module.css";
-import { AdFigures, monthToDate } from "./ad-figures";
+import { monthToDate } from "./ad-figures";
+import { Activity } from "./activity";
+import { Campaigns } from "./campaigns";
 import { PlanPacing, SOON } from "./plan-pacing";
 import { MuteDialog } from "./mute-dialog";
 
@@ -86,10 +86,10 @@ const TABS = [
  * on the right; the four headline figures; then the five tabs in one card. Figures and tabs a
  * later ticket builds show a dashed placeholder naming it.
  */
-export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string }> }) {
   const user = await pageUserWith("board.view");
   const { id } = await params;
-  const asked = (await searchParams).tab;
+  const { tab: asked, ch } = await searchParams;
   const tab = TABS.find((t) => t.id === asked && !("soon" in t))?.id ?? "plan";
   const deps = await supabaseDeps();
   const [client, all, deals, links] = await Promise.all([deps.clients.get(id), deps.clients.list(), deps.deals.list(), deps.linkedAccounts.list()]);
@@ -170,32 +170,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         />
         <div className={styles.tabBody}>
 
-        {tab === "campaigns" && (v.active ? <AdFigures deps={deps} client={client} deals={v.liveLines} part="campaigns" /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
+        {tab === "campaigns" && (v.active ? <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
 
-        {tab === "activity" && (
-          <Card title="History" description="Every change to this client, from HubSpot and in the app, newest first. Kept whatever happens to the client." padded={false}>
-            {history.length === 0 ? (
-              <EmptyState title="No changes yet">Changes from HubSpot and the app show here as they happen.</EmptyState>
-            ) : (
-              <Table>
-                <thead>
-                  <tr><th>When</th><th>Who</th><th>What changed</th><th>Before → after</th><th>Why</th></tr>
-                </thead>
-                <tbody>
-                  {history.map((e) => (
-                    <tr key={e.id}>
-                      <td style={{ whiteSpace: "nowrap" }}>{formatWhen(e.at)}</td>
-                      <td>{e.actorName}{e.source === "app" && <SubText>In the app</SubText>}</td>
-                      <td>{e.subject}<SubText>{e.scopeLabel}</SubText></td>
-                      <td>{describeChange(e, e.before)} → <strong>{describeChange(e, e.after)}</strong></td>
-                      <td>{e.reason}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
-            )}
-          </Card>
-        )}
+        {tab === "activity" && <Activity name={client.name} alerts={openAlerts} history={history} now={deps.now()} today={today} />}
 
         {tab === "plan" && <>
         {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} />}
