@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Link2Off, RefreshCw } from "lucide-react";
+import styles from "../clients.module.css";
 import { Button, DetailList, Dialog, DialogClose, Field, Notice, Select, TaskRow, Textarea, useToast } from "@/components/ui";
 
 // The Ad accounts tab's buttons (ticket #8). Each posts to its endpoint, which checks
@@ -94,7 +95,7 @@ export function LinkTask({
       actions={
         <>
           {choices.length > 0 && (
-            <Select size="sm" aria-label={`Channel deal for ${title}`} value={deal} onChange={(e) => setDeal(e.target.value)} disabled={!canEdit}>
+            <Select size="sm" className={styles.dealPick} aria-label={`Channel deal for ${title}`} value={deal} onChange={(e) => setDeal(e.target.value)} disabled={!canEdit}>
               <option value="">Choose a channel deal</option>
               {choices.map((c) => (
                 <option key={c.dealId} value={c.dealId}>{c.label}</option>
