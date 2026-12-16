@@ -62,7 +62,7 @@ function SuggestedDaily({ s }: { s: HolderSuggestion }) {
 function heldBack(s: Extract<Suggestions, { available: false }>, label: string, pace: ClientPacing["channels"][number]["pace"] | null, names: { ad_group: string }): string {
   if (s.why === "lifetime_no_end") {
     const who = s.unknownFlights.map((h) => `"${h.name}"`).join(", ");
-    return `${who} ${s.unknownFlights.length === 1 ? "has a lifetime budget" : "have lifetime budgets"}, and ${label} doesn't report when ${s.unknownFlights.length === 1 ? "it ends" : "they end"}, so its share per day can't be worked out. Suggestions are held back rather than guessed.`;
+    return `${who} ${s.unknownFlights.length === 1 ? "has a lifetime budget" : "have lifetime budgets"}, and ${label} doesn't report when ${s.unknownFlights.length === 1 ? "it ends" : "they end"}, so ${s.unknownFlights.length === 1 ? "its" : "their"} share per day can't be worked out. Suggestions are held back rather than guessed.`;
   }
   if (s.why === "none_active") return `None of the budgets set in ${label} are running, so there's nothing to adjust.`;
   if (pace?.kind === "no_data") return "These figures are out of date, so there are no suggestions until the next good load.";
@@ -310,7 +310,7 @@ export async function Campaigns({ deps, client, deals, channel, pacing }: { deps
                       </>
                     ) : (
                       <>
-                        <strong>{budgetText(c)}</strong>
+                        {(c.dailyBudget !== null || c.lifetimeBudget !== null || !/^Set on each/.test(where(c))) && <strong>{budgetText(c)}</strong>}
                         <span className={styles.figLabel}>{budgetType(c)} {where(c)}</span>
                         {c.dailyBudget === null && perDayText(c) && <span className={styles.figLabel}>{perDayText(c)}</span>}
                       </>
