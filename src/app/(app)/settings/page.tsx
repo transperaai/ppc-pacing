@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SlidersHorizontal } from "lucide-react";
-import { Button, Card, EmptyState, Field, PageHeader, Select, SubText, Table, tableStyles } from "@/components/ui";
+import { Card, EmptyState, PageHeader, SubText, Table, tableStyles } from "@/components/ui";
+import { ClientLookup } from "./client-lookup";
 import styles from "./settings.module.css";
 import { CHANNEL_LABELS, SIZE_BAND_LABELS, SIZE_BANDS, type Channel, type Client } from "@/lib/clients";
 import { CATALOGUE, formatValue, type SettingDef } from "@/lib/settings/catalogue";
@@ -169,31 +170,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </Card>
 
         <Card title="Which value does a client use?" description="Pick a client, and a channel if you like, to see each value it uses and where it comes from." padded={false}>
-          <form className={styles.lookup} method="get">
-            <Field label="Client" className={styles.lookupField}>
-              {(id) => (
-                <Select id={id} name="client" defaultValue={asked?.id ?? ""}>
-                  <option value="">Choose a client</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}{c.sizeBand ? ` (${SIZE_BAND_LABELS[c.sizeBand]})` : ""}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <Field label="Channel" className={styles.lookupField}>
-              {(id) => (
-                <Select id={id} name="channel" defaultValue={askedChannel ?? ""}>
-                  <option value="">All channels</option>
-                  {Object.entries(CHANNEL_LABELS).map(([k, label]) => (
-                    <option key={k} value={k}>{label}</option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <Button type="submit" variant="primary">Show</Button>
-          </form>
+          <ClientLookup
+            clients={clients.map((c) => ({ id: c.id, label: `${c.name}${c.sizeBand ? ` (${SIZE_BAND_LABELS[c.sizeBand]})` : ""}` }))}
+            channels={Object.entries(CHANNEL_LABELS).map(([value, label]) => ({ value, label }))}
+            client={asked?.id ?? ""}
+            channel={askedChannel ?? ""}
+          />
           {q.channel && asked && !askedChannel && <p className={styles.note}>{asked.name} doesn&apos;t run that channel, so this shows its client-wide values.</p>}
           {asked && (
             <Table>
