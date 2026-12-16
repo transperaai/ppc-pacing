@@ -6,9 +6,8 @@ tab, whose tooltip names the ticket that brings it. **Proposed** means no ticket
 out yet; the last column says which ticket it should go in (for Austin to approve before
 the issues are edited).
 
-This round covers the header, the four headline tiles, the tab bar and the Plan & pacing
-tab. The Campaigns and Activity tabs keep their current contents inside the new tab card;
-matching their inside layout is the next step.
+Covers the header, the four headline tiles, the tab bar, and the Plan & pacing, Campaigns
+and Activity tabs. Ticket edits approved by Austin 16 Dec and made on the issues.
 
 ## Header
 
@@ -40,9 +39,9 @@ matching their inside layout is the next step.
 | --- | --- | --- | --- | --- |
 | 15 | Tabs in one card, each with an icon | Built | #4 | none |
 | 16 | Plan & pacing | Built (see below) | #9 | none |
-| 17 | Campaigns (one channel at a time, with suggestions) | Built with today's Windsor figures and campaign tables, all channels stacked | #5, #19 | #19: channel picker and suggestions, per the prototype |
+| 17 | Campaigns: a tab per channel; its daily budgets (needed vs active); a card per campaign with spend this month, budget in platform, suggested daily and its figures, opening to ad groups or ad sets; Expand all; channel total | Built; needed and suggested budgets are placeholders | #5, #19 | #19: channel picker and suggestions, per the prototype |
 | 18 | KPIs | Placeholder (greyed out) | #17 | #17: add the client KPIs tab per the prototype |
-| 19 | Activity with open-alert count ("Needs attention" then "What has happened") | Built as the change history with its count | #2, #10 | #10: Needs attention list (Mark known, Resolve); count = open alerts |
+| 19 | Activity with open-alert count ("Needs attention" then "What has happened", grouped by day) | Built; Mark known and Resolve greyed out | #2, #10 | #10: Needs attention list (Mark known, Resolve); count = open alerts |
 | 20 | Settings (this client's overrides, grouped) | Placeholder (greyed out) | #22 | none (#22 owns it) |
 
 ## Plan & pacing tab
