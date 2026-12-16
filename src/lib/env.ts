@@ -22,4 +22,10 @@ export const env = {
   },
   /** Emails made Admin on their first sign-in, so the first Admin can get in. */
   bootstrapAdminEmails: () => list(process.env.BOOTSTRAP_ADMIN_EMAILS),
+  /** Live credentials for the connected tools. Only the HTTP layer reads them, and never in test mode. */
+  connectorCredentials: () => ({
+    hubspot: process.env.HUBSPOT_ACCESS_TOKEN || undefined,
+    windsor: process.env.WINDSOR_API_KEY || undefined,
+    slack: process.env.SLACK_BOT_TOKEN || undefined,
+  }),
 };

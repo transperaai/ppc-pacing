@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import type { Target } from "@/lib/settings/resolve";
 
-export type DialogSetting = { key: string; label: string; kind: "percent" | "domains" };
+export type DialogSetting = { key: string; label: string; kind: "percent" | "domains" | "onOff" };
 export type DialogTarget = { id: string; label: string; target: Target; current: Record<string, string | null> };
 
 /**
@@ -18,12 +18,14 @@ export function SettingDialog(props: {
   /** Offer "Use the normal value" to remove the value at this scope. */
   canRemove?: boolean;
   primary?: boolean;
+  /** Start the New value box with this, e.g. "on" when the switch is off. */
+  initialValue?: string;
 }) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const [key, setKey] = useState(props.settings[0].key);
   const [targetId, setTargetId] = useState(props.targets[0]?.id ?? "");
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(props.initialValue ?? "");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -38,7 +40,9 @@ export function SettingDialog(props: {
     setError(null);
     const parsed = remove
       ? null
-      : setting.kind === "percent"
+      : setting.kind === "onOff"
+        ? value === "on"
+        : setting.kind === "percent"
         ? Number(value.replace("%", "").replace("−", "-").trim())
         : value.split(",").map((d) => d.trim()).filter(Boolean);
     if (!remove && setting.kind === "percent" && (value.trim() === "" || Number.isNaN(parsed))) {
@@ -53,7 +57,7 @@ export function SettingDialog(props: {
     setBusy(false);
     if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That did not work. Try again.");
     ref.current?.close();
-    setValue("");
+    setValue(props.initialValue ?? "");
     setReason("");
     router.refresh();
   };
@@ -92,6 +96,16 @@ export function SettingDialog(props: {
             </label>
           )}
           <p className="muted" style={{ marginTop: 0 }}>Now: {current ?? "uses the normal value"}</p>
+          {setting.kind === "onOff" ? (
+            <label>
+              New value
+              <select value={value} onChange={(e) => setValue(e.target.value)} required>
+                <option value="">Choose</option>
+                <option value="on">On</option>
+                <option value="off">Off</option>
+              </select>
+            </label>
+          ) : (
           <label>
             New value{setting.kind === "percent" ? " (%)" : " (comma-separated domains)"}
             <input
@@ -101,6 +115,7 @@ export function SettingDialog(props: {
               placeholder={setting.kind === "percent" ? "e.g. 20" : "aperitif.agency"}
             />
           </label>
+          )}
           <label>
             Why are you changing it?
             <textarea required value={reason} onChange={(e) => setReason(e.target.value)} />

@@ -2,12 +2,22 @@
 // src/server/records-supabase.ts, including save_setting's rules: the value and its
 // change-log row are written together, and a restore is a new row.
 import { randomUUID } from "node:crypto";
-import type { Channel, Client, SizeBand } from "@/lib/clients";
+import type { Channel, ChannelDeal, Client, SizeBand } from "@/lib/clients";
+import { TEST_MODE_KEY } from "@/lib/settings/catalogue";
+import { resolveSetting } from "@/lib/settings/resolve";
 import { targetKey, type StoredSetting } from "@/lib/settings/resolve";
-import type { ChangeEntry, ChangeLog, ClientStore, ErrorReport, ErrorReporter, Run, RunStore, SettingsStore } from "@/server/deps";
+import type { ChangeEntry, ChangeLog, ClientStore, DealStore, ErrorReport, ErrorReporter, Run, RunStore, SettingsStore, TestSeedStore } from "@/server/deps";
+import type { OutboundCall, OutboundLog } from "@/server/outbound/http";
 
-export function memoryRecords() {
+/**
+ * Tests run in test mode unless they say otherwise (acceptance-criteria.md: "seeded
+ * cases in test mode unless stated"), so the default here is on until a test saves
+ * the Test mode setting.
+ */
+export function memoryRecords(opts: { testMode?: boolean } = {}) {
   const clients = new Map<string, Client>();
+  const deals = new Map<string, ChannelDeal>();
+  const calls: OutboundCall[] = [];
   const settings = new Map<string, StoredSetting>();
   const log: ChangeEntry[] = [];
   const runs: Run[] = [];
@@ -56,9 +66,82 @@ export function memoryRecords() {
     },
   };
 
+  const testMode = async () =>
+    [...settings.values()].some((s) => s.key === TEST_MODE_KEY)
+      ? resolveSetting(TEST_MODE_KEY, [...settings.values()]).value === true
+      : (opts.testMode ?? true);
+
   const clientStore: ClientStore = {
-    list: async () => [...clients.values()],
-    get: async (id) => clients.get(id) ?? null,
+    list: async () => {
+      const t = await testMode();
+      return [...clients.values()].filter((c) => c.isTest === t).sort((a, b) => a.name.localeCompare(b.name));
+    },
+    get: async (id) => {
+      const c = clients.get(id);
+      return c && c.isTest === (await testMode()) ? c : null;
+    },
+  };
+
+  const dealStore: DealStore = {
+    list: async () => {
+      const t = await testMode();
+      return [...deals.values()].filter((d) => d.isTest === t);
+    },
+  };
+
+  type ClientSeedRow = { id: string; name: string; size_band: SizeBand; channels: Channel[]; account_manager: string; total_budget: number; currency: string };
+  type DealSeedRow = { id: string; client_id: string; hubspot_deal_id: string; deal_name: string; channel: Channel | null; monthly_budget: number | null; ppc_status: ChannelDeal["ppcStatus"] };
+
+  // Same rules as load_test_seed(): every test client goes (with its deals and client
+  // settings), then the seed is written again with its fixed ids.
+  const testSeed: TestSeedStore = {
+    load: async (rows) => {
+      for (const c of [...clients.values()].filter((c) => c.isTest)) {
+        clients.delete(c.id);
+        for (const [k, s] of settings) if ("clientId" in s.target && s.target.clientId === c.id) settings.delete(k);
+      }
+      for (const [k, d] of deals) if (d.isTest) deals.delete(k);
+      for (const r of rows.clients as ClientSeedRow[]) {
+        clients.set(r.id, {
+          id: r.id,
+          name: r.name,
+          sizeBand: r.size_band,
+          channels: [...r.channels],
+          isTest: true,
+          accountManager: r.account_manager,
+          totalBudget: r.total_budget,
+          currency: r.currency,
+        });
+      }
+      for (const r of rows.deals as DealSeedRow[]) {
+        deals.set(r.id, {
+          id: r.id,
+          clientId: r.client_id,
+          hubspotDealId: r.hubspot_deal_id,
+          dealName: r.deal_name,
+          channel: r.channel,
+          monthlyBudget: r.monthly_budget,
+          ppcStatus: r.ppc_status,
+          isTest: true,
+        });
+      }
+      return { clients: rows.clients.length, deals: rows.deals.length };
+    },
+    isLoaded: async () => [...deals.values()].some((d) => d.isTest),
+  };
+
+  const outboundLog: OutboundLog = {
+    write: async (c) => {
+      const call: OutboundCall = { ...c, id: calls.length + 1, at: new Date((tick += 1000)).toISOString() };
+      calls.push(call);
+      return call;
+    },
+    get: async (id) => calls.find((c) => c.id === id) ?? null,
+    list: async (f = {}) =>
+      [...calls]
+        .reverse()
+        .filter((c) => (!f.service || c.service === f.service) && (f.testMode === undefined || c.testMode === f.testMode))
+        .slice(0, f.limit ?? 50),
   };
 
   const runStore: RunStore = {
@@ -88,8 +171,11 @@ export function memoryRecords() {
   const reporter: ErrorReporter = { report: (error, ctx) => void errors.push({ error, ctx }) };
 
   return {
-    stores: { settingsStore, changeLog, clients: clientStore, runs: runStore, errors: reporter },
+    stores: { settingsStore, changeLog, clients: clientStore, deals: dealStore, runs: runStore, errors: reporter, testMode, outboundLog, testSeed },
     log,
+    calls,
+    deals,
+    clientsById: clients,
     runs,
     errors,
     addClient(c: { name: string; sizeBand: SizeBand | null; channels: Channel[]; isTest?: boolean }) {

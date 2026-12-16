@@ -4,7 +4,10 @@ import { supabaseAdmin, supabaseForRequest } from "@/lib/supabase/server";
 import { resolveSetting } from "@/lib/settings/resolve";
 import type { AppUser, Deps, UserPatch, UserStore } from "./deps";
 import { sentryReporter } from "./errors";
-import { changeLog, clientStore, runStore, settingsStore } from "./records-supabase";
+import { changeLog, clientStore, dealStore, outboundLog, runStore, settingsStore, testSeedStore } from "./records-supabase";
+import { TEST_MODE_KEY } from "@/lib/settings/catalogue";
+import { createOutbound } from "./outbound/http";
+import { fakeResponse } from "./outbound/fakes";
 
 type Row = {
   id: string;
@@ -103,6 +106,8 @@ const BAN_FOREVER = "876000h";
 export async function supabaseDeps(): Promise<Deps> {
   const db = supabaseAdmin();
   const store = settingsStore(db);
+  const testMode = async () => resolveSetting(TEST_MODE_KEY, await store.list()).value === true;
+  const log = outboundLog(db);
   return {
     currentAuthUser: async () => {
       const { data } = await (await supabaseForRequest()).auth.getUser();
@@ -137,8 +142,13 @@ export async function supabaseDeps(): Promise<Deps> {
     },
     settingsStore: store,
     changeLog: changeLog(db),
-    clients: clientStore(db),
+    clients: clientStore(db, testMode),
+    deals: dealStore(db, testMode),
     runs: runStore(db),
     errors: sentryReporter,
+    testMode,
+    outboundLog: log,
+    outbound: createOutbound({ testMode, fetch: (...a) => fetch(...a), fakes: fakeResponse, log, credentials: env.connectorCredentials }),
+    testSeed: testSeedStore(db),
   };
 }
