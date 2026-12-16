@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Target } from "@/lib/settings/resolve";
 import { Button, Dialog, DialogClose, Field, Input, Notice, Select, Textarea, useToast, type ButtonVariant } from "@/components/ui";
 
-export type DialogSetting = { key: string; label: string; kind: "percent" | "domains" };
+export type DialogSetting = { key: string; label: string; kind: "percent" | "domains" | "onOff" };
 export type DialogTarget = { id: string; label: string; target: Target; current: Record<string, string | null> };
 
 /** Change a setting at one scope, with a required reason (F-22). */
@@ -17,13 +17,15 @@ export function SettingDialog(props: {
   canRemove?: boolean;
   primary?: boolean;
   triggerVariant?: ButtonVariant;
+  /** Start the New value box with this, e.g. "on" when the switch is off. */
+  initialValue?: string;
 }) {
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [key, setKey] = useState(props.settings[0].key);
   const [targetId, setTargetId] = useState(props.targets[0]?.id ?? "");
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(props.initialValue ?? "");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "remove" | null>(null);
@@ -32,6 +34,7 @@ export function SettingDialog(props: {
   const target = props.targets.find((t) => t.id === targetId);
   const current = target?.current[key] ?? null;
   const percent = setting.kind === "percent";
+  const onOff = setting.kind === "onOff";
 
   const submit = async (remove: boolean) => {
     if (!target) return;
@@ -39,9 +42,12 @@ export function SettingDialog(props: {
     if (!reason.trim()) return setError("Say why you're changing it. It's saved in the change log.");
     const parsed = remove
       ? null
-      : percent
-        ? Number(value.replace("%", "").replace("−", "-").trim())
-        : value.split(",").map((d) => d.trim()).filter(Boolean);
+      : onOff
+        ? value === "on"
+        : percent
+          ? Number(value.replace("%", "").replace("−", "-").trim())
+          : value.split(",").map((d) => d.trim()).filter(Boolean);
+    if (!remove && onOff && value !== "on" && value !== "off") return setError("Choose On or Off.");
     if (!remove && percent && (value.trim() === "" || Number.isNaN(parsed))) return setError("Enter a number, like 20 or -10.");
     setBusy(remove ? "remove" : "save");
     const res = await fetch("/api/settings", {
@@ -52,9 +58,9 @@ export function SettingDialog(props: {
     setBusy(null);
     if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't save. Try again.");
     setOpen(false);
-    setValue("");
+    setValue(props.initialValue ?? "");
     setReason("");
-    toast(remove ? `${target.label} uses the normal ${setting.label.toLowerCase()} again` : `${setting.label} saved for ${target.label.toLowerCase().startsWith("everyone") ? "everyone" : target.label}`);
+    toast(onOff && !remove ? `${setting.label} switched ${value}` : remove ? `${target.label} uses the normal ${setting.label.toLowerCase()} again` : `${setting.label} saved for ${target.label.toLowerCase().startsWith("everyone") ? "everyone" : target.label}`);
     router.refresh();
   };
 
@@ -118,8 +124,15 @@ export function SettingDialog(props: {
             )}
           </Field>
         )}
-        <Field label={percent ? "New value (%)" : "New value"} hint={percent ? undefined : "Separate domains with commas."}>
-          {(id, d) => (
+        <Field label={percent ? "New value (%)" : "New value"} hint={percent || onOff ? undefined : "Separate domains with commas."}>
+          {(id, d) =>
+            onOff ? (
+              <Select id={id} aria-describedby={d} value={value} onChange={(e) => setValue(e.target.value)}>
+                <option value="">Choose</option>
+                <option value="on">On</option>
+                <option value="off">Off</option>
+              </Select>
+            ) : (
             <Input
               id={id}
               aria-describedby={d}
@@ -128,7 +141,8 @@ export function SettingDialog(props: {
               inputMode={percent ? "decimal" : undefined}
               placeholder={percent ? "e.g. 20" : "aperitif.agency"}
             />
-          )}
+            )
+          }
         </Field>
         <Field label="Why are you changing it?" hint="Saved in the change log with the change.">
           {(id, d) => <Textarea id={id} aria-describedby={d} value={reason} onChange={(e) => setReason(e.target.value)} />}

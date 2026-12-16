@@ -24,7 +24,7 @@ How it feels now:
 Preview: 
 
 - [ ] 
-- [ ] The tests show a green tick.
+- [ ] Automated tests passed: on the PR's Checks tab (or the bottom of the PR page), every check shows a green tick and the box says "All checks have passed".
 
 ## Changelog entry
 

@@ -24,6 +24,16 @@ export function Pill({ status = "neutral", dot = true, children }: { status?: St
   );
 }
 
+/** A neutral label with an optional icon, such as a channel and its budget. `warn` marks something that needs setting up. Not a status: use `Pill` for that. */
+export function Tag({ icon, tone = "neutral", title, children }: { icon?: ReactNode; tone?: "neutral" | "warn"; title?: string; children: ReactNode }) {
+  return (
+    <span className={cx(styles.tag, icon !== undefined && styles.tagIcon, tone === "warn" && styles.tagWarn)} title={title}>
+      {icon}
+      {children}
+    </span>
+  );
+}
+
 /** A count on coral, for things waiting on someone (nav items, tabs). */
 export function Badge({ children, label }: { children: ReactNode; label?: string }) {
   return <span className={styles.badge} aria-label={label}>{children}</span>;

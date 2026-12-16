@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { CHANNEL_LABELS, CHANNELS, SIZE_BAND_LABELS, SIZE_BANDS, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
-import { parseValue, settingDef, type SettingValue } from "@/lib/settings/catalogue";
+import { parseValue, settingDef, TEST_MODE_KEY, type SettingValue } from "@/lib/settings/catalogue";
 import { targetKey, type Target } from "@/lib/settings/resolve";
 import type { AppUser, Deps } from "../deps";
 import { guarded, jsonResponse } from "../guard";
+import { ensureSeed } from "../test-mode/handlers";
 
 const targetSchema = z.discriminatedUnion("scope", [
   z.object({ scope: z.literal("global") }).strict(),
@@ -88,6 +89,8 @@ export const saveSetting = guarded("settings.write", async (req, { user, deps })
     scopeLabel: scopeLabel(target, checked.client),
     clientId: checked.client?.id ?? null,
   });
+  // Switching test mode on for the first time loads the seed, so the board is never empty in test mode.
+  if (key === TEST_MODE_KEY && value === true) await ensureSeed(deps, user.id);
   return jsonResponse(entry, 201);
 });
 
@@ -117,5 +120,6 @@ export const restoreChange = guarded("settings.write", async (_req, { user, deps
     clientId: checked.client?.id ?? null,
     restoresId: entry.id,
   });
+  if (entry.settingKey === TEST_MODE_KEY && entry.before === true) await ensureSeed(deps, user.id);
   return jsonResponse(restored, 201);
 });

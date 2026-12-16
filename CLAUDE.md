@@ -18,6 +18,8 @@ Before a ticket's pull request is ready, update its GitHub issue so it matches w
 
 **No QA debt.** Austin QAs against the user stories: he uses the preview as that person and judges whether it does the job and feels right. The done scenarios are the exact proof behind each story; the checklist comes last. Screenshots in the walkthrough show the screen in the design system (light theme, plus dark where the ticket adds a new component), and the QA checklist includes a quick look at any new screen in dark mode and at phone width. A ticket isn't finished until every done scenario works on the preview in test mode, using the seed reference in `docs/planning/tickets.md`. The pull request must include a walkthrough grouped by user story: for each story, one line on how it now feels to use against its "What it should feel like", then for each of its scenarios, in order, a screenshot or short recording of the preview showing the Then, with one line saying what it shows. A scenario that can't be shown yet is listed as not done, with the reason, and the PR stays a draft. Don't start the next ticket while the current one has a scenario that isn't shown working, even if asked to keep going; say which scenario is missing instead.
 
+**QA login for walkthroughs.** Austin has given standing approval (16 Dec 2026): to take walkthrough screenshots on the preview, a thread may switch the temporary "Joe (QA)" Admin login on without asking, and must switch it off again (deactivated, signed out, password cleared) as soon as the screenshots are taken. This covers only the QA login. Applying database migrations to the shared Supabase and merging to main still need Austin's go-ahead each time.
+
 ## Maintenance
 
 This build carries a maintenance kit in `/maintenance`.

@@ -1,9 +1,15 @@
-import { Activity } from "lucide-react";
+import { Activity, FlaskConical, MessageSquare, Network, Play, RotateCcw, Send, Upload } from "lucide-react";
+import { SettingDialog } from "@/components/setting-dialog";
 import { Card, EmptyState, PageHeader, Pill, SubText, Table, tableStyles } from "@/components/ui";
 import { formatWhen } from "@/lib/format";
+import { settingDef, TEST_MODE_KEY } from "@/lib/settings/catalogue";
+import { resolveSetting } from "@/lib/settings/resolve";
 import { pageUserWith } from "@/server/page-access";
+import { SERVICE_LABELS, type OutboundCall } from "@/server/outbound/http";
 import { supabaseDeps } from "@/server/supabase-deps";
-import { TestLoadButtons } from "./test-load-buttons";
+import { seedCheck } from "@/server/test-mode/seed-check";
+import styles from "./health.module.css";
+import { TestModeButtons } from "./test-mode-actions";
 
 const RESULT = {
   succeeded: <Pill status="on-track">Succeeded</Pill>,
@@ -11,19 +17,183 @@ const RESULT = {
   running: <Pill status="neutral">Running</Pill>,
 };
 
-export default async function SystemHealthPage() {
-  await pageUserWith("systemHealth.view");
-  const runs = await (await supabaseDeps()).runs.list(50);
+const money = (n: number) => `$${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`;
+
+function callPath(c: OutboundCall) {
+  const u = new URL(c.url);
+  return `${c.method} ${u.host}${u.pathname}`;
+}
+
+function answer(c: OutboundCall) {
+  if (c.error) return <span className={styles.error}>{c.error}</span>;
+  const body = c.responseBody as { data?: unknown[]; ok?: boolean; id?: string } | null;
+  const detail =
+    c.service === "windsor" && Array.isArray(body?.data)
+      ? `${body!.data.length} rows`
+      : c.service === "slack" && body?.ok
+        ? "posted"
+        : c.service === "hubspot" && body?.id
+          ? `deal ${body.id} saved`
+          : "";
   return (
     <>
-      <PageHeader eyebrow="Admin" title="System health" description="Health checks arrive in a later update. Below is every job run, newest first." />
+      {c.status} {detail}
+    </>
+  );
+}
+
+export default async function SystemHealthPage() {
+  await pageUserWith("systemHealth.view");
+  const deps = await supabaseDeps();
+  const [stored, testMode] = await Promise.all([deps.settingsStore.list(), deps.testMode()]);
+  const [runs, calls, slackMessages, clients, deals] = await Promise.all([
+    deps.runs.list(50),
+    deps.outboundLog.list({ limit: 25, testMode }),
+    deps.outboundLog.list({ service: "slack", limit: 5, testMode: true }),
+    deps.clients.list(),
+    deps.deals.list(),
+  ]);
+  const check = testMode ? seedCheck(clients, deals, stored) : null;
+  const switchNow = resolveSetting(TEST_MODE_KEY, stored);
+  const def = settingDef(TEST_MODE_KEY)!;
+  const visibleRuns = runs.filter((r) => r.isTest === testMode);
+
+  return (
+    <div className={styles.stack}>
+      <PageHeader
+        eyebrow="Admin"
+        title="System health"
+        description="Health checks arrive in a later update. Below: test mode, every call to HubSpot, Windsor and Slack, and every job run."
+      />
+
       <Card
-        title="Runs"
-        description="A run that loads nothing where data was expected is marked failed, the same as a crash, and is sent to Sentry."
-        actions={<TestLoadButtons />}
+        title={testMode ? "Test mode is on" : "Test mode is off"}
+        description={<>{def.help} Switching is logged on Change log.</>}
+        actions={
+          <>
+          {testMode ? <Pill status="over">On</Pill> : <Pill status="neutral">Off</Pill>}
+          <SettingDialog
+            trigger={testMode ? "Switch test mode off" : "Switch test mode on"}
+            title={testMode ? "Switch test mode off" : "Switch test mode on"}
+            settings={[{ key: def.key, label: def.label, kind: "onOff" }]}
+            targets={[{ id: "global", label: "Everyone", target: { scope: "global" }, current: { [def.key]: switchNow.value ? "On" : "Off" } }]}
+            initialValue={testMode ? "off" : "on"}
+            primary
+          />
+          </>
+        }
+      >
+        {check ? (
+          <>
+            <div className={styles.section}>
+              <h3 className={styles.sectionTitle}>Seeded pilot data</h3>
+              <div className={styles.seedLine}>
+                <span>
+                  {check.clients} clients · {check.deals} channel deals · {money(check.monthlyTotal)} a month
+                  {check.exceptions ? ` · ${check.exceptions} client exception${check.exceptions === 1 ? "" : "s"}` : ""}
+                </span>
+                {check.matches ? <Pill status="on-track">Matches the seed reference</Pill> : <Pill status="critical">Changed since the seed was loaded</Pill>}
+                <span className={styles.fingerprint}>
+                  Fingerprint {check.fingerprint} (seed {check.expected})
+                </span>
+              </div>
+              <div>
+                <TestModeButtons actions={[{ label: "Reset the seed", url: "/api/test-mode/seed", icon: <RotateCcw size={14} />, done: "Seed reset" }]} />
+              </div>
+            </div>
+            <div className={styles.section}>
+              <h3 className={styles.sectionTitle}>Try what would leave the app</h3>
+              <p className={styles.muted}>Each one runs the real code path. In test mode the answer comes from a saved fake response and shows in the log below.</p>
+              <TestModeButtons
+                actions={[
+                  { label: "Save a budget to HubSpot", url: "/api/test-mode/try", body: { action: "budget_save" }, icon: <Upload size={14} />, done: "Budget save tried. See the HTTP log." },
+                  { label: "Send the Slack summary", url: "/api/test-mode/try", body: { action: "slack_summary" }, icon: <Send size={14} />, done: "Slack summary sent to the test log" },
+                  { label: "Run a Windsor load", url: "/api/runs/test-load", body: { response: "normal" }, icon: <Play size={14} />, done: "Test load finished" },
+                  { label: "Run a Windsor load (empty response)", url: "/api/runs/test-load", body: { response: "empty" }, icon: <Play size={14} />, done: "Test load with an empty response finished" },
+                ]}
+              />
+            </div>
+          </>
+        ) : (
+          <EmptyState icon={<FlaskConical size={22} />} title="Using the real tools">
+            The app is reading and writing the real HubSpot, Windsor and Slack. Switch test mode on to practise on the seeded pilot clients.
+          </EmptyState>
+        )}
+      </Card>
+
+      {testMode && (
+        <Card title="Slack test log" description="In test mode, Slack messages land here instead of Slack.">
+          {slackMessages.length === 0 ? (
+            <EmptyState icon={<MessageSquare size={22} />} title="No test messages yet">Send the Slack summary above to see one here.</EmptyState>
+          ) : (
+            <div className={styles.slackList}>
+              {slackMessages.map((m) => {
+                const b = (m.requestBody ?? {}) as { channel?: string; text?: string };
+                return (
+                  <div key={m.id}>
+                    <div className={styles.slackMeta}>
+                      {formatWhen(m.at)} · to {b.channel} · call #{m.id}
+                    </div>
+                    <pre className={styles.slack}>{b.text}</pre>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      )}
+
+      <Card
+        title="HTTP log"
+        description={<>Every call to HubSpot, Windsor and Slack, newest first{testMode ? ", for test mode" : ""}. &quot;Fake response&quot; means nothing left the app.</>}
         padded={false}
       >
-        {runs.length === 0 ? (
+        {calls.length === 0 ? (
+          <EmptyState icon={<Network size={22} />} title="No calls yet">Calls to HubSpot, Windsor and Slack show up here.</EmptyState>
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <th className={tableStyles.num}>#</th><th>When</th><th>Tool</th><th>What</th><th>Answer</th><th>Source</th>{testMode && <th />}
+              </tr>
+            </thead>
+            <tbody>
+              {calls.map((c) => (
+                <tr key={c.id}>
+                  <td className={tableStyles.num}>{c.id}</td>
+                  <td className={styles.nowrap}>{formatWhen(c.at)}</td>
+                  <td>{SERVICE_LABELS[c.service]}</td>
+                  <td>
+                    {c.purpose}
+                    <SubText>{callPath(c)}</SubText>
+                  </td>
+                  <td>{answer(c)}</td>
+                  <td>{c.fake ? <Pill status="over">Fake response</Pill> : <Pill status="critical">Live</Pill>}</td>
+                  {testMode && (
+                    <td className={tableStyles.actions}>
+                      {c.status !== null && (
+                        <TestModeButtons actions={[{ label: "Replay", url: `/api/test-mode/replay/${c.id}`, variant: "ghost", done: `Call #${c.id} replayed` }]} />
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
+
+      <Card
+        title="Runs"
+        description={
+          <>
+            A run that loads nothing where data was expected is marked failed, the same as a crash, and is sent to Sentry.
+            {testMode ? " Showing test-mode runs." : " Test-mode runs are hidden while test mode is off."}
+          </>
+        }
+        padded={false}
+      >
+        {visibleRuns.length === 0 ? (
           <EmptyState icon={<Activity size={22} />} title="No runs yet">The daily load and any test loads show up here.</EmptyState>
         ) : (
           <Table>
@@ -31,11 +201,11 @@ export default async function SystemHealthPage() {
               <tr><th>Job</th><th>Started</th><th>Finished</th><th>Result</th><th className={tableStyles.num}>Records</th><th>Note</th></tr>
             </thead>
             <tbody>
-              {runs.map((r) => (
+              {visibleRuns.map((r) => (
                 <tr key={r.id}>
                   <td>{r.job}{r.isTest && <SubText>Fake data</SubText>}</td>
-                  <td style={{ whiteSpace: "nowrap" }}>{formatWhen(r.startedAt)}</td>
-                  <td style={{ whiteSpace: "nowrap" }}>{formatWhen(r.finishedAt)}</td>
+                  <td className={styles.nowrap}>{formatWhen(r.startedAt)}</td>
+                  <td className={styles.nowrap}>{formatWhen(r.finishedAt)}</td>
                   <td>{RESULT[r.result]}</td>
                   <td className={tableStyles.num}>{r.recordCount ?? "—"}</td>
                   <td>{r.message ?? ""}</td>
@@ -45,6 +215,6 @@ export default async function SystemHealthPage() {
           </Table>
         )}
       </Card>
-    </>
+    </div>
   );
 }

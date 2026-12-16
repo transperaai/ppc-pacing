@@ -3,15 +3,23 @@
 import { randomUUID } from "node:crypto";
 import type { Role } from "@/lib/auth/permissions";
 import type { AppUser, Deps, NewAppUser, SignInLogEntry, UserPatch } from "@/server/deps";
+import { createOutbound } from "@/server/outbound/http";
+import { fakeResponse } from "@/server/outbound/fakes";
 import { memoryRecords } from "./memory-records";
 
-export function memoryDeps(opts: { allowedDomains?: string[] } = {}) {
+export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean } = {}) {
   const rows = new Map<string, AppUser>();
   const signInLog: SignInLogEntry[] = [];
   const revokedSessions: string[] = [];
   const discardedAuthUsers: string[] = [];
   let current: { id: string; email: string } | null = null;
-  const records = memoryRecords();
+  const records = memoryRecords({ testMode: opts.testMode });
+  /** Every request that tried to reach the real network. Test mode must leave this empty. */
+  const network: { url: string; method: string }[] = [];
+  const spyFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    network.push({ url: String(url), method: init?.method ?? "GET" });
+    return new Response(JSON.stringify({ ok: true, live: true }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
 
   const users = {
     async findById(id: string) {
@@ -70,6 +78,13 @@ export function memoryDeps(opts: { allowedDomains?: string[] } = {}) {
     },
     settings: { allowedDomains: async () => opts.allowedDomains ?? ["aperitif.agency"] },
     ...records.stores,
+    outbound: createOutbound({
+      testMode: records.stores.testMode,
+      fetch: spyFetch,
+      fakes: fakeResponse,
+      log: records.stores.outboundLog,
+      credentials: () => ({ hubspot: "test-hubspot-token", windsor: "test-windsor-key", slack: "test-slack-token" }),
+    }),
   };
 
   return {
@@ -79,6 +94,7 @@ export function memoryDeps(opts: { allowedDomains?: string[] } = {}) {
     revokedSessions,
     discardedAuthUsers,
     records,
+    network,
     /** Add a person who has signed in before (so has an auth user). */
     seed(u: { email: string; role: Role; active?: boolean }) {
       const id = randomUUID();

@@ -1,0 +1,9 @@
+/* Test mode banner: amber strip pinned to the top of every screen. Height is fixed so the top bar can sit under it. */
+.banner { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: center; gap: var(--space-2); height: var(--test-banner-height); padding: 6px var(--space-4);
+  background: var(--over-tint); color: var(--over-ink); border-bottom: 1px solid color-mix(in srgb, var(--over) 45%, transparent); font: var(--text-label); text-align: center;
+  animation: ap-banner-in var(--duration) var(--ease-out) both; }
+.banner svg { flex: none; }
+.label { padding: 1px 8px; border-radius: var(--radius-pill); background: var(--over); color: var(--surface); font: 600 11px/16px var(--font-sans); letter-spacing: 0.08em; }
+.short { display: none; }
+@media (max-width: 700px) { .banner { font: var(--text-small); white-space: nowrap; } .long { display: none; } .short { display: inline; } }
+@keyframes ap-banner-in { from { opacity: 0; transform: translateY(-100%); } to { opacity: 1; transform: none; } }

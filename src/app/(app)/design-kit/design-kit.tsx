@@ -3,9 +3,10 @@ import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import {
   Badge, Button, Card, DetailList, LinkTabs, Textarea, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
-  MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
+  MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, Tag, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
+import { TestModeBanner } from "@/components/test-mode-banner";
 import styles from "./kit.module.css";
 
 const SECTIONS = ["Colours", "Type", "Spacing", "Radius and shadow", "Motion", "Buttons", "Fields", "Status", "Stat tiles", "Progress", "Tables", "Tabs", "Menus and dialogs", "Feedback", "Channels"];
@@ -149,7 +150,7 @@ export function DesignKit() {
         </div>
       </Section>
 
-      <Section title="Status" description="Pacing status always pairs a colour with a word and a dot. KPI chips show the value against target.">
+      <Section title="Status" description="Pacing status always pairs a colour with a word and a dot. KPI chips show the value against target. Tags label things, such as a channel and its budget, and are never a status.">
         <div className={styles.col}>
           <div className={styles.row}>
             <Pill status="critical">Critical −32%</Pill>
@@ -165,6 +166,11 @@ export function DesignKit() {
             <KpiChip name="CPA" value="$41.20" change="▲12%" good={false} />
             <KpiChip name="CTR" value="4.78%" change="▲6%" good />
             <KpiChip name="Frequency" value="2.70" change="▲13%" good={false} alert />
+          </div>
+          <div className={styles.row}>
+            <Tag icon={<ChannelIcon channel="google" size={20} />}>Google Ads $12,000</Tag>
+            <Tag icon={<ChannelIcon channel="meta" size={20} />}>Meta $6,500 · Paused</Tag>
+            <Tag tone="warn">Needs setup: Programmatic</Tag>
           </div>
         </div>
       </Section>
@@ -261,7 +267,7 @@ export function DesignKit() {
         <DetailList items={[{ label: "Where", value: "MUJI: Meta only" }, { label: "Before", value: "20%" }, { label: "After", value: <strong>35%</strong> }, { label: "Why", value: "Sale month, bigger swings are normal." }]} />
       </Section>
 
-      <Section title="Feedback" description="Toasts confirm what just happened, in past tense. Notices sit in the page. Skeletons hold space while data loads. Empty states say what will appear.">
+      <Section title="Feedback" description="Toasts confirm what just happened, in past tense. Notices sit in the page. Skeletons hold space while data loads. Empty states say what will appear. The test mode banner sits on top of every screen while test mode is on.">
         <div className={styles.col}>
           <div className={styles.row}>
             <Button onClick={() => toast("Budget saved")}>Show success toast</Button>
@@ -270,6 +276,7 @@ export function DesignKit() {
           <Notice tone="info">Data up to Wed 9 Dec. The next load runs at 6:00 am.</Notice>
           <Notice tone="critical">Meta connection expired. Reconnect the account to keep pacing.</Notice>
           <Notice tone="success">Budget sent to HubSpot.</Notice>
+          <div style={{ borderRadius: "var(--radius-md)", overflow: "hidden", border: "1px solid var(--border)" }}><TestModeBanner /></div>
           <div className={styles.col} style={{ gap: 8, maxWidth: 420 }}>
             <Skeleton width="80%" /><Skeleton width="60%" /><Skeleton width="70%" />
           </div>

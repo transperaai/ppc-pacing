@@ -1,6 +1,10 @@
 import { REFUSAL_MESSAGES, type RefusalReason } from "@/lib/auth/sign-in-policy";
 import { Button, Notice } from "@/components/ui";
+import { TestModeBanner } from "@/components/test-mode-banner";
+import { supabaseDeps } from "@/server/supabase-deps";
 import styles from "./sign-in.module.css";
+
+export const dynamic = "force-dynamic";
 
 const MESSAGES: Record<string, string> = {
   ...REFUSAL_MESSAGES,
@@ -22,25 +26,29 @@ function GoogleMark() {
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   const message = error ? (MESSAGES[error as RefusalReason] ?? MESSAGES.failed) : null;
+  const testMode = await (await supabaseDeps()).testMode();
   return (
-    <div className={styles.page}>
-      <main className={styles.card}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/aperitif-logo.svg" alt="Aperitif" className={styles.logo} />
-        <h1 className={styles.title}>Sign in to Pacing</h1>
-        <p className={styles.text}>Use your Aperitif Google account.</p>
-        {message && (
-          <Notice tone={error === "signed_out" ? "neutral" : "critical"} role="alert">
-            {message}
-          </Notice>
-        )}
-        <form action="/auth/google" method="post" className={styles.form}>
-          <Button variant="primary" type="submit" full icon={<span className={styles.gWrap}><GoogleMark /></span>}>
-            Sign in with Google
-          </Button>
-        </form>
-      </main>
-      <p className={styles.foot}>PPC pacing for the Aperitif team</p>
-    </div>
+    <>
+      {testMode && <TestModeBanner />}
+      <div className={styles.page}>
+        <main className={styles.card}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/aperitif-logo.svg" alt="Aperitif" className={styles.logo} />
+          <h1 className={styles.title}>Sign in to Pacing</h1>
+          <p className={styles.text}>Use your Aperitif Google account.</p>
+          {message && (
+            <Notice tone={error === "signed_out" ? "neutral" : "critical"} role="alert">
+              {message}
+            </Notice>
+          )}
+          <form action="/auth/google" method="post" className={styles.form}>
+            <Button variant="primary" type="submit" full icon={<span className={styles.gWrap}><GoogleMark /></span>}>
+              Sign in with Google
+            </Button>
+          </form>
+        </main>
+        <p className={styles.foot}>PPC pacing for the Aperitif team</p>
+      </div>
+    </>
   );
 }

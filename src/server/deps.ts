@@ -1,5 +1,6 @@
 import type { Role } from "@/lib/auth/permissions";
-import type { Client } from "@/lib/clients";
+import type { ChannelDeal, Client } from "@/lib/clients";
+import type { Outbound, OutboundLog } from "./outbound/http";
 import type { RunResult } from "@/lib/runs/outcome";
 import type { SettingValue } from "@/lib/settings/catalogue";
 import type { StoredSetting, Target } from "@/lib/settings/resolve";
@@ -114,9 +115,24 @@ export interface ChangeLog {
   get(id: number): Promise<ChangeEntry | null>;
 }
 
+/**
+ * Clients and their channel deals. Both only show the current world: the seeded test
+ * clients while test mode is on, the real ones while it is off (F-29).
+ */
 export interface ClientStore {
   list(): Promise<Client[]>;
   get(id: string): Promise<Client | null>;
+}
+
+export interface DealStore {
+  list(): Promise<ChannelDeal[]>;
+}
+
+/** Loads the test-mode seed: removes every test client (and what hangs off them) and writes the seed again, in one transaction. */
+export interface TestSeedStore {
+  load(rows: { clients: unknown[]; deals: unknown[] }): Promise<{ clients: number; deals: number }>;
+  /** Whether the seed's channel deals are there. */
+  isLoaded(): Promise<boolean>;
 }
 
 export type Run = {
@@ -154,6 +170,13 @@ export type Deps = {
   settingsStore: SettingsStore;
   changeLog: ChangeLog;
   clients: ClientStore;
+  deals: DealStore;
   runs: RunStore;
   errors: ErrorReporter;
+  /** Whether test mode is on (Settings, "Test mode"). Read fresh on every call. */
+  testMode(): Promise<boolean>;
+  /** The only way out to HubSpot, Windsor and Slack. Answers from saved fakes in test mode. */
+  outbound: Outbound;
+  outboundLog: OutboundLog;
+  testSeed: TestSeedStore;
 };

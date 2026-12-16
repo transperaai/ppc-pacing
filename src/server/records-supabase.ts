@@ -1,9 +1,10 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Channel, Client, SizeBand } from "@/lib/clients";
+import type { Channel, ChannelDeal, Client, PpcStatus, SizeBand } from "@/lib/clients";
 import type { SettingValue } from "@/lib/settings/catalogue";
 import { targetKey, type StoredSetting, type Target } from "@/lib/settings/resolve";
-import type { ChangeEntry, ChangeLog, ClientStore, Run, RunStore, SettingsStore } from "./deps";
+import type { ChangeEntry, ChangeLog, ClientStore, DealStore, Run, RunStore, SettingsStore, TestSeedStore } from "./deps";
+import type { OutboundCall, OutboundLog } from "./outbound/http";
 
 // Supabase adapters for ticket #2's records: clients, settings, change log, runs.
 
@@ -20,22 +21,151 @@ function checkOne<T>(res: Result<T>): T {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type ClientRow = { id: string; name: string; size_band: SizeBand | null; channels: string[]; is_test: boolean };
+type ClientRow = {
+  id: string;
+  name: string;
+  size_band: SizeBand | null;
+  channels: string[];
+  is_test: boolean;
+  account_manager: string | null;
+  total_budget: number | string | null;
+  currency: string | null;
+};
+const num = (v: number | string | null) => (v === null ? null : Number(v));
 const toClient = (r: ClientRow): Client => ({
   id: r.id,
   name: r.name,
   sizeBand: r.size_band,
   channels: r.channels as Channel[],
   isTest: r.is_test,
+  accountManager: r.account_manager,
+  totalBudget: num(r.total_budget),
+  currency: r.currency,
 });
 
-export function clientStore(db: SupabaseClient): ClientStore {
+/** Only the current world's clients: test ones in test mode, real ones otherwise. */
+export function clientStore(db: SupabaseClient, testMode: () => Promise<boolean>): ClientStore {
   return {
-    list: async () => ((check(await db.from("clients").select("*").order("name")) ?? []) as ClientRow[]).map(toClient),
+    list: async () =>
+      ((check(await db.from("clients").select("*").eq("is_test", await testMode()).order("name")) ?? []) as ClientRow[]).map(toClient),
     get: async (id) => {
       if (!UUID.test(id)) return null;
-      const r = check(await db.from("clients").select("*").eq("id", id).maybeSingle<ClientRow>());
+      const r = check(await db.from("clients").select("*").eq("id", id).eq("is_test", await testMode()).maybeSingle<ClientRow>());
       return r ? toClient(r) : null;
+    },
+  };
+}
+
+type DealRow = {
+  id: string;
+  client_id: string;
+  hubspot_deal_id: string | null;
+  deal_name: string;
+  channel: string | null;
+  monthly_budget: number | string | null;
+  ppc_status: PpcStatus;
+  is_test: boolean;
+};
+
+export function dealStore(db: SupabaseClient, testMode: () => Promise<boolean>): DealStore {
+  return {
+    list: async () =>
+      ((check(await db.from("channel_deals").select("*").eq("is_test", await testMode()).order("deal_name")) ?? []) as DealRow[]).map(
+        (r): ChannelDeal => ({
+          id: r.id,
+          clientId: r.client_id,
+          hubspotDealId: r.hubspot_deal_id,
+          dealName: r.deal_name,
+          channel: r.channel as Channel | null,
+          monthlyBudget: num(r.monthly_budget),
+          ppcStatus: r.ppc_status,
+          isTest: r.is_test,
+        }),
+      ),
+  };
+}
+
+export function testSeedStore(db: SupabaseClient): TestSeedStore {
+  return {
+    load: async (rows) => {
+      const res = checkOne(await db.rpc("load_test_seed", { p_clients: rows.clients, p_deals: rows.deals }).single<{ clients: number; deals: number }>());
+      return { clients: Number(res.clients), deals: Number(res.deals) };
+    },
+    isLoaded: async () => {
+      const res = await db.from("channel_deals").select("id", { count: "exact", head: true }).eq("is_test", true);
+      if (res.error) throw new Error(res.error.message);
+      return (res.count ?? 0) > 0;
+    },
+  };
+}
+
+type CallRow = {
+  id: number;
+  at: string;
+  service: OutboundCall["service"];
+  method: string;
+  url: string;
+  purpose: string;
+  request_body: unknown;
+  status: number | null;
+  response_body: unknown;
+  fake: boolean;
+  test_mode: boolean;
+  error: string | null;
+  replay_of: number | null;
+  actor_id: string | null;
+};
+const toCall = (r: CallRow): OutboundCall => ({
+  id: Number(r.id),
+  at: r.at,
+  service: r.service,
+  method: r.method,
+  url: r.url,
+  purpose: r.purpose,
+  requestBody: r.request_body,
+  status: r.status,
+  responseBody: r.response_body,
+  fake: r.fake,
+  testMode: r.test_mode,
+  error: r.error,
+  replayOf: r.replay_of === null ? null : Number(r.replay_of),
+  actorId: r.actor_id,
+});
+
+export function outboundLog(db: SupabaseClient): OutboundLog {
+  return {
+    write: async (c) =>
+      toCall(
+        checkOne(
+          await db
+            .from("outbound_calls")
+            .insert({
+              service: c.service,
+              method: c.method,
+              url: c.url,
+              purpose: c.purpose,
+              request_body: c.requestBody,
+              status: c.status,
+              response_body: c.responseBody,
+              fake: c.fake,
+              test_mode: c.testMode,
+              error: c.error,
+              replay_of: c.replayOf,
+              actor_id: c.actorId,
+            })
+            .select("*")
+            .single<CallRow>(),
+        ),
+      ),
+    get: async (id) => {
+      const r = check(await db.from("outbound_calls").select("*").eq("id", id).maybeSingle<CallRow>());
+      return r ? toCall(r) : null;
+    },
+    list: async (f = {}) => {
+      let q = db.from("outbound_calls").select("*").order("id", { ascending: false }).limit(f.limit ?? 50);
+      if (f.service) q = q.eq("service", f.service);
+      if (f.testMode !== undefined) q = q.eq("test_mode", f.testMode);
+      return ((check(await q) ?? []) as CallRow[]).map(toCall);
     },
   };
 }
