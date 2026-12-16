@@ -41,16 +41,6 @@ function useRestore(id: number, what: string, before: string) {
   return { restore, error, busy };
 }
 
-/** One click: puts back the value from before this change (F-22). */
-export function RestoreButton({ change: c }: { change: ChangeView }) {
-  const { restore, busy } = useRestore(c.id, c.what, c.before);
-  return (
-    <Button size="sm" loading={busy} onClick={() => void restore()} title="Put back the value from before this change">
-      Restore
-    </Button>
-  );
-}
-
 export function ChangeDetails({ change: c, canRestore }: { change: ChangeView; canRestore: boolean }) {
   const [open, setOpen] = useState(false);
   const { restore, error, busy } = useRestore(c.id, c.what, c.before);
@@ -58,7 +48,7 @@ export function ChangeDetails({ change: c, canRestore }: { change: ChangeView; c
     <Dialog
       open={open}
       onOpenChange={setOpen}
-      trigger={<Button size="sm" variant="ghost">Details</Button>}
+      trigger={<Button size="sm">View</Button>}
       title={`${c.action === "restored" ? "Restored: " : ""}${c.what}`}
       footer={
         <>

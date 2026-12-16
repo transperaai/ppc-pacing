@@ -1,0 +1,8 @@
+.toolbar { margin-top: var(--space-4); }
+.select { width: 180px; }
+.when { white-space: nowrap; }
+.change { max-width: 420px; }
+.changeName { display: block; font: var(--text-label); }
+.beforeAfter { display: block; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.beforeAfter strong { color: var(--ink); }
+.view { text-align: right; width: 1%; white-space: nowrap; }

@@ -10,7 +10,7 @@ Each ticket below becomes one GitHub issue. Sections:
 - **QA checklist**: what you (or Joe) click through on the preview link before merging, each under a minute.
 - **Covers / Blocked by**.
 
-**Design:** every ticket builds its screens from the design system (`docs/design-system.md`): tokens, `@/components/ui` and the app shell, checked on the Design kit page. "What to build" names the kit components a screen uses; a ticket that needs a new component adds it to the kit in the same PR. Pacing status in tables is a pill, never a small bar; the big `ProgressBar` is for the client page. QA checklists include a quick look at new screens in dark mode and at phone width.
+**Design:** every ticket lays its screens out exactly as the matching prototype screen (placement, order, grouping, controls, columns; map and reference shots in `docs/reference/prototype/screens/`) and builds them from the design system (`docs/design-system.md`): tokens, `@/components/ui` and the app shell, checked on the Design kit page. The PR shows each built screen next to its prototype screen and lists any departure from the prototype's layout, with the reason, for Austin to approve. "What to build" names the kit components a screen uses; a ticket that needs a new component adds it to the kit in the same PR. Pacing status in tables is a pill, never a small bar; the big `ProgressBar` is for the client page. QA checklists include a quick look at new screens in dark mode and at phone width.
 
 Terminology: **client level** = HubSpot company; **channel deal level** = one Performance Pipeline deal per channel; **linked account** = a Windsor ad account confirmed against a channel deal.
 
@@ -223,6 +223,7 @@ _Flows F-04 · proved by done scenarios 3, 4_
 - Mute alerts until a date: app only, per client.
 - Removed in HubSpot: a channel deal deleted or moved out of the Performance Pipeline, or a company deleted, is treated as Ended (history kept, links kept for the record) and listed once in the next summary as "Removed in HubSpot". A merged company follows the surviving company ID, keeping both histories.
 - Clients screen per the prototype: Mine / All, status filter, search, channel icons, monthly budget, AM.
+- Client page (client page, approved by Austin 16 Dec; see `docs/reference/prototype/screens/client-page-mapping.md`): the HubSpot number under the client's name links to the company in HubSpot.
 **Acceptance criteria:**
 - [ ] A new seeded company + channel deals appears within 1 minute of the webhook (AC-04 part).
 - [ ] Each PPC Status combination at both levels gives the right state (AC-18).
@@ -496,6 +497,19 @@ _Flows F-24 · proved by done scenarios 4_
 - Actual spend is always shown combined (no estimated split between normal budget and Extras).
 - Board: filter by AM and channel, status tabs, client rows that expand to channels, counts that use the same filter as the sidebar. Client page: Plan & pacing tab per the prototype.
 - All money in the client's currency, to the cent in storage.
+- Board layout per the prototype (approved by Austin 16 Dec; see `docs/reference/prototype/screens/board-mapping.md`). Already built in the prototype layout PR (#37), with dashed placeholders for the figures below: AM switch, channel filter, client search, group by Account manager / None, Expand all / Collapse all, sort by Spent / budget. This ticket replaces the Pace and Forecast placeholders with real figures and switches on the status tabs.
+- Title shows the morning load's time ("Thursday 10 December, 6:04 am").
+- Pace column: a channel row shows its own status and variance ("Critical −32%"); a client row shows its worst channel ("Critical · G −32%", channel short name) or "On track"; a missing feed shows "No data". A "?" beside Pace shows the status bands, read from Settings.
+- Forecast column on client and channel rows. Pace and Forecast headings sort, as Spent / budget does; the default order is worst first (status, then size of variance).
+- Client rows that need attention (not on track, or with a KPI alert) start open; on-track rows start closed.
+- Each channel logo under a client name says that channel's pace in its tooltip.
+- Group headers (grouped by AM) show "N clients · N critical · N over · N under".
+- Each status tab has its own empty message ("No critical clients for Wendlley. Nice.") with Clear filters.
+- Client page Plan & pacing (client page, approved by Austin 16 Dec; see `docs/reference/prototype/screens/client-page-mapping.md`); the layout and placeholders were built in the prototype layout PR (#37), and this ticket fills them in:
+  - Pace pill beside the client's name, worded as on the board (worst channel).
+  - Overall pace tile (status and variance, "Expected by today $X") and Month-end forecast tile ("$X of $budget", with heading over / heading under / on track to spend N% by month end).
+  - Each channel block: pace pill, forecast, the spend bar coloured by pace with a "Plan for today $X" tick, "$X ahead of / behind plan", and the daily suggestion ("Keep at / Raise to / Lower to ~$X/day", the spend per day needed to land on budget, to the nearest $5).
+  - Spend trend chart per the prototype: a tab per channel with its pace dot, a one-line finding ("Meta is heading $261 over budget by 31 Dec"), plan, spend and forecast lines, the budget line, Today, a "Went over pace / Fell behind" marker, hover figures. Clicking a channel block shows it in the chart ("Showing in trend").
 **Acceptance criteria:**
 - [ ] AC-05 core: the worked calculation cases match to the cent (calendar month, start/end dates, dated lines, mid-month change, two accounts summed, lifetime).
 - [ ] AC-06 statuses: every case just inside / outside each threshold gets the right status.
@@ -548,6 +562,7 @@ _Flows F-15, F-04 · proved by done scenarios 1, 2, 3, 4, 5_
 - Open critical alerts repeat in the AM's thread each morning until resolved or known; no escalation.
 - Paused channels and muted clients raise no alerts, except spend on a paused channel raises "spend with no budget".
 - Alerts log: Open / Known / Closed tabs, Mine / All, filters, search by client or reference; row opens the client's Activity tab.
+- Client page Activity tab (client page, approved by Austin 16 Dec; see `docs/reference/prototype/screens/client-page-mapping.md`): a "Needs attention" list of the client's open alerts (Mark known, Resolve) above "What has happened"; the tab's count is the open alerts.
 **Acceptance criteria:**
 - [ ] AC-06: every seeded alert case opens exactly one alert with the right routing; none inside its range.
 - [ ] Alerts close on the next load once back in range.
@@ -704,6 +719,7 @@ _Flows F-06, F-07 · proved by done scenarios 2, 4, 5_
 - The app's own writes are tagged, so the webhook echo isn't treated as a new HubSpot change.
 - Admin switch "HubSpot write-back off": the app saves locally and shows "not written to HubSpot" (on for the pilot).
 - Mid-month: spend so far kept, rest spread over the remaining days.
+- Client page (client page, approved by Austin 16 Dec; see `docs/reference/prototype/screens/client-page-mapping.md`): the Edit budget buttons (header and Budget split) open Edit budget; the header shows the "Locked / Flexible split" badge; a failed HubSpot write shows in the header's attention banner with Retry.
 **Acceptance criteria:**
 - [ ] AC-15: all 10 seeded edits behave as specified, including the stale-form block, the rejected write and write-back off.
 **Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
@@ -767,6 +783,8 @@ _Flows F-07 · proved by done scenarios 4_
 - Unconfirmed after 24 h: escalates to the escalation contacts (setting; Sophie and Wendlley for now); reminders every 3 days.
 - A HubSpot change is turned into app values with the same rules as Edit budget (channel change moves the client total; client-only change shared across channels in proportion).
 - A HubSpot change to a channel that has a future-dated app change scheduled is always held (whatever its size), flagged "Conflicts with a scheduled change", so the AM picks which one stands.
+- Pacing board (approved by Austin 16 Dec): the "N budget changes waiting →" link at the right of the status tabs opens Budget changes, and a client with a change waiting shows an inbox icon beside its name. Replaces the placeholder from the prototype layout PR (#37).
+- Client page (client page, approved by Austin 16 Dec; see `docs/reference/prototype/screens/client-page-mapping.md`): a big HubSpot change waiting shows in the header's attention banner with Confirm.
 **Acceptance criteria:**
 - [ ] AC-16: every seeded change just under / over the rule per band behaves as specified, including escalation timing and no echo loop.
 **Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
@@ -874,6 +892,8 @@ _Flows F-12 · proved by done scenarios 4_
 - Forecast follows the plan (flight-aware).
 - Slack status lines inside a flight show its name and reason.
 - Month rollover on the 1st: normal budgets carry over, Extras and dated lines end, scheduled changes apply; "Budget missing" for any channel that spent last month with no budget now.
+- Pacing board (approved by Austin 16 Dec): a client with a flight or Extra running today shows a tag under its name ("Extra: Black Friday"), its reason in the tooltip.
+- Client page (client page, approved by Austin 16 Dec; see `docs/reference/prototype/screens/client-page-mapping.md`): the Flight planner button opens the planner; each channel block shows a Total bar plus one bar per flight or Extra (ended ones greyed); "flights no longer add up" shows in the header's attention banner with Re-spread; the Spend trend shows Extras in a lane under the chart.
 **Acceptance criteria:**
 - [ ] AC-05 flights cases (Extra, Extra ending, rollover) match the worked calculation to the cent.
 - [ ] AC-06 budget missing fires on day 1 only for channels that spent last month.
@@ -928,6 +948,9 @@ _Flows F-17 · proved by done scenarios 2, 3, 4_
 - Client types (Lead gen, Ecommerce, Awareness, custom) with default main KPI and KPIs on. Bulk "Apply template" fills only missing KPIs and keeps existing targets; needs a preview and a reason.
 - KPI targets screen: "N of 67 complete" progress, Incomplete / Complete / All, Set up opens on the first missing channel. Every change logged.
 - KPI alert counts are the same everywhere (board, client page, Alerts log). Overall (all-channel) KPIs show on the client page but don't alert.
+- Pacing board KPIs column (approved by Austin 16 Dec; replaces the placeholders from the prototype layout PR #37): a client row shows "KPIs ok", "N KPI alerts" (the alerts listed in its tooltip) or "No KPIs"; each channel row shows each KPI that's on, with its value and the change against target or 4-week average ("ROAS 2.58× ▲1% vs target"), or "No KPIs set".
+- The "N KPI alerts" shortcut at the right of the board's status tabs filters the board to clients with a KPI alert.
+- Client page (client page, approved by Austin 16 Dec; see `docs/reference/prototype/screens/client-page-mapping.md`): the Main KPI tile (value, target and change), KPI chips vs target in each channel block, and the client's KPIs tab per the prototype.
 **Acceptance criteria:**
 - [ ] AC-07: KPIs match to 2 decimals; an alert for every seeded breach and no other case; changes recorded.
 **Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).
@@ -1011,6 +1034,7 @@ _Flows F-20 · proved by done scenarios 1, 2, 3_
 - Campaigns tab: channel → campaign → ad set / ad group → ad, with spend, KPIs, status, current budget (labelled daily / lifetime / shared and its level), suggested budget, winner badges, and a footer "Active budgets $X/day vs $Y/day needed".
 - No suggestion where the channel has no budget field (ChatGPT fallback).
 - The app never writes to ad platforms.
+- Client page Campaigns tab (client page, approved by Austin 16 Dec; see `docs/reference/prototype/screens/client-page-mapping.md`): one channel at a time with a channel picker, and the suggestions per the prototype.
 **Acceptance criteria:**
 - [ ] AC-09: 10 seeded suggestion cases match to the cent.
 **Done looks like (scenarios):** the state of done for this ticket. Each one is checked on the preview in test mode against the seed reference in `docs/planning/tickets.md`, and the PR shows each one working (screenshot or short recording, in this order).

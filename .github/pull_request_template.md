@@ -20,6 +20,12 @@ How it feels now:
 1. **Scenario title**: what the screenshot shows
    ![]()
 
+## Prototype side by side
+<!-- Required when the PR builds or changes a screen. For each screen: the app on the preview next to the matching prototype screen (docs/reference/prototype/screens/side-by-side.py makes the pair). -->
+
+### Departures from the prototype
+<!-- Every place the screen's layout differs from the prototype (placement, order, grouping, controls, columns), with the reason. Austin approves these before merge. Prototype controls left out because a later ticket builds them go under "What isn't there yet" instead. Write "None" if there are none. -->
+
 ## QA checklist
 Preview: 
 

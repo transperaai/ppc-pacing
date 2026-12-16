@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { SlidersHorizontal } from "lucide-react";
-import { Card, EmptyState, PageHeader, SubText, Table, tableStyles } from "@/components/ui";
+import { Activity, SearchCheck, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
+import { Card, Collapsible, EmptyState, PageHeader, Pill, SectionNav, SubText, Table, tableStyles } from "@/components/ui";
 import { ClientLookup } from "./client-lookup";
 import styles from "./settings.module.css";
 import { CHANNEL_LABELS, SIZE_BAND_LABELS, SIZE_BANDS, type Channel, type Client } from "@/lib/clients";
 import { CATALOGUE, formatValue, type SettingDef } from "@/lib/settings/catalogue";
+import { describeChange } from "@/lib/settings/describe";
+import { formatWhen } from "@/lib/format";
 import { resolveSetting, SOURCE_LABELS, targetKey, type StoredSetting, type Target } from "@/lib/settings/resolve";
 import { pageUserWith } from "@/server/page-access";
 import { scopeLabel } from "@/server/settings/handlers";
@@ -12,6 +14,16 @@ import { supabaseDeps } from "@/server/supabase-deps";
 import { SettingDialog, type DialogSetting, type DialogTarget } from "@/components/setting-dialog";
 
 const toDialog = (d: SettingDef): DialogSetting => ({ key: d.key, label: d.label, kind: d.kind });
+
+/**
+ * The prototype's settings groups, in its order. A group shows once a ticket adds a setting
+ * to it; each catalogue section sits under one group (as a sub-heading when a group has several).
+ */
+const GROUPS = [
+  { id: "pacing", name: "Pacing", about: "When a client counts as off pace, and what gets flagged.", icon: <Activity size={16} />, sections: ["Pacing thresholds"] },
+  { id: "connections", name: "Connections and safety", about: "Who can sign in, how HubSpot is read, and the switches that keep things safe.", icon: <ShieldCheck size={16} />, sections: ["Sign-in", "HubSpot", "Protections and system"] },
+] as const;
+type View = (typeof GROUPS)[number]["id"] | "overrides" | "lookup";
 
 function currentAt(stored: StoredSetting[], target: Target): Record<string, string | null> {
   const out: Record<string, string | null> = {};
@@ -50,162 +62,210 @@ function exceptionTargets(clients: Client[], stored: StoredSetting[]): DialogTar
   });
 }
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ client?: string; channel?: string }> }) {
+/** A band or client value is an override of the normal one. */
+const isOverride = (s: StoredSetting) => s.target.scope !== "global";
+
+type Params = { group?: string; client?: string; channel?: string };
+
+/**
+ * Settings, laid out as the prototype's: the groups on the left, one group's settings on the
+ * right (name and help on the left of each row, the value and Change on the right, its
+ * overrides under the name), then the group's recent changes. Overrides lists every
+ * band, client and channel value in one place.
+ */
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<Params> }) {
   await pageUserWith("settings.view");
   const deps = await supabaseDeps();
-  const [stored, clients] = await Promise.all([deps.settingsStore.list(), deps.clients.list()]);
+  const [stored, clients, changes] = await Promise.all([deps.settingsStore.list(), deps.clients.list(), deps.changeLog.list()]);
   const byId = new Map(clients.map((c) => [c.id, c]));
-  const sections = [...new Set(CATALOGUE.map((d) => d.section))];
   const scoped = CATALOGUE.filter((d) => d.scopes.includes("client"));
-
-  const exceptions = stored
-    .filter((s) => s.target.scope === "client" || s.target.scope === "client_channel")
-    .map((s) => ({ s, def: CATALOGUE.find((d) => d.key === s.key), client: byId.get((s.target as { clientId: string }).clientId) ?? null }))
-    .sort((a, b) => (a.client?.name ?? "").localeCompare(b.client?.name ?? ""));
-
   const q = await searchParams;
+  const view: View = q.client ? "lookup" : ((["pacing", "connections", "overrides", "lookup"] as const).find((v) => v === q.group) ?? "pacing");
+
+  const overrides = stored
+    .filter(isOverride)
+    .map((s) => ({ s, def: CATALOGUE.find((d) => d.key === s.key), client: "clientId" in s.target ? (byId.get(s.target.clientId) ?? null) : null }))
+    .sort((a, b) => (a.s.target.scope === "size_band" ? 0 : 1) - (b.s.target.scope === "size_band" ? 0 : 1) || (a.client?.name ?? "").localeCompare(b.client?.name ?? ""));
+  const overrideLabel = (s: StoredSetting) => (s.target.scope === "size_band" ? `${SIZE_BAND_LABELS[s.target.sizeBand]} clients` : scopeLabel(s.target, "clientId" in s.target ? (byId.get(s.target.clientId) ?? null) : null));
+  const changedCount = (sections: readonly string[]) =>
+    CATALOGUE.filter((d) => sections.includes(d.section) && stored.some((s) => s.key === d.key)).length;
+
   const asked = q.client ? byId.get(q.client) : undefined;
   const askedChannel = asked && q.channel && asked.channels.includes(q.channel as Channel) ? (q.channel as Channel) : null;
 
-  return (
-    <>
-      <PageHeader
-        eyebrow="Admin"
-        title="Settings"
-        description={
-          <>
-            Normal values apply to everyone. A size band, client or channel can have its own value; the most specific one wins.
-            Every change is logged on <Link href="/change-log">Change log</Link> and can be restored in one click.
-          </>
-        }
-      />
-      <div className={styles.stack}>
-        {sections.map((section) => {
-          const defs = CATALOGUE.filter((d) => d.section === section);
-          const banded = defs.some((d) => d.scopes.includes("size_band"));
-          return (
-            <Card key={section} title={section} padded={false}>
-              <Table>
-                <thead>
-                  <tr>
-                    <th>Setting</th>
-                    <th>Normal value</th>
-                    {banded && SIZE_BANDS.map((b) => <th key={b}>{SIZE_BAND_LABELS[b]}</th>)}
-                    <th><span className="sr-only">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {defs.map((d) => {
-                    const normal = resolveSetting(d.key, stored);
-                    return (
-                      <tr key={d.key}>
-                        <td>
-                          {d.label}
-                          <SubText>{d.help}</SubText>
-                        </td>
-                        <td>
-                          <strong>{formatValue(d, normal.value)}</strong>
-                          <SubText>{normal.from === "default" ? "Default" : "Saved"}</SubText>
-                        </td>
-                        {banded &&
-                          SIZE_BANDS.map((b) => {
-                            const own = d.scopes.includes("size_band")
-                              ? stored.find((s) => s.key === d.key && s.target.scope === "size_band" && s.target.sizeBand === b)
-                              : undefined;
-                            return <td key={b}>{own ? <strong>{formatValue(d, own.value)}</strong> : <span className={styles.muted}>normal</span>}</td>;
-                          })}
-                        <td className={tableStyles.actions}>
-                          <SettingDialog trigger="Change" title={`Change: ${d.label}`} settings={[toDialog(d)]} targets={normalTargets(d, stored)} canRemove />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </Table>
-            </Card>
-          );
-        })}
+  const row = (d: SettingDef) => {
+    const normal = resolveSetting(d.key, stored);
+    const own = overrides.filter((o) => o.s.key === d.key);
+    return (
+      <div key={d.key} className={styles.row}>
+        <div className={styles.rowText}>
+          <span className={styles.rowName}>
+            {d.label}
+            {normal.from !== "default" && <Pill status="brand" dot={false}>Changed</Pill>}
+          </span>
+          <SubText>{d.help}</SubText>
+          {normal.from !== "default" && <SubText>Default {formatValue(d, d.default)}</SubText>}
+          {own.length > 0 && (
+            <Link href="/settings?group=overrides" className={styles.overrides}>
+              {own.length} {own.length === 1 ? "override" : "overrides"}: {own.slice(0, 2).map((o) => `${overrideLabel(o.s)} ${formatValue(d, o.s.value)}`).join(", ")}
+              {own.length > 2 ? ` and ${own.length - 2} more` : ""}
+            </Link>
+          )}
+        </div>
+        <div className={styles.rowValue}>
+          <span className={styles.value}>{formatValue(d, normal.value)}</span>
+          <SettingDialog trigger="Change" title={`Change: ${d.label}`} settings={[toDialog(d)]} targets={normalTargets(d, stored)} canRemove />
+        </div>
+      </div>
+    );
+  };
 
-        <Card
-          title="Client and channel exceptions"
-          description="Clients or channels that don't use the normal value. These move to each client's Settings tab when client pages arrive."
-          padded={false}
-          actions={
-            clients.length ? (
-              <SettingDialog trigger="Add an exception" title="Add a client or channel exception" settings={scoped.map(toDialog)} targets={exceptionTargets(clients, stored)} primary />
-            ) : undefined
-          }
-        >
-          {exceptions.length === 0 ? (
-            <EmptyState icon={<SlidersHorizontal size={22} />} title="No exceptions">
-              {clients.length ? "Every client uses the normal values." : "No clients yet. They arrive from HubSpot."}
-            </EmptyState>
+  let body;
+  if (view === "overrides") {
+    body = (
+      <Card
+        padded={false}
+        title="Overrides"
+        description="Every size band, client or channel that doesn't use the normal value. Change or remove them here."
+        actions={clients.length ? <SettingDialog trigger="Add an exception" title="Add a client or channel exception" settings={scoped.map(toDialog)} targets={exceptionTargets(clients, stored)} /> : undefined}
+      >
+        {overrides.length === 0 ? (
+          <EmptyState icon={<SlidersHorizontal size={22} />} title="No overrides">
+            {clients.length ? "Every client uses the normal values." : "No clients yet. They arrive from HubSpot."}
+          </EmptyState>
+        ) : (
+          <Table>
+            <thead>
+              <tr><th>Who</th><th>Setting</th><th>Normal</th><th>Their value</th><th><span className="sr-only">Actions</span></th></tr>
+            </thead>
+            <tbody>
+              {overrides.map(({ s, def, client }) => (
+                <tr key={`${s.key}|${targetKey(s.target)}`}>
+                  <td>
+                    {client ? <Link href={`/clients/${client.id}`}>{overrideLabel(s)}</Link> : overrideLabel(s)}
+                    {s.target.scope === "size_band" && <SubText>Size band</SubText>}
+                  </td>
+                  <td>{def?.label ?? s.key}</td>
+                  <td><SubText>{def ? formatValue(def, resolveSetting(def.key, stored).value) : "—"}</SubText></td>
+                  <td><strong>{formatValue(def, s.value)}</strong></td>
+                  <td className={tableStyles.actions}>
+                    {def && (
+                      <SettingDialog
+                        trigger="Change"
+                        title={`${scopeLabel(s.target, client)}: ${def.label}`}
+                        settings={[toDialog(def)]}
+                        targets={[{ id: targetKey(s.target), label: scopeLabel(s.target, client), target: s.target, current: currentAt(stored, s.target) }]}
+                        canRemove
+                      />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
+    );
+  } else if (view === "lookup") {
+    body = (
+      <Card title="Which value does a client use?" description="Pick a client, and a channel if you like, to see each value it uses and where it comes from." padded={false}>
+        <ClientLookup
+          clients={clients.map((c) => ({ id: c.id, label: `${c.name}${c.sizeBand ? ` (${SIZE_BAND_LABELS[c.sizeBand]})` : ""}` }))}
+          channels={Object.entries(CHANNEL_LABELS).map(([value, label]) => ({ value, label }))}
+          client={asked?.id ?? ""}
+          channel={askedChannel ?? ""}
+        />
+        {q.channel && asked && !askedChannel && <p className={styles.note}>{asked.name} doesn&apos;t run that channel, so this shows its client-wide values.</p>}
+        {asked && (
+          <Table>
+            <thead>
+              <tr>
+                <th>
+                  {asked.name}
+                  {askedChannel ? ` · ${CHANNEL_LABELS[askedChannel]}` : ""}
+                  {asked.sizeBand ? ` (${SIZE_BAND_LABELS[asked.sizeBand]} band)` : " (no size band)"}
+                </th>
+                <th>Uses</th>
+                <th>Where it comes from</th>
+              </tr>
+            </thead>
+            <tbody>
+              {scoped.map((d) => {
+                const eff = resolveSetting(d.key, stored, { clientId: asked.id, sizeBand: asked.sizeBand, channel: askedChannel });
+                return (
+                  <tr key={d.key}>
+                    <td>{d.label}</td>
+                    <td><strong>{formatValue(d, eff.value)}</strong></td>
+                    <td>{SOURCE_LABELS[eff.from]}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        )}
+      </Card>
+    );
+  } else {
+    const g = GROUPS.find((x) => x.id === view)!;
+    const keys = new Set(CATALOGUE.filter((d) => (g.sections as readonly string[]).includes(d.section)).map((d) => d.key));
+    const recent = changes.filter((e) => e.kind === "setting" && e.settingKey && keys.has(e.settingKey));
+    body = (
+      <>
+        <Card padded={false} title={g.name} description={g.about} className={styles.group}>
+          {g.sections.map((section) => {
+            const defs = CATALOGUE.filter((d) => d.section === section);
+            if (!defs.length) return null;
+            return (
+              <div key={section}>
+                {g.sections.length > 1 && <h3 className={styles.sub}>{section}</h3>}
+                {defs.map(row)}
+              </div>
+            );
+          })}
+        </Card>
+        <Collapsible title={`Recent changes in ${g.name}`} count={recent.length}>
+          {recent.length === 0 ? (
+            <p className={styles.note}>No changes yet.</p>
           ) : (
             <Table>
               <thead>
-                <tr><th>Client</th><th>Setting</th><th>Value</th><th><span className="sr-only">Actions</span></th></tr>
+                <tr><th>When</th><th>Who</th><th>Change</th><th>Before → after</th></tr>
               </thead>
               <tbody>
-                {exceptions.map(({ s, def, client }) => (
-                  <tr key={`${s.key}|${targetKey(s.target)}`}>
-                    <td>{scopeLabel(s.target, client)}</td>
-                    <td>{def?.label ?? s.key}</td>
-                    <td><strong>{formatValue(def, s.value)}</strong></td>
-                    <td className={tableStyles.actions}>
-                      {def && (
-                        <SettingDialog
-                          trigger="Change"
-                          title={`${scopeLabel(s.target, client)}: ${def.label}`}
-                          settings={[toDialog(def)]}
-                          targets={[{ id: targetKey(s.target), label: scopeLabel(s.target, client), target: s.target, current: currentAt(stored, s.target) }]}
-                          canRemove
-                        />
-                      )}
-                    </td>
+                {recent.slice(0, 20).map((e) => (
+                  <tr key={e.id}>
+                    <td style={{ whiteSpace: "nowrap" }}>{formatWhen(e.at)}</td>
+                    <td>{e.actorName}</td>
+                    <td>{e.subject}<SubText>{e.scopeLabel}</SubText></td>
+                    <td style={{ whiteSpace: "nowrap" }}>{describeChange(e, e.before)} → <strong>{describeChange(e, e.after)}</strong></td>
                   </tr>
                 ))}
               </tbody>
             </Table>
           )}
-        </Card>
+        </Collapsible>
+      </>
+    );
+  }
 
-        <Card title="Which value does a client use?" description="Pick a client, and a channel if you like, to see each value it uses and where it comes from." padded={false}>
-          <ClientLookup
-            clients={clients.map((c) => ({ id: c.id, label: `${c.name}${c.sizeBand ? ` (${SIZE_BAND_LABELS[c.sizeBand]})` : ""}` }))}
-            channels={Object.entries(CHANNEL_LABELS).map(([value, label]) => ({ value, label }))}
-            client={asked?.id ?? ""}
-            channel={askedChannel ?? ""}
-          />
-          {q.channel && asked && !askedChannel && <p className={styles.note}>{asked.name} doesn&apos;t run that channel, so this shows its client-wide values.</p>}
-          {asked && (
-            <Table>
-              <thead>
-                <tr>
-                  <th>
-                    {asked.name}
-                    {askedChannel ? ` · ${CHANNEL_LABELS[askedChannel]}` : ""}
-                    {asked.sizeBand ? ` (${SIZE_BAND_LABELS[asked.sizeBand]} band)` : " (no size band)"}
-                  </th>
-                  <th>Uses</th>
-                  <th>Where it comes from</th>
-                </tr>
-              </thead>
-              <tbody>
-                {scoped.map((d) => {
-                  const eff = resolveSetting(d.key, stored, { clientId: asked.id, sizeBand: asked.sizeBand, channel: askedChannel });
-                  return (
-                    <tr key={d.key}>
-                      <td>{d.label}</td>
-                      <td><strong>{formatValue(d, eff.value)}</strong></td>
-                      <td>{SOURCE_LABELS[eff.from]}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </Table>
-          )}
-        </Card>
-      </div>
+  return (
+    <>
+      <PageHeader
+        title="Settings"
+        description={<>Changes apply straight away, are logged on <Link href="/change-log">Change log</Link>, and can be restored.</>}
+      />
+      <SectionNav
+        label="Settings groups"
+        groups={[
+          GROUPS.map((g) => ({ href: `/settings?group=${g.id}`, label: g.name, icon: g.icon, count: changedCount(g.sections), current: view === g.id })),
+          [
+            { href: "/settings?group=overrides", label: "Overrides", icon: <Users size={16} />, count: overrides.length, current: view === "overrides" },
+            { href: "/settings?group=lookup", label: "Which value does a client use?", icon: <SearchCheck size={16} />, current: view === "lookup" },
+          ],
+        ]}
+      >
+        {body}
+      </SectionNav>
     </>
   );
 }

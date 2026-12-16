@@ -1,14 +1,11 @@
-.filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
-.search { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-left: auto; }
-.search input { width: 220px; }
-.search select { width: 180px; }
-.count { font: var(--text-small); color: var(--ink-muted); }
-.row td { vertical-align: top; }
+.toolbar { margin-top: var(--space-4); }
+.select { width: 180px; }
 .name { color: var(--ink); font-weight: 600; text-decoration: none; }
 .name:hover { color: var(--brand-ink); text-decoration: underline; }
-.channels { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 300px; }
+.nameLine { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.marks { display: inline-flex; align-items: center; gap: var(--space-1); }
+.markPaused { opacity: 0.45; }
 .channel { display: inline-flex; align-items: center; gap: var(--space-1); }
-.paused { font: var(--text-small); color: var(--under-ink); }
 .stack { display: flex; flex-direction: column; gap: var(--space-5); }
 .grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: var(--space-5); align-items: start; }
 @media (max-width: 1000px) { .grid { grid-template-columns: minmax(0, 1fr); } }
@@ -17,3 +14,11 @@
 .stepDot { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 600 11px/1 var(--font-sans); background: var(--surface-sunken); color: var(--ink-muted); }
 .stepDone { background: var(--on-track-tint); color: var(--on-track-ink); }
 .headerPills { display: inline-flex; gap: var(--space-2); align-items: center; }
+.after { margin-top: var(--space-5); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-4); }
+.of { font: var(--text-body); color: var(--ink-muted); }
+.summaryTiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); }
+.tabCard > nav { padding: 0 var(--space-4); }
+.tabBody { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-5); }
+.alertLink { text-decoration: none; }
+.inCollapsible { padding: 0 var(--space-5) var(--space-5); }

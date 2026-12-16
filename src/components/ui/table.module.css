@@ -10,3 +10,12 @@
 .sub { display: block; font: var(--text-small); color: var(--ink-muted); margin-top: 2px; }
 .actions { text-align: right !important; white-space: nowrap; width: 1%; }
 @keyframes ap-fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.twisty { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--radius-sm); color: var(--ink-muted); cursor: pointer; transition: transform var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
+.twisty:hover { color: var(--ink); background: var(--surface-sunken); }
+.twisty:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.twisty[data-open] { transform: rotate(90deg); }
+.sort { all: unset; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font: inherit; color: inherit; }
+.sort:hover, .sort[data-on] { color: var(--ink); }
+.sort:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 2px; }
+.sort:disabled { cursor: help; }

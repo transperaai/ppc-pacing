@@ -6,7 +6,29 @@ This is the look and feel of every screen in the app. Austin agreed it in a desi
 - **Components:** `src/components/ui/`. Import them from `@/components/ui`.
 - **Shell:** `src/components/shell/` and `src/app/(app)/layout.tsx`.
 - **Live reference:** the **Design kit** page (`/design-kit`). It shows every token and component working, in both themes. It only exists on preview deployments and local dev, and only Admins see it. It never ships to production.
-- **Design reference:** the prototype (`docs/reference/prototype/`) covers flows and layout. Its visual style is direction A; when the two differ, this doc wins.
+- **Layout reference:** the prototype (`docs/reference/prototype/`). Its layout is the spec and this doc is the look. Screen map and reference shots: `docs/reference/prototype/screens/README.md`.
+
+## Layout comes from the prototype
+
+Austin arranged the prototype's screens on purpose (16 Dec 2026). Every screen copies the matching prototype screen's **placement and arrangement**, and this design system supplies its **look**:
+
+| From the prototype (copy it) | From this design system (never the prototype's) |
+| --- | --- |
+| What sits where on the screen, and in what order | Colours, type, spacing, radius, shadows, motion |
+| Grouping: which things share a card, panel or row | The components that render each piece |
+| Page header layout: context line, title, description, the actions on the right | Icons (lucide), channel logos (`ChannelIcon`) |
+| Tabs, filters, search, counts and buttons, and where each one sits | Status pills, tags, badges |
+| Table columns, their order and what each cell holds (a name with a second line, etc.) | Light and dark themes, phone layout |
+| Which pop-ups exist and what they hold | Writing style |
+
+Rules:
+- Start every screen from its prototype reference shot (`docs/reference/prototype/screens/`) and its source in `docs/reference/prototype/source/js/`. Lay it out the same way, then build it from the kit.
+- If the prototype arrangement needs a piece the kit doesn't have (a segmented control, a section nav), add it to the kit (rules below). Don't rearrange the screen to suit the kit.
+- Leave out a prototype control whose feature belongs to a later ticket. Don't fake it. The PR lists it under "Not there yet".
+- Any other difference from the prototype's layout is a **departure**. List it in the PR under "Departures from the prototype", with the reason, for Austin to approve before merge. That includes a place where this doc's rules and the prototype disagree.
+- The PR shows every screen it builds or changes next to the prototype screen (`side-by-side.py` in the screens folder makes the pair).
+- **Exception: System health.** The prototype's System health page was filler (Austin, 16 Dec 2026). Don't match it; ticket #23 designs that page from the build, in the kit.
+- The prototype's own notes win on what's prototype-only: Slack preview, Prototype notes, the role switcher, "Viewing as" and Reset demo data are not app screens.
 
 ## The feel
 
@@ -24,7 +46,7 @@ Modern SaaS calm (Claude, Stripe, Vercel) with Aperitif warmth. The screen is a 
 | Pacing in tables | A status pill (word + dot) and the numbers. **No small progress bars in table cells.** |
 | Big progress bars | The client page's per-channel bar with the "Plan for today" marker is the signature component (`ProgressBar`) |
 | Board filters | Clickable count tiles (`StatTile` with `onSelect`): All, Critical, Over, Under, On track |
-| Channel icons | Each platform's real logo in its own colours (`ChannelIcon`): Google Ads in blue, yellow and green, TikTok with its cyan and red, ChatGPT as the OpenAI knot. Always shown with the channel name |
+| Channel icons | Each platform's real logo in its own colours (`ChannelIcon`): Google Ads in blue, yellow and green, TikTok with its cyan and red, ChatGPT as the OpenAI knot. Shown with the channel name, except beside a client's name in a list, where small logos stand alone (name in the tooltip), as the prototype has it |
 | Top bar | Only controls that work. Data freshness, HubSpot health and "Viewing as" get added by the tickets that make them work |
 
 ## Tokens
@@ -58,11 +80,21 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 | `Badge` | Counts waiting on someone (nav, tabs) | Coral. |
 | `KpiChip` | A KPI against its target | `good` sets the colour of the change; `alert` marks a breach. |
 | `Card` | Most content | Use `padded={false}` for a table inside. |
-| `Collapsible` | Things kept for the record but out of the way, such as the "Not active" list | Starts closed. A title, a count and an optional line of description; any content inside, often a `Table`. Added in ticket #4. |
+| `Collapsible` | Things kept for the record but out of the way, such as the "Not active" list | Starts closed. A title, a count and an optional line of description; any content inside, often a `Table`. Added in ticket #4. `flush` makes it the foot of another card (Team's "Deactivated", as in the prototype). |
 | `StatTile` | Headline numbers; board status filters | With `onSelect` it becomes a filter button. |
 | `ProgressBar` | Spend against budget, with the plan marker | The client page, one per channel. Never put it in a table cell. |
 | `Table`, `tableStyles.num`, `SubText` | Data tables | Numbers are right-aligned. Rows fade in and highlight on hover. |
 | `Tabs` | Views of one thing (client: Plan, Campaigns, KPIs, Activity) | |
+| `Toolbar`, `Count` | The row above a list: filters on the left, then the count, search and main action on the right | From the prototype. `inset` puts it inside a card above its table (Team). Added in the prototype layout PR. |
+| `ButtonTabs` | Tabs that filter the list under them on the same page (the board's All / Critical / Over / Under / On track) | Look like `Tabs`. An `end` slot holds shortcuts on the right. A tab can be `disabled` with a title naming the ticket that brings it. Added in the prototype layout PR. |
+| `Twisty`, `SortHeader` | A row that opens to show the rows under it (board clients and their channels); a column heading that sorts | From the prototype's board. A disabled `SortHeader` shows the arrows but can't sort yet. Added in the prototype layout PR. |
+| `Pending` | A figure or control from the prototype that a later ticket builds (the board's Pace, Forecast and KPIs until #9 and #17) | Dashed and muted so it never reads as data; its title names the ticket. Use it instead of dropping a prototype column. Remove it in the ticket that builds the figure. `Segmented` items can also be `disabled` with a title. Added in the prototype layout PR. |
+| `SplitBar` | One total divided into parts: the client page's Budget split | One bar in shades of ink with a legend (label, amount, share). Not a status, so never status colours. `LinkTabs` items can also be `disabled` with a title naming the ticket (the client page's KPIs and Settings tabs). Added in the prototype layout PR. |
+| `Segmented` | Switching between views of one list, such as Mine / All AMs or Pacing / Budgets | Links when each option has an href, buttons otherwise. |
+| `SearchField` | Searching a list | Input with the magnifier. In a `FilterForm` it applies on Enter. |
+| `FilterForm` | A list's filters kept in the address | A select applies at once; search applies on Enter. |
+| `TabCount` | A count beside a tab label, such as "All 20" | Neutral; `warn` for something to do. |
+| `SectionNav` | A page split into groups, such as Settings | Groups on the left (links, so the choice survives a reload), the chosen group on the right. Becomes a row of links on phones. |
 | `LinkTabs` | A filter kept in the address, such as the Change log's source filter | It looks like `Tabs`, but each tab is a link, so the filter survives a reload and can be shared. |
 | `Menu`, `MenuItem`, … | Short action lists, the avatar menu | Built on Radix, so keyboard support comes with it. |
 | `Dialog` | A focused task or a confirmation | Cancel plus one primary action. |
