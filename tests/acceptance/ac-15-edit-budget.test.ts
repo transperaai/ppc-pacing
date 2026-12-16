@@ -170,7 +170,8 @@ describe("Story 2 · two edits can't collide", () => {
     const res = await channelSave(deps, "Aussie Buckets", "google_ads", 6600);
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ held: true });
-    // Other channels of other clients are unaffected.
+    // The same client's other channels, and other clients, can still be edited.
+    expect((await channelSave(deps, "Aussie Buckets", "meta", 3300)).status).toBe(201);
     expect((await channelSave(deps, "MUJI", "meta", 5200)).status).toBe(201);
   });
 });

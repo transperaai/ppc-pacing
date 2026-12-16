@@ -391,7 +391,9 @@ export const saveBudgetEdit = guarded("budgets.write", async (req, { user, deps 
     const expected = (objectId: string | null | undefined, app: number | null) => marks.find((m) => m.objectId === objectId)?.hubspotValue ?? app;
     const hsStale: StaleItem[] = [];
     if (client.hubspotCompanyId && !sameMoney(hsSeen.total, expected(client.hubspotCompanyId, b.base.total))) hsStale.push({ label: "Client Total Budget", was: b.base.total, now: hsSeen.total, where: "hubspot" });
+    // Only the channels this save writes matter. A channel with a held change differs from HubSpot on purpose.
     for (const x of b.base.deals) {
+      if (!touches.includes(x.dealId) || w.held.some((h) => h.dealId === x.dealId)) continue;
       const d = w.deals.find((y) => y.id === x.dealId);
       if (d?.hubspotDealId && x.dealId in hsSeen.deals && !sameMoney(hsSeen.deals[x.dealId], expected(d.hubspotDealId, x.budget))) {
         hsStale.push({ label: `The ${d.label} budget`, was: x.budget, now: hsSeen.deals[x.dealId], where: "hubspot" });
