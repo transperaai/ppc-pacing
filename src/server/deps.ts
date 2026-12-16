@@ -291,6 +291,15 @@ export interface AlertStore {
   list(filter?: { status?: AlertStatus; clientId?: string }): Promise<Alert[]>;
 }
 
+/** A change to a channel deal's monthly budget, from the day it takes effect (ticket #9; ticket #13 adds the app's own). */
+export type BudgetChange = { dealId: string; effectiveFrom: string; monthlyBudget: number | null; previousBudget: number | null; source: "hubspot" | "app" };
+
+export interface BudgetChangeStore {
+  /** The current world's changes taking effect on or after a day, oldest first. */
+  list(fromDate: string): Promise<BudgetChange[]>;
+  record(changes: BudgetChange[]): Promise<void>;
+}
+
 export type ErrorReport = { step: string; userId?: string | null; input?: unknown };
 
 export interface ErrorReporter {
@@ -329,4 +338,5 @@ export type Deps = {
   testPortal: TestPortalStore;
   windsorAccounts: WindsorAccountStore;
   testWindsor: TestWindsorStore;
+  budgetChanges: BudgetChangeStore;
 };
