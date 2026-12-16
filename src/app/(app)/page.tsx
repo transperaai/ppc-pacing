@@ -4,6 +4,7 @@ import { Card, ChannelIcon, EmptyState, Notice, PageHeader, Pill, SubText, Table
 import { CHANNEL_ICON as ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, PPC_STATUS_LABELS, SIZE_BAND_LABELS } from "@/lib/clients";
 import { feedLabel } from "@/lib/windsor-load";
+import { NoDataModal } from "./no-data-modal";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
 import styles from "./board.module.css";
@@ -38,6 +39,16 @@ export default async function BoardPage() {
             ? undefined
             : `${clients.length} clients · ${money(total)} a month in total.${testMode ? " Seeded pilot data, as on 15 Dec 2026." : ""} Pacing figures arrive in a later update.`
         }
+      />
+      <NoDataModal
+        alerts={noData.map((a) => ({
+          ref: a.ref,
+          clientId: a.clientId,
+          clientName: clients.find((c) => c.id === a.clientId)?.name ?? "client",
+          label: a.title.replace(/^No data: /, ""),
+          accountManager: a.accountManager,
+          detail: a.detail,
+        }))}
       />
       {noData.length > 0 && (
         <Notice tone="critical" role="alert">
