@@ -1,12 +1,10 @@
 import { History } from "lucide-react";
 import { Card, Count, EmptyState, FilterForm, LinkTabs, PageHeader, Pill, SearchField, Select, SubText, Table, TabCount, Toolbar } from "@/components/ui";
-import { can } from "@/lib/auth/permissions";
-import { formatWhen } from "@/lib/format";
-import { describeChange } from "@/lib/settings/describe";
 import type { ChangeEntry, ChangeSource } from "@/server/deps";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
-import { ChangeDetails, type ChangeView } from "./change-details";
+import { ChangeDetails } from "./change-details";
+import { changeView as view, canRestoreChange } from "./view";
 import styles from "./change-log.module.css";
 
 const FILTERS: { label: string; source?: ChangeSource }[] = [
@@ -16,7 +14,6 @@ const FILTERS: { label: string; source?: ChangeSource }[] = [
   { label: "System", source: "system" },
 ];
 
-const SOURCE_LABELS: Record<ChangeSource, string> = { app: "App", hubspot: "HubSpot", system: "System" };
 /** The second line under Who, as in the prototype. */
 const SOURCE_LINE: Record<ChangeSource, string> = { app: "In the app", hubspot: "In HubSpot", system: "Automatic" };
 
@@ -54,25 +51,6 @@ function columns(e: ChangeEntry) {
   return { client, channel: channel ?? null, change: e.scopeLabel };
 }
 
-function view(e: ChangeEntry, all: Map<number, ChangeEntry>): ChangeView {
-  const restoredBy = e.restoredById ? all.get(e.restoredById) : undefined;
-  return {
-    id: e.id,
-    when: formatWhen(e.at),
-    who: e.actorName,
-    source: SOURCE_LABELS[e.source],
-    what: e.subject,
-    where: e.scopeLabel,
-    action: e.action,
-    before: describeChange(e, e.before),
-    after: describeChange(e, e.after),
-    reason: e.reason,
-    restorable: e.kind === "setting" && !e.restoredById,
-    hubspot: e.hubspotResult ?? null,
-    restoredNote: e.restoredById ? `Restored${restoredBy ? ` by ${restoredBy.actorName} on ${formatWhen(restoredBy.at)}` : ""}` : null,
-  };
-}
-
 type Params = { source?: string; type?: string; who?: string; time?: string; q?: string };
 
 /** Change log, laid out as the prototype's: source tabs with counts, a filter row, then one row per change with View. */
@@ -82,7 +60,6 @@ export default async function ChangeLogPage({ searchParams }: { searchParams: Pr
   const active = FILTERS.find((f) => f.source === p.source) ?? FILTERS[0];
   const all = await (await supabaseDeps()).changeLog.list();
   const byId = new Map(all.map((e) => [e.id, e]));
-  const canRestore = can(user.role, "settings.write");
 
   // Type, who, time and search narrow every tab; the tab counts follow them.
   const q = (p.q ?? "").trim().toLowerCase();
@@ -170,7 +147,7 @@ export default async function ChangeLogPage({ searchParams }: { searchParams: Pr
                       {e.hubspotResult && hubspotPill(e.hubspotResult)}
                     </td>
                     <td className={styles.view}>
-                      <ChangeDetails change={v} canRestore={canRestore} />
+                      <ChangeDetails change={v} canRestore={canRestoreChange(user.role, e)} />
                     </td>
                   </tr>
                 );

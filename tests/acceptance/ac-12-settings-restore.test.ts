@@ -34,7 +34,7 @@ describe("every setting change is traceable (done scenario 1)", () => {
     const res = await w.save({ scope: "global" }, 20, "Testing");
     expect(res.status).toBe(201);
     const [latest] = await w.deps.changeLog.list();
-    expect(latest).toMatchObject({ actorName: "Joe", before: 15, after: 20, reason: "Testing", action: "changed", subject: "Critical overspend above" });
+    expect(latest).toMatchObject({ actorName: "Joe", before: 15, after: 20, reason: "Testing", action: "changed", subject: "Critical when over by" });
     expect(latest.at).toBeTruthy();
     expect(await w.effective()).toEqual({ value: 20, from: "global" });
   });

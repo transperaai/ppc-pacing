@@ -88,7 +88,7 @@ function PaceLegend({ t }: { t: Thresholds }) {
           <span><StatusDot status="under" /> Under: {pct(t.onTrackLower)} to {pct(t.criticalUnder)}</span>
           <span><StatusDot status="over" /> Over: {pct(t.onTrackUpper)} to {pct(t.criticalOver)}</span>
           <span><StatusDot status="critical" /> Critical: below {pct(t.criticalUnder)}, above {pct(t.criticalOver)}, forecast over {100 + t.forecastOver}% of budget, or no data for over a day (amber on its first day)</span>
-          <span className={styles.of}>Set on Settings → Pacing thresholds.</span>
+          <span className={styles.of}>Set on Settings → Pacing.</span>
         </span>
       }
     >

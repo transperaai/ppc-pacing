@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { canSetAt } from "@/lib/auth/permissions";
 import { CHANNEL_LABELS, CHANNELS, SIZE_BAND_LABELS, SIZE_BANDS, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
 import { parseValue, settingDef, TEST_MODE_KEY, type SettingValue } from "@/lib/settings/catalogue";
@@ -36,6 +37,8 @@ export function scopeLabel(target: Target, client: Client | null): string {
   }
 }
 
+const ONLY_ADMINS = "Only Admins can change normal and size-band values. Editors can set exceptions on a client's Settings tab.";
+
 const actorOf = (u: AppUser) => ({ id: u.id, name: u.name ?? u.email });
 
 type Checked = { ok: true; client: Client | null } | { ok: false; status: number; error: string };
@@ -56,10 +59,12 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
  * F-22: change a setting at one scope, or remove it there (value null) so the next
  * scope down applies. A reason is required; the change and its log row are written together.
  */
-export const saveSetting = guarded("settings.write", async (req, { user, deps }) => {
+export const saveSetting = guarded("clientSettings.write", async (req, { user, deps }) => {
   const parsed = saveBody.safeParse(await req.json().catch(() => undefined));
   if (!parsed.success) return jsonResponse({ error: "Check the fields and try again." }, 400);
   const { key, target, reason } = parsed.data;
+  // Editors may set client and channel exceptions; normal and size-band values stay Admin only.
+  if (!canSetAt(user.role, target.scope)) return jsonResponse({ error: ONLY_ADMINS }, 403);
 
   const def = settingDef(key);
   if (!def) return jsonResponse({ error: "No such setting." }, 404);
@@ -95,13 +100,14 @@ export const saveSetting = guarded("settings.write", async (req, { user, deps })
 });
 
 /** F-22: one click puts back the value from before a logged settings change. The restore is logged too. */
-export const restoreChange = guarded("settings.write", async (_req, { user, deps, params }) => {
+export const restoreChange = guarded("clientSettings.write", async (_req, { user, deps, params }) => {
   const id = Number(params.id);
   const entry = Number.isSafeInteger(id) ? await deps.changeLog.get(id) : null;
   if (!entry) return jsonResponse({ error: "No such change." }, 404);
   if (entry.kind !== "setting" || !entry.settingKey || !entry.settingTarget) {
     return jsonResponse({ error: "This change can't be restored here." }, 400);
   }
+  if (!canSetAt(user.role, entry.settingTarget.scope)) return jsonResponse({ error: ONLY_ADMINS }, 403);
   if (entry.restoredById) return jsonResponse({ error: "This change has already been restored." }, 409);
 
   const def = settingDef(entry.settingKey);

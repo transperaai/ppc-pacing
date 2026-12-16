@@ -9,11 +9,30 @@ export type Scope = (typeof SCOPES)[number];
 
 type Kind = "percent" | "count" | "dollars" | "domains" | "onOff";
 
+/**
+ * The prototype's six Settings groups, in its order (inventory §18a). Each answers one question.
+ * A group shows on Settings once a ticket adds a setting to it.
+ */
+export const SETTING_GROUPS = [
+  { id: "pacing", name: "Pacing", about: "When a client counts as off pace, and what gets flagged." },
+  { id: "kpi", name: "KPI alerts", about: "When a KPI is far enough off to flag, and what each client type tracks." },
+  { id: "budgets", name: "Budgets", about: "What counts as a big change, and how HubSpot changes get confirmed." },
+  { id: "winners", name: "Winners and suggestions", about: "What counts as a winner on Monday, and how daily budgets are suggested." },
+  { id: "slack", name: "Slack and alerts", about: "Which channel hears what, and when." },
+  { id: "connections", name: "Connections and safety", about: "Where the data comes from, who can sign in, and the off switches." },
+] as const;
+export type SettingGroupId = (typeof SETTING_GROUPS)[number]["id"];
+
 export type SettingDef = {
   key: string;
   label: string;
   help: string;
-  section: "Pacing thresholds" | "Budget suggestions" | "KPI alerts" | "Sign-in" | "HubSpot" | "Budget changes" | "Protections and system";
+  /** Which of the six Settings groups it sits in. */
+  group: SettingGroupId;
+  /** A sub-heading inside the group, as the prototype's (e.g. "HubSpot", "Safety"). Blank for none. */
+  section: string;
+  /** Folded under "More settings": not an everyday setting. */
+  more?: boolean;
   kind: Kind;
   default: SettingValue;
   scopes: readonly Scope[];
@@ -27,8 +46,9 @@ export const CATALOGUE: readonly SettingDef[] = [
   {
     key: "pacing.onTrackLower",
     label: "On track from",
-    help: "Below this vs expected spend is underpacing.",
-    section: "Pacing thresholds",
+    help: "Spend this far below expected is still on track.",
+    group: "pacing",
+    section: "",
     kind: "percent",
     default: -10,
     scopes: ALL,
@@ -36,35 +56,39 @@ export const CATALOGUE: readonly SettingDef[] = [
   {
     key: "pacing.onTrackUpper",
     label: "On track up to",
-    help: "Above this vs expected spend is overpacing.",
-    section: "Pacing thresholds",
+    help: "Spend this far above expected is still on track.",
+    group: "pacing",
+    section: "",
     kind: "percent",
     default: 5,
     scopes: ALL,
   },
   {
     key: "pacing.criticalUnderpacing",
-    label: "Critical underpacing below",
-    help: "Below this vs expected spend is critical underpacing.",
-    section: "Pacing thresholds",
+    label: "Critical when under by",
+    help: "Further under than this and the client is critical.",
+    group: "pacing",
+    section: "",
     kind: "percent",
     default: -25,
     scopes: ALL,
   },
   {
     key: "pacing.criticalOverspend",
-    label: "Critical overspend above",
-    help: "Above this vs expected spend is critical overspend.",
-    section: "Pacing thresholds",
+    label: "Critical when over by",
+    help: "Further over than this and the client is critical.",
+    group: "pacing",
+    section: "",
     kind: "percent",
     default: 15,
     scopes: ALL,
   },
   {
     key: "pacing.forecastOverspend",
-    label: "Critical overspend on forecast above",
-    help: "A month-end forecast above this share of budget is critical overspend (+10% = forecast over 110%).",
-    section: "Pacing thresholds",
+    label: "Critical if the forecast goes over by",
+    help: "How far over the month's budget the forecast can go before it's critical (+10% means 110% of budget).",
+    group: "pacing",
+    section: "",
     kind: "percent",
     default: 10,
     scopes: ALL,
@@ -74,7 +98,8 @@ export const CATALOGUE: readonly SettingDef[] = [
     key: "kpi.threshold",
     label: "Alert when worse by more than",
     help: "A KPI alerts when it is this much worse than its target, or than its previous weeks' average.",
-    section: "KPI alerts",
+    group: "kpi",
+    section: "",
     kind: "percent",
     default: 20,
     scopes: ["global", "client_channel"],
@@ -83,7 +108,8 @@ export const CATALOGUE: readonly SettingDef[] = [
     key: "kpi.daysInRow",
     label: "Days in a row",
     help: "How many mornings in a row a KPI must be past the threshold before it alerts.",
-    section: "KPI alerts",
+    group: "kpi",
+    section: "",
     kind: "count",
     default: 2,
     scopes: ["global", "client_channel"],
@@ -92,7 +118,8 @@ export const CATALOGUE: readonly SettingDef[] = [
     key: "kpi.windowDays",
     label: "Measured over (days)",
     help: "Each KPI is worked out over this many days, to the newest day with figures.",
-    section: "KPI alerts",
+    group: "kpi",
+    section: "",
     kind: "count",
     default: 7,
     scopes: ["global", "client_channel"],
@@ -101,7 +128,8 @@ export const CATALOGUE: readonly SettingDef[] = [
     key: "kpi.baselineWeeks",
     label: "Compared with the previous (weeks)",
     help: "The average a KPI is compared with when it has no target, and as well as its target when it has one.",
-    section: "KPI alerts",
+    group: "kpi",
+    section: "",
     kind: "count",
     default: 4,
     scopes: ["global", "client_channel"],
@@ -110,7 +138,8 @@ export const CATALOGUE: readonly SettingDef[] = [
     key: "kpi.minConversions",
     label: "Minimum conversions",
     help: "No KPI alert below this many conversions in the window (CPA, ROAS, conversions, conversion rate, conversion value).",
-    section: "KPI alerts",
+    group: "kpi",
+    section: "",
     kind: "count",
     default: 10,
     scopes: ["global", "client_channel"],
@@ -119,7 +148,8 @@ export const CATALOGUE: readonly SettingDef[] = [
     key: "kpi.minImpressions",
     label: "Minimum impressions",
     help: "No alert on CPM, CPC, CTR, IS lost or frequency below this many impressions in the window.",
-    section: "KPI alerts",
+    group: "kpi",
+    section: "",
     kind: "count",
     default: 1000,
     scopes: ["global", "client_channel"],
@@ -128,7 +158,8 @@ export const CATALOGUE: readonly SettingDef[] = [
     key: "suggestions.roundTo",
     label: "Round suggestions to the nearest",
     help: "Suggested daily budgets on the Campaigns tab are rounded to this many dollars, so they're numbers you'd type into the platform.",
-    section: "Budget suggestions",
+    group: "winners",
+    section: "",
     kind: "dollars",
     default: 5,
     scopes: ["global", "client_channel"],
@@ -137,6 +168,7 @@ export const CATALOGUE: readonly SettingDef[] = [
     key: "signIn.allowedDomains",
     label: "Who can sign in without an invite",
     help: "Google Workspace domains whose staff get in as Viewers. Anyone else needs an invite on Team.",
+    group: "connections",
     section: "Sign-in",
     kind: "domains",
     default: ["aperitif.agency"],
@@ -146,7 +178,9 @@ export const CATALOGUE: readonly SettingDef[] = [
     key: "hubspot.amFromCompanyOwner",
     label: "Account manager comes from",
     help: "Off: each channel deal's Account Manager field in HubSpot. On: the company owner in HubSpot. A change in HubSpot moves the client to the new AM from the next summary.",
+    group: "connections",
     section: "HubSpot",
+    more: true,
     kind: "onOff",
     default: false,
     scopes: ["global"],
@@ -155,6 +189,8 @@ export const CATALOGUE: readonly SettingDef[] = [
     key: "hubspot.writeBackOff",
     label: "HubSpot write-back off",
     help: "On: budgets changed in the app are saved here only and not written to HubSpot (the pilot). Off: each save writes Client Channel Budget and Client Total Budget to HubSpot and reads them back.",
+    group: "connections",
+    group: "connections",
     section: "HubSpot",
     kind: "onOff",
     default: true,
@@ -164,7 +200,8 @@ export const CATALOGUE: readonly SettingDef[] = [
     key: "budget.splitLocked",
     label: "Lock the channel split",
     help: "Off (Flexible): money can move between this client's channels as long as the total stays the same. On (Locked): any change to a channel's budget needs the client's approval tick.",
-    section: "Budget changes",
+    group: "budgets",
+    section: "",
     kind: "onOff",
     default: false,
     scopes: ["client"],
@@ -173,7 +210,8 @@ export const CATALOGUE: readonly SettingDef[] = [
     key: "system.testMode",
     label: "Test mode",
     help: "Runs the real app on the seeded pilot clients with saved fake HubSpot, Windsor and Slack responses. Nothing real is read or written while it is on.",
-    section: "Protections and system",
+    group: "connections",
+    section: "Safety",
     kind: "onOff",
     default: false,
     scopes: ["global"],
@@ -182,7 +220,9 @@ export const CATALOGUE: readonly SettingDef[] = [
     key: "system.windsorWriteActions",
     label: "Windsor write actions",
     help: "Must stay off: this app only ever reads ad data. Switch it on only if Windsor's write actions have been turned on for the account, so the daily load refuses to run until they're off again.",
-    section: "Protections and system",
+    group: "connections",
+    section: "Safety",
+    more: true,
     kind: "onOff",
     default: false,
     scopes: ["global"],

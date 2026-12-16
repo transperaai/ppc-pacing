@@ -319,6 +319,8 @@ export function DesignKit() {
       <Section title="Section nav" description="From the prototype's Settings: the groups on the left, the chosen group on the right. Each group is a link, so the choice survives a reload. A count marks groups with changed values.">
         <SectionNav
           label="Settings groups (sample)"
+          top={<SearchField placeholder="Find a setting" aria-label="Find a setting (sample)" />}
+          foot={<Switch checked={!sw} onCheckedChange={(v) => setSw(!v)} label="Only changed" />}
           groups={[[{ href: "/design-kit#section-nav", label: "Pacing", count: 1, current: true }, { href: "/design-kit?g=connections#section-nav", label: "Connections and safety", current: false }], [{ href: "/design-kit?g=overrides#section-nav", label: "Overrides", count: 2, current: false }]]}
         >
           <Card as="div" title="Pacing" description="When a client counts as off pace, and what gets flagged."><p className={styles.note}>The group&apos;s settings go here.</p></Card>
