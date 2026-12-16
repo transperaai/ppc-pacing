@@ -21,7 +21,7 @@ export function TestLoadButtons() {
     router.refresh();
   };
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
+    <div style={{ display: "flex", flexWrap: "nowrap", flex: "none", gap: "var(--space-2)" }}>
       <Button size="sm" loading={busy === "normal"} disabled={busy !== null} onClick={() => void run("normal")}>Run test load (fake data)</Button>
       <Button size="sm" loading={busy === "empty"} disabled={busy !== null} onClick={() => void run("empty")}>Run test load (empty response)</Button>
     </div>
