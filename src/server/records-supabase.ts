@@ -5,6 +5,7 @@ import { seedPortal, withStage, type PortalObject } from "@/lib/test-mode/fake-h
 import type { SettingValue } from "@/lib/settings/catalogue";
 import { targetKey, type StoredSetting, type Target } from "@/lib/settings/resolve";
 import type { MetricRow } from "@/lib/windsor-load";
+import { OVERALL, type ClientKpiSetup, type ClientType, type KpiKey, type KpiScope } from "@/lib/kpis";
 import type {
   Alert,
   AlertStore,
@@ -28,6 +29,7 @@ import type {
   BudgetChangeStore,
   WindsorAccountStore,
   LinkLogLine,
+  KpiStore,
 } from "./deps";
 import type { WindsorAccount } from "@/lib/linking";
 import type { OutboundCall, OutboundLog } from "./outbound/http";
@@ -701,6 +703,27 @@ export function metricStore(db: SupabaseClient, testMode: () => Promise<boolean>
       }
       return [...sums.values()];
     },
+    kpiFigures: async (from) => {
+      // Added up per client channel and day in the database (kpi_daily_figures), one row per client channel.
+      type Day = { date: string; spend: number; impressions: number; clicks: number; conversions: number; value: number | null; lostWeighted: number; lostImpressions: number; freqWeighted: number; freqImpressions: number };
+      const rows = (check(await db.rpc("kpi_daily_figures", { p_is_test: await testMode(), p_from: from })) ?? []) as { client_id: string; channel: string; days: Day[] }[];
+      return rows.flatMap((r) =>
+        r.days.map((d) => ({
+          clientId: r.client_id,
+          channel: r.channel,
+          date: d.date,
+          spend: Number(d.spend),
+          impressions: Number(d.impressions),
+          clicks: Number(d.clicks),
+          conversions: Number(d.conversions),
+          value: d.value === null ? null : Number(d.value),
+          lostWeighted: Number(d.lostWeighted),
+          lostImpressions: Number(d.lostImpressions),
+          freqWeighted: Number(d.freqWeighted),
+          freqImpressions: Number(d.freqImpressions),
+        })),
+      );
+    },
   };
 }
 
@@ -970,4 +993,50 @@ export function testPortalStore(db: SupabaseClient): TestPortalStore {
     },
   };
   return store;
+}
+
+// Ticket #17: KPI setups. One row per client (its type) and one per KPI switched on per scope.
+type KpiTargetRow = { client_id: string; scope: KpiScope; kpi: KpiKey; target: number | string | null; is_main: boolean };
+
+export function kpiStore(db: SupabaseClient, testMode: () => Promise<boolean>): KpiStore {
+  return {
+    list: async () => {
+      const t = await testMode();
+      const [types, rows] = await Promise.all([
+        readAll<{ client_id: string; client_type: ClientType | null }>((a, b) => db.from("kpi_clients").select("client_id,client_type").eq("is_test", t).order("client_id").range(a, b)),
+        readAll<KpiTargetRow>((a, b) => db.from("kpi_targets").select("client_id,scope,kpi,target,is_main").eq("is_test", t).order("id").range(a, b)),
+      ]);
+      const out = new Map<string, ClientKpiSetup>();
+      const of = (id: string) => out.get(id) ?? (out.set(id, { clientId: id, clientType: null, scopes: {} }), out.get(id)!);
+      for (const r of types) of(r.client_id).clientType = r.client_type;
+      for (const r of rows) {
+        const s = of(r.client_id);
+        const sc = (s.scopes[r.scope] ??= { main: null, kpis: [] });
+        sc.kpis.push({ kpi: r.kpi, target: r.target === null ? null : Number(r.target) });
+        if (r.is_main) sc.main = r.kpi;
+      }
+      return [...out.values()];
+    },
+    save: async ({ setup, actor, reason, log }) => {
+      const t = await testMode();
+      const rows = (Object.entries(setup.scopes) as [KpiScope, NonNullable<ClientKpiSetup["scopes"][KpiScope]>][]).flatMap(([scope, sc]) =>
+        sc.kpis.map((l) => ({ scope: scope === OVERALL ? "overall" : scope, kpi: l.kpi, target: l.target, is_main: sc.main === l.kpi })),
+      );
+      const ids = (check(
+        await db.rpc("save_kpi_setup", {
+          p_client_id: setup.clientId,
+          p_client_type: setup.clientType,
+          p_rows: rows,
+          p_logs: log.map((l) => ({ subject: l.subject, scope_label: l.scopeLabel, before: l.before, after: l.after })),
+          p_actor_id: actor?.id ?? null,
+          p_actor_name: actor?.name ?? "System",
+          p_reason: reason,
+          p_is_test: t,
+        }),
+      ) ?? []) as (number | string | { save_kpi_setup: number })[];
+      const out: ChangeEntry[] = [];
+      for (const id of ids) out.push(await entryById(db, Number(typeof id === "object" ? id.save_kpi_setup : id)));
+      return out;
+    },
+  };
 }

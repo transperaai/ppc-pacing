@@ -1,0 +1,17 @@
+/* Ticket #17: the KPI card (client page KPIs tab) and the row checkbox (KPI targets list). */
+.card { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding: var(--space-4) var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.breach { border-color: var(--critical); background: var(--critical-tint); }
+.watch { border-color: var(--over); }
+.label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font: var(--text-label); color: var(--ink-muted); }
+.label svg { color: var(--critical-ink); }
+.main { padding: 0 7px; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); font: 600 11px/16px var(--font-sans); color: var(--ink-muted); }
+.value { font: var(--text-metric); letter-spacing: var(--tracking-tight); color: var(--ink); font-variant-numeric: tabular-nums; }
+.line { font: var(--text-small); color: var(--ink); font-variant-numeric: tabular-nums; }
+.muted { font: var(--text-small); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; padding-top: var(--space-1); }
+.action { align-self: flex-start; margin-top: auto; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-4); align-items: stretch; }
+
+.check { width: 16px; height: 16px; margin: 0; accent-color: var(--brand-ink); cursor: pointer; vertical-align: middle; }
+.check:disabled { cursor: not-allowed; }
+.check:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

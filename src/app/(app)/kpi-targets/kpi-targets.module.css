@@ -1,0 +1,22 @@
+/* KPI targets (ticket #17), laid out as the prototype's 40-kpi-page. Tokens only. */
+.progress { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3) var(--space-4); margin-bottom: var(--space-5); font: var(--text-body); color: var(--ink); }
+.progress strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.bar { flex: 0 1 260px; min-width: 160px; }
+.muted { font: var(--text-small); color: var(--ink-muted); }
+.filters { display: flex; align-items: center; gap: var(--space-3); padding-bottom: var(--space-2); }
+.bulk { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface-raised); font: var(--text-body); }
+.table { margin-top: 0; }
+.cb { width: 1%; padding-right: 0; }
+.name { display: block; color: var(--ink); font-weight: 600; text-decoration: none; }
+.name:hover { color: var(--brand-ink); text-decoration: underline; }
+.marks { display: inline-flex; align-items: center; gap: var(--space-1); margin-top: var(--space-1); }
+.miss { opacity: 0.35; filter: grayscale(1); }
+.num { font-weight: 600; font-variant-numeric: tabular-nums; }
+.count { font-variant-numeric: tabular-nums; }
+.countMiss { font-variant-numeric: tabular-nums; color: var(--over-ink); text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.text { margin: 0; font: var(--text-body); color: var(--ink); }
+.preview { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); font: var(--text-small); color: var(--ink); }
+@media (max-width: 720px) {
+  .filters { flex-wrap: wrap; }
+}
+.card { margin-top: var(--space-4); }

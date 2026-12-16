@@ -4,6 +4,7 @@ import { accountLabel, nothingToPace, unmappedAccounts } from "@/lib/linking";
 import { CHANNEL_LABELS } from "@/lib/clients";
 import { seedPortal } from "@/lib/test-mode/fake-hubspot";
 import { seedLinks, seedRows } from "@/lib/test-mode/seed";
+import { SEED_KPIS } from "@/lib/test-mode/seed-kpis";
 import { WINDSOR_CONNECTORS } from "@/lib/windsor";
 import { feedLabel } from "@/lib/windsor-load";
 import { hubspot, slack } from "../connectors";
@@ -29,6 +30,8 @@ export async function loadSeed(deps: Deps, userId: string | null, o: { without?:
     // The fake HubSpot portal starts as the seed too, so the app and "HubSpot" agree.
     await deps.testPortal.replace(seedPortal(o.without));
     const n = await deps.testSeed.load(rows);
+    // Ticket #17: the seeded clients' KPI setups (the seed load removed the old ones with the clients).
+    for (const setup of SEED_KPIS.filter((k) => !o.without?.includes(k.clientId))) await deps.kpis.save({ setup, actor: null, reason: "Test seed", log: [] });
     // Loading the seed removes the old links (with the deals); link the seeded accounts again.
     await linkSeedAccounts(deps, userId);
     // Ticket #8: Windsor's account list goes back to the seed's (nothing connected later, nothing ignored) and is read again.

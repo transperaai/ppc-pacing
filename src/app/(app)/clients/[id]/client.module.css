@@ -73,3 +73,18 @@
 .forecast strong { color: var(--ink); }
 .trendHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
 .finding { margin: 0; font: var(--text-heading); color: var(--ink); }
+
+/* Ticket #17: the KPIs tab. */
+.kpis { display: flex; flex-direction: column; gap: var(--space-5); }
+.kpiBar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.kpiBar > nav { flex: 1 1 auto; min-width: 0; border-bottom: 0; }
+.kpiBar > button { margin-bottom: var(--space-2); }
+.kpiScope { display: flex; flex-direction: column; gap: var(--space-4); }
+.kpiHead { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: 0; font: var(--text-heading); color: var(--ink); }
+.kpiSub { margin: var(--space-1) 0 0; font: var(--text-small); color: var(--ink-muted); }
+.kpiHelp { all: unset; cursor: help; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--surface-sunken); font: 600 11px/1 var(--font-sans); color: var(--ink-muted); }
+.kpiHelp:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.kpiNote { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; font: var(--text-small); color: var(--ink-muted); }
+.kpiNote svg { flex: none; margin-top: 1px; }
+.kpiActions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
+.blockChips { display: flex; flex-wrap: wrap; gap: var(--space-1); }

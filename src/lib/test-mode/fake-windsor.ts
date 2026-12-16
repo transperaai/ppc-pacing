@@ -1,4 +1,4 @@
-import { LATER_WINDSOR_ACCOUNTS, SEED, SEED_SPEND_FROM, SEED_SPEND_TO, UNLINKED_WINDSOR_ACCOUNTS, seededWindsorAccounts } from "./seed";
+import { LATER_WINDSOR_ACCOUNTS, SEED, SEED_HISTORY_FROM, SEED_SPEND_FROM, SEED_SPEND_TO, UNLINKED_WINDSOR_ACCOUNTS, seededWindsorAccounts } from "./seed";
 import { WINDSOR_CONNECTORS } from "@/lib/windsor";
 
 // Saved fake Windsor responses for test mode, generated from the seed. The same
@@ -47,7 +47,14 @@ export type FakeWindsorVariant =
   | "rate_limited"
   | `missing:${string}`
   /** Ticket #9's pacing scenarios: one account's 1–14 Dec spend set to a total (spread as the seed spreads it). */
-  | `spend:${string}=${number}`;
+  | `spend:${string}=${number}`
+  /**
+   * Ticket #17's KPI scenarios, over the 8 days to 14 Dec (so the 7-day windows to 13 and to 14 Dec
+   * match): "kpi:<account>:conv=15,cpa=100" makes each window 15 conversions at a $100 CPA (spend
+   * moved, not added: 1–14 Dec still totals the seeded figure); "kpi:<account>:ctr=0.75" makes the
+   * click-through rate 0.75 of normal.
+   */
+  | `kpi:${string}:${string}`;
 
 type Account = {
   connector: string;
@@ -90,12 +97,63 @@ function rng(seed: number) {
 
 const cents = (n: number) => Math.round(n * 100);
 
+const addDays = (d: string, n: number) => {
+  const x = new Date(`${d}T00:00:00Z`);
+  x.setUTCDate(x.getUTCDate() + n);
+  return x.toISOString().slice(0, 10);
+};
+
 function days(from: string, to: string): string[] {
   const out: string[] = [];
   for (let d = new Date(`${from}T00:00:00Z`); d <= new Date(`${to}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
     out.push(d.toISOString().slice(0, 10));
   }
   return out;
+}
+
+/**
+ * Before 1 Dec (ticket #17): each day near the account's 1–14 Dec average, with its own fixed
+ * pattern, so KPIs have a 4-week average. Pacing only reads from the 1st, so this changes no
+ * month-to-date figure.
+ */
+function earlierSpend(a: Account): Map<string, number> {
+  const out = new Map<string, number>();
+  const avg = cents(a.spendToDate) / 14;
+  const rand = rng(hash(`${a.accountId}:earlier`));
+  for (const d of days(SEED_HISTORY_FROM, addDays(SEED_SPEND_FROM, -1))) out.set(d, Math.round(avg * (0.85 + rand() * 0.3)));
+  return out;
+}
+
+/** The 8 days a KPI scenario reshapes: the 7-day windows to 13 and to 14 Dec. */
+export const KPI_SCENARIO_DAYS = days(addDays(SEED_SPEND_TO, -7), SEED_SPEND_TO);
+
+type KpiShape = { conv: Map<string, number> } | { ctr: number };
+
+/** Parse "kpi:<account>:conv=15,cpa=100" or "kpi:<account>:ctr=0.75". */
+function kpiShape(variant: string, accountId: string): { shape: KpiShape; fixedDays?: Record<string, number> } | null {
+  const m = /^kpi:(.+):([a-z]+=[\d.]+(?:,[a-z]+=[\d.]+)*)$/.exec(variant);
+  if (!m || m[1] !== accountId) return null;
+  const kv = Object.fromEntries(m[2].split(",").map((p) => p.split("=")).map(([k, v]) => [k, Number(v)]));
+  if (kv.ctr) return { shape: { ctr: kv.ctr } };
+  if (!(kv.conv > 0) || !(kv.cpa > 0)) return null;
+  // Both windows (7–13 and 8–14 Dec) hold the same totals: the first and last day match, the six between are even.
+  const [first, ...rest] = KPI_SCENARIO_DAYS;
+  const middle = rest.slice(0, -1);
+  const last = rest.at(-1)!;
+  const spendCents = Math.round(kv.conv * kv.cpa * 100);
+  const midSpend = Math.floor(spendCents / 7);
+  const midConv = Math.floor(kv.conv / 7);
+  const fixedDays: Record<string, number> = {};
+  const conv = new Map<string, number>();
+  for (const d of middle) {
+    fixedDays[d] = midSpend / 100;
+    conv.set(d, midConv);
+  }
+  for (const d of [first, last]) {
+    fixedDays[d] = (spendCents - midSpend * 6) / 100;
+    conv.set(d, kv.conv - midConv * 6);
+  }
+  return { shape: { conv }, fixedDays };
 }
 
 /** Daily spend in cents for 1–14 Dec, summing exactly to the seeded total. */
@@ -413,26 +471,46 @@ function named(connector: string, f: Facts): ConnectorRow {
   return out;
 }
 
-function rowsFor(connector: string, a: Account, from: string, to: string, level: Level = "campaign"): ConnectorRow[] {
-  const spend = dailySpend(a);
+function rowsFor(connector: string, a: Account, from: string, to: string, level: Level = "campaign", shape?: KpiShape): ConnectorRow[] {
+  const spend = new Map([...earlierSpend(a), ...dailySpend(a)]);
   const rangeDays = days(from, to).length;
   const nodes = tree(connector, a);
   const topNames = nodes.map((n) => n.name);
   const google = connector === "google_ads";
   const rows: ConnectorRow[] = [];
-  const metrics = (cents: number, key: string) => {
+  // Each campaign, ad group and ad keeps its own rates (cost per click, clicks per impression,
+  // conversion rate, order value) from day to day, give or take 3%, so its KPIs are steady and
+  // only a scenario moves them past a threshold (ticket #17).
+  const metrics = (cents: number, key: string, date: string) => {
     const r = rng(hash(key));
-    const cpc = 0.9 + r() * 2.6;
+    const d = rng(hash(`${key}:${date}`));
+    const n = () => 0.97 + d() * 0.06;
+    const cpc = (0.9 + r() * 2.6) * n();
+    const perClick = (18 + r() * 40) * n();
+    const cvr = (0.02 + r() * 0.06) * n();
+    const aov = (40 + r() * 80) * n();
     const clicks = cents === 0 ? 0 : Math.max(1, Math.round(cents / 100 / cpc));
-    const impressions = clicks * Math.round(18 + r() * 40);
-    const conversions = Math.round(clicks * (0.02 + r() * 0.06) * 100) / 100;
-    return { spend: cents / 100, impressions, clicks, conversions, conversion_value: Math.round(conversions * (40 + r() * 80) * 100) / 100 };
+    const ctrFactor = shape && "ctr" in shape && KPI_SCENARIO_DAYS.includes(date) ? shape.ctr : 1;
+    const impressions = Math.round((clicks * perClick) / ctrFactor);
+    const conversions = Math.round(clicks * cvr * 100) / 100;
+    return { spend: cents / 100, impressions, clicks, conversions, conversion_value: Math.round(conversions * aov * 100) / 100 };
+  };
+  /** A conversions scenario: that day's conversions shared across the parts by spend, exactly. */
+  const reshape = (m: ReturnType<typeof metrics>, date: string, partCents: number, dayCents: number, isLast: boolean, used: { conv: number }) => {
+    if (!shape || !("conv" in shape) || !shape.conv.has(date)) return m;
+    const total = shape.conv.get(date)!;
+    const conv = isLast ? Math.round((total - used.conv) * 100) / 100 : dayCents ? Math.round((total * partCents * 100) / dayCents) / 100 : 0;
+    used.conv = Math.round((used.conv + conv) * 100) / 100;
+    const aov = m.conversions > 0 ? m.conversion_value / m.conversions : 80;
+    return { ...m, conversions: conv, conversion_value: Math.round(conv * aov * 100) / 100 };
   };
   const splitTop = (dayCents: number) => (topNames.length === 1 ? [dayCents] : byCampaign({ ...a, campaigns: topNames }, dayCents));
   for (const date of days(from, to)) {
     const day = spend.get(date);
     if (day === undefined) continue;
-    splitTop(day).forEach((c, i) => {
+    const used = { conv: 0 };
+    const parts = splitTop(day);
+    parts.forEach((c, i) => {
       const top = nodes[i];
       const name = top.name;
       const topType = google ? campaignType(name) : "";
@@ -440,11 +518,13 @@ function rowsFor(connector: string, a: Account, from: string, to: string, level:
       const avgDay = (a.spendToDate / 14) * (splitTop(10_000)[i] / 10_000);
       const topDailyBudget = Math.max(5, Math.round((avgDay * 1.1) / 5) * 5);
       const topId = numericId(`${a.accountId}:${name}`, 11);
-      const fr = rng(hash(`${a.accountId}:${date}:${i}:freq`));
-      const base = { date, a, top, topId, topType, topDailyBudget, rangeDays, frequency: Math.round((1.1 + fr() * 1.2) * 100) / 100 };
+      // Frequency and IS lost to budget: steady per campaign too, give or take 3% a day.
+      const steady = (what: string, lo: number, span: number, dp: number) =>
+        Math.round((lo + rng(hash(`${a.accountId}:${i}:${what}`))() * span) * (0.97 + rng(hash(`${a.accountId}:${date}:${i}:${what}`))() * 0.06) * 10 ** dp) / 10 ** dp;
+      const base = { date, a, top, topId, topType, topDailyBudget, rangeDays, frequency: steady("freq", 1.1, 1.2, 2) };
       if (level === "campaign") {
-        const r = rng(hash(`${a.accountId}:${date}:${i}:is`));
-        rows.push(named(connector, { ...base, m: metrics(c, `${a.accountId}:${date}:${i}`), lostShare: Math.round(r() * 0.3 * 10_000) / 10_000 }));
+        const m = reshape(metrics(c, `${a.accountId}:${i}`, date), date, c, day, i === parts.length - 1, used);
+        rows.push(named(connector, { ...base, m, lostShare: steady("is", 0.02, 0.28, 4) }));
         return;
       }
       // Performance Max has no ad groups or ads in Google's reports.
@@ -454,7 +534,7 @@ function rowsFor(connector: string, a: Account, from: string, to: string, level:
         const childBudget = Math.max(5, Math.round(topDailyBudget / children.length / 5) * 5);
         const child = { id: numericId(`${a.accountId}:${name}:${children[gi].key}`, 12), name: children[gi].name, dailyBudget: childBudget, index: gi };
         if (level === "ad_group") {
-          rows.push(named(connector, { ...base, child, m: metrics(g, `${a.accountId}:${date}:${i}:${gi}`), lostShare: 0 }));
+          rows.push(named(connector, { ...base, child, m: reshape(metrics(g, `${a.accountId}:${i}:${gi}`, date), date, g, day, false, { conv: 0 }), lostShare: 0 }));
           return;
         }
         const ads = ADS_FOR[connector] ?? ADS;
@@ -464,7 +544,7 @@ function rowsFor(connector: string, a: Account, from: string, to: string, level:
               ...base,
               child,
               ad: { id: numericId(`${a.accountId}:${name}:${gi}:${ai}`, 12), name: ads[ai] },
-              m: metrics(ad, `${a.accountId}:${date}:${i}:${gi}:${ai}`),
+              m: reshape(metrics(ad, `${a.accountId}:${i}:${gi}:${ai}`, date), date, ad, day, false, { conv: 0 }),
               lostShare: 0,
             }),
           );
@@ -503,11 +583,6 @@ const LEVEL_FIELDS: Record<string, { ad: string; group: string }> = {
   pinterest: { ad: "pin_promotion_id", group: "ad_group_id" },
 };
 
-const addDays = (d: string, n: number) => {
-  const x = new Date(`${d}T00:00:00Z`);
-  x.setUTCDate(x.getUTCDate() + n);
-  return x.toISOString().slice(0, 10);
-};
 
 /**
  * The fake answer to GET connectors.windsor.ai/{connector}?date_from&date_to&fields&select_accounts.
@@ -532,7 +607,14 @@ export function fakeWindsorResponse(
   const to = variant === "stale" ? addDays(q.dateTo, -2) : q.dateTo;
   const set = variant.startsWith("spend:") ? variant.slice("spend:".length).split("=") : null;
   const rows = [...known, ...unknown]
-    .map((a) => (set && a.accountId === set[0] ? { ...a, spendToDate: Number(set[1]) } : a)).filter((a) => a.accountId !== missing).flatMap((a) => (to < q.dateFrom ? [] : rowsFor(connector, a, q.dateFrom, to, level)));
+    .map((a) => (set && a.accountId === set[0] ? { ...a, spendToDate: Number(set[1]) } : a))
+    .filter((a) => a.accountId !== missing)
+    .flatMap((a) => {
+      if (to < q.dateFrom) return [];
+      const k = variant.startsWith("kpi:") ? kpiShape(variant, a.accountId) : null;
+      const acc = k?.fixedDays ? { ...a, fixedDays: { ...(a.fixedDays ?? {}), ...k.fixedDays } } : a;
+      return rowsFor(connector, acc, q.dateFrom, to, level, k?.shape);
+    });
   return { data: pick(rows, fields) };
 }
 

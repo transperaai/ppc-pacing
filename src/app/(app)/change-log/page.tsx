@@ -20,7 +20,7 @@ const SOURCE_LABELS: Record<ChangeSource, string> = { app: "App", hubspot: "HubS
 /** The second line under Who, as in the prototype. */
 const SOURCE_LINE: Record<ChangeSource, string> = { app: "In the app", hubspot: "In HubSpot", system: "Automatic" };
 
-const KIND_LABELS: Record<string, string> = { setting: "Settings", client: "Clients", "channel deal": "Channel deals", link: "Linked accounts" };
+const KIND_LABELS: Record<string, string> = { setting: "Settings", client: "Clients", "channel deal": "Channel deals", link: "Linked accounts", kpi: "KPI targets" };
 const kindLabel = (k: string) => KIND_LABELS[k] ?? k.charAt(0).toUpperCase() + k.slice(1);
 
 const TIMES = [

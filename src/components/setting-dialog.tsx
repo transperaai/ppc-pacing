@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Target } from "@/lib/settings/resolve";
 import { Button, Dialog, DialogClose, Field, Input, Notice, Select, Textarea, useToast, type ButtonVariant } from "@/components/ui";
 
-export type DialogSetting = { key: string; label: string; kind: "percent" | "domains" | "onOff" };
+export type DialogSetting = { key: string; label: string; kind: "percent" | "count" | "domains" | "onOff" };
 export type DialogTarget = { id: string; label: string; target: Target; current: Record<string, string | null> };
 
 /** Change a setting at one scope, with a required reason (F-22). */
@@ -35,6 +35,7 @@ export function SettingDialog(props: {
   const current = target?.current[key] ?? null;
   const percent = setting.kind === "percent";
   const onOff = setting.kind === "onOff";
+  const count = setting.kind === "count";
 
   const submit = async (remove: boolean) => {
     if (!target) return;
@@ -46,9 +47,12 @@ export function SettingDialog(props: {
         ? value === "on"
         : percent
           ? Number(value.replace("%", "").replace("−", "-").trim())
-          : value.split(",").map((d) => d.trim()).filter(Boolean);
+          : count
+            ? Number(value.replace(/,/g, "").trim())
+            : value.split(",").map((d) => d.trim()).filter(Boolean);
     if (!remove && onOff && value !== "on" && value !== "off") return setError("Choose On or Off.");
     if (!remove && percent && (value.trim() === "" || Number.isNaN(parsed))) return setError("Enter a number, like 20 or -10.");
+    if (!remove && count && (value.trim() === "" || !Number.isInteger(parsed))) return setError("Enter a whole number, like 2.");
     setBusy(remove ? "remove" : "save");
     const res = await fetch("/api/settings", {
       method: "POST",
@@ -124,7 +128,7 @@ export function SettingDialog(props: {
             )}
           </Field>
         )}
-        <Field label={percent ? "New value (%)" : "New value"} hint={percent || onOff ? undefined : "Separate domains with commas."}>
+        <Field label={percent ? "New value (%)" : "New value"} hint={percent || onOff || count ? undefined : "Separate domains with commas."}>
           {(id, d) =>
             onOff ? (
               <Select id={id} aria-describedby={d} value={value} onChange={(e) => setValue(e.target.value)}>
@@ -138,8 +142,8 @@ export function SettingDialog(props: {
               aria-describedby={d}
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              inputMode={percent ? "decimal" : undefined}
-              placeholder={percent ? "e.g. 20" : "aperitif.agency"}
+              inputMode={percent ? "decimal" : count ? "numeric" : undefined}
+              placeholder={percent ? "e.g. 20" : count ? "e.g. 2" : "aperitif.agency"}
             />
             )
           }

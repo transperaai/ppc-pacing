@@ -11,6 +11,7 @@ import {
   fillCampaignFlights,
   isRetryLater,
   loadWindow,
+  campaignFrom,
   melbourneToday,
   toCommonRow,
   toMetricRows,
@@ -107,8 +108,10 @@ async function loadChannel(deps: Deps, channel: ProfiledChannel, run: Run, o: Lo
   const connector = WINDSOR_CONNECTORS[channel];
   const accounts = targets.flatMap((t) => t.links.map((l) => l.accountId));
   const newest = await deps.metrics.newestDates(accounts);
-  const window = loadWindow(today, accounts.map((a) => (o.wholeMonth ? null : (newest[a] ?? null))));
-  const rangeDays = daysBetween(window.from, window.to);
+  const newestLoaded = accounts.map((a) => (o.wholeMonth ? null : (newest[a] ?? null)));
+  const window = loadWindow(today, newestLoaded);
+  // Ticket #17: the first load of an account also reads its earlier weeks at campaign level, for KPI baselines.
+  const fromFor = (level: string) => (level === "campaign" ? campaignFrom(window, newestLoaded) : window.from);
 
   // Per client channel: the first failure wins; rows wait until every level passed.
   const failed = new Map<string, CheckFailure>();
@@ -119,9 +122,10 @@ async function loadChannel(deps: Deps, channel: ProfiledChannel, run: Run, o: Lo
   for (const level of LOAD_LEVELS) {
     const res = await fetchWithRetry(
       deps,
-      { connector, accounts, dateFrom: window.from, dateTo: window.to, fields: CHANNEL_FIELDS[channel][level], fakeVariant: variantFor(o.fakeVariant, connector), level },
+      { connector, accounts, dateFrom: fromFor(level), dateTo: window.to, fields: CHANNEL_FIELDS[channel][level], fakeVariant: variantFor(o.fakeVariant, connector), level },
       o.userId,
     );
+    const rangeDays = daysBetween(fromFor(level), window.to);
     const checked = checkResponse(res.status, res.body, level, channel);
     const common = checked.ok ? checked.rows.map((r) => toCommonRow(channel, r, level, rangeDays)) : [];
     for (const t of targets) {

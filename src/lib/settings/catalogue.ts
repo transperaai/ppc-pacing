@@ -7,13 +7,13 @@ import { z } from "zod";
 export const SCOPES = ["global", "size_band", "client", "client_channel"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-type Kind = "percent" | "domains" | "onOff";
+type Kind = "percent" | "count" | "domains" | "onOff";
 
 export type SettingDef = {
   key: string;
   label: string;
   help: string;
-  section: "Pacing thresholds" | "Sign-in" | "HubSpot" | "Protections and system";
+  section: "Pacing thresholds" | "KPI alerts" | "Sign-in" | "HubSpot" | "Protections and system";
   kind: Kind;
   default: SettingValue;
   scopes: readonly Scope[];
@@ -69,6 +69,61 @@ export const CATALOGUE: readonly SettingDef[] = [
     default: 10,
     scopes: ALL,
   },
+  // Ticket #17: the KPI alert rule (settings inventory §4). Global, or per client + channel.
+  {
+    key: "kpi.threshold",
+    label: "Alert when worse by more than",
+    help: "A KPI alerts when it is this much worse than its target, or than its previous weeks' average.",
+    section: "KPI alerts",
+    kind: "percent",
+    default: 20,
+    scopes: ["global", "client_channel"],
+  },
+  {
+    key: "kpi.daysInRow",
+    label: "Days in a row",
+    help: "How many mornings in a row a KPI must be past the threshold before it alerts.",
+    section: "KPI alerts",
+    kind: "count",
+    default: 2,
+    scopes: ["global", "client_channel"],
+  },
+  {
+    key: "kpi.windowDays",
+    label: "Measured over (days)",
+    help: "Each KPI is worked out over this many days, to the newest day with figures.",
+    section: "KPI alerts",
+    kind: "count",
+    default: 7,
+    scopes: ["global", "client_channel"],
+  },
+  {
+    key: "kpi.baselineWeeks",
+    label: "Compared with the previous (weeks)",
+    help: "The average a KPI is compared with when it has no target, and as well as its target when it has one.",
+    section: "KPI alerts",
+    kind: "count",
+    default: 4,
+    scopes: ["global", "client_channel"],
+  },
+  {
+    key: "kpi.minConversions",
+    label: "Minimum conversions",
+    help: "No KPI alert below this many conversions in the window (CPA, ROAS, conversions, conversion rate, conversion value).",
+    section: "KPI alerts",
+    kind: "count",
+    default: 10,
+    scopes: ["global", "client_channel"],
+  },
+  {
+    key: "kpi.minImpressions",
+    label: "Minimum impressions",
+    help: "No alert on CPM, CPC, CTR, IS lost or frequency below this many impressions in the window.",
+    section: "KPI alerts",
+    kind: "count",
+    default: 1000,
+    scopes: ["global", "client_channel"],
+  },
   {
     key: "signIn.allowedDomains",
     label: "Who can sign in without an invite",
@@ -120,6 +175,7 @@ export function settingDef(key: string): SettingDef | undefined {
 
 const valueSchemas: Record<Kind, z.ZodType<SettingValue>> = {
   percent: z.number().finite().min(-100).max(1000),
+  count: z.number({ error: "Enter a whole number, like 2." }).int("Enter a whole number, like 2.").min(1, "Use 1 or more.").max(1_000_000),
   domains: z
     .array(
       z
@@ -147,6 +203,7 @@ export function formatValue(def: SettingDef | undefined, value: unknown): string
     if (value === 0) return "0%";
     return `${value > 0 ? "+" : "−"}${Math.abs(value)}%`;
   }
+  if (def.kind === "count" && typeof value === "number") return value.toLocaleString("en-AU");
   if (def.kind === "domains" && Array.isArray(value)) return value.join(", ");
   if (def.kind === "onOff" && typeof value === "boolean") return value ? "On" : "Off";
   return String(value);

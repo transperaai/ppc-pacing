@@ -6,6 +6,7 @@ import { addDays, feedLabel } from "@/lib/windsor-load";
 import type { Alert, Deps } from "./deps";
 import { pacingWorld } from "./pacing";
 import { postImmediateAlert } from "./windsor/no-data-alert";
+import { runKpiAlerts } from "./kpis";
 
 // The alerts engine's server side (ticket #10; F-15, F-04; AC-06, AC-18). Runs straight
 // after the morning load's figures are stored, on the same figures the board shows:
@@ -138,6 +139,12 @@ export async function runAlerts(deps: Deps, o: { runId: number | null; actorId: 
     const linked = links.some((l) => l.accountId === a.accountId);
     await close(a, linked ? "Cleared: the account is linked to a channel deal." : "Cleared: the account is ignored or no longer in Windsor.");
   }
+
+  // Ticket #17: KPI alerts, on the same figures (one per client + channel + KPI, in the AM's thread).
+  const kpi = await runKpiAlerts(deps, { runId: o.runId });
+  out.opened.push(...kpi.opened);
+  out.updated.push(...kpi.updated);
+  out.closed.push(...kpi.closed);
 
   return out;
 }

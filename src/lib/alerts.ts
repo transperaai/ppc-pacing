@@ -3,6 +3,7 @@ import { CHANNEL_LABELS } from "./clients";
 import { formatVariance, type PaceStatus } from "./pacing";
 import type { ChannelPace } from "./pacing-view";
 import { addDays } from "./windsor-load";
+import { KPIS, kpiOfAlertType } from "./kpis";
 
 // The alerts engine (ticket #10; F-15, F-04; AC-06, AC-18). Plain functions: given one
 // client channel after the morning load, which alerts should be open for it. The server
@@ -54,7 +55,12 @@ export const ROUTE_LABELS: Record<AlertRouteKey, string> = {
 
 export const SEVERITY_LABELS: Record<AlertSeverityKey, string> = { critical: "Critical", high: "High", warn: "Medium", info: "Low" };
 
-export const alertTypeName = (t: string) => (ALERT_TYPES as Record<string, { name: string }>)[t]?.name ?? t;
+/** "Critical overspend"; a KPI alert (ticket #17, type kpi_<kpi>) reads "KPI alert · CPA". */
+export const alertTypeName = (t: string) => {
+  const k = kpiOfAlertType(t);
+  if (k) return `KPI alert · ${KPIS[k].name}`;
+  return (ALERT_TYPES as Record<string, { name: string }>)[t]?.name ?? t;
+};
 
 /** The types the engine raises and closes for a client channel on each load. */
 export const CHANNEL_TYPES: AlertType[] = ["critical_overspend", "critical_underpacing", "overpacing", "underpacing", "spend_stopped", "no_budget"];

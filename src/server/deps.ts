@@ -8,6 +8,7 @@ import type { FeedState, MetricRow } from "@/lib/windsor-load";
 import type { WindsorAccount } from "@/lib/linking";
 import type { SettingValue } from "@/lib/settings/catalogue";
 import type { StoredSetting, Target } from "@/lib/settings/resolve";
+import type { ClientKpiSetup, DayFigures } from "@/lib/kpis";
 
 /** A person in the Team list (F-23). Invited people have no authUserId until they first sign in. */
 export type AppUser = {
@@ -237,6 +238,19 @@ export interface MetricStore {
   spendByAccount(fromDate: string): Promise<{ accountId: string; spend: number; loadedAt: string | null }[]>;
   /** Spend per client + channel per day, campaign level, from a day on (current world). */
   dailySpend(fromDate: string): Promise<{ clientId: string; channel: string; date: string; spend: number }[]>;
+  /** Ticket #17: the figures KPIs are worked out from, per client + channel per day, campaign level, from a day on (current world). */
+  kpiFigures(fromDate: string): Promise<(DayFigures & { clientId: string; channel: string })[]>;
+}
+
+/** One change-log line for a KPI setup change (kind "kpi"): "Leaselab · Google Ads", "Google Ads KPIs", old and new in words. */
+export type KpiLogEntry = { subject: string; scopeLabel: string; before: string; after: string };
+
+/** Ticket #17: each client's KPI setup (client type, KPIs on per channel and Overall, targets, main KPI), per world. */
+export interface KpiStore {
+  /** Every client's setup in the current world. Clients with none aren't listed. */
+  list(): Promise<ClientKpiSetup[]>;
+  /** Replace one client's setup and write its change-log lines, in one transaction. Returns the lines written. */
+  save(input: { setup: ClientKpiSetup; actor: Actor | null; reason: string; log: KpiLogEntry[] }): Promise<ChangeEntry[]>;
 }
 
 export type ChannelFeed = {
@@ -365,4 +379,5 @@ export type Deps = {
   windsorAccounts: WindsorAccountStore;
   testWindsor: TestWindsorStore;
   budgetChanges: BudgetChangeStore;
+  kpis: KpiStore;
 };

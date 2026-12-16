@@ -34,7 +34,9 @@ import type {
   BudgetChangeStore,
   LinkLogLine,
   Actor,
+  KpiStore,
 } from "@/server/deps";
+import { kpiDays, type ClientKpiSetup } from "@/lib/kpis";
 import type { WindsorAccount } from "@/lib/linking";
 import type { OutboundCall, OutboundLog } from "@/server/outbound/http";
 
@@ -58,6 +60,8 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
   const feeds = new Map<string, ChannelFeed & { isTest: boolean }>();
   const alerts: (Alert & { isTest: boolean })[] = [];
   let alertSeq = 1000;
+  // Ticket #17: each client's KPI setup, tagged with its world.
+  const kpiSetups = new Map<string, ClientKpiSetup & { isTest: boolean }>();
   const clock = { now: new Date("2026-12-15T07:00:00+11:00") };
 
   const withRestoredBy = (e: ChangeEntry): ChangeEntry => ({ ...e, restoredById: log.find((r) => r.restoresId === e.id)?.id ?? null });
@@ -147,6 +151,7 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       for (const [k, f] of feeds) if (f.isTest) feeds.delete(k);
       for (let i = alerts.length - 1; i >= 0; i--) if (alerts[i].isTest) alerts.splice(i, 1);
       for (let i = budgetChangeRows.length - 1; i >= 0; i--) if (budgetChangeRows[i].isTest) budgetChangeRows.splice(i, 1);
+      for (const [k, x] of kpiSetups) if (x.isTest) kpiSetups.delete(k);
       for (const r of rows.clients as ClientSeedRow[]) {
         clients.set(r.id, {
           id: r.id,
@@ -382,6 +387,49 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       }
       return [...sums.values()];
     },
+    kpiFigures: async (from) => {
+      const t = await testMode();
+      return kpiDays(
+        [...metrics.values()]
+          .filter((m) => m.isTest === t && m.level === "campaign" && m.date >= from)
+          .map((m) => ({ clientId: m.clientId, channel: m.channel, date: m.date, spend: m.spend, impressions: m.impressions, clicks: m.clicks, conversions: m.conversions, conversionValue: m.conversionValue, budgetLostImpressionShare: m.budgetLostImpressionShare, frequency: m.frequency })),
+      );
+    },
+  };
+
+  const kpiStore: KpiStore = {
+    list: async () => {
+      const t = await testMode();
+      return [...kpiSetups.values()].filter((x) => x.isTest === t).map(({ isTest: _, ...x }) => structuredClone(x));
+    },
+    save: async ({ setup, actor, reason, log: lines }) => {
+      const t = await testMode();
+      if (lines.length && !reason.trim()) throw new Error("reason required");
+      kpiSetups.set(setup.clientId, { ...structuredClone(setup), isTest: t });
+      return lines.map((l) => {
+        const entry: ChangeEntry = {
+          id: log.length + 1,
+          at: new Date((tick += 60_000)).toISOString(),
+          source: "app",
+          actorId: actor?.id ?? null,
+          actorName: actor?.name ?? "System",
+          kind: "kpi",
+          action: "changed",
+          subject: l.subject,
+          scopeLabel: l.scopeLabel,
+          clientId: setup.clientId,
+          before: l.before,
+          after: l.after,
+          reason,
+          settingKey: null,
+          settingTarget: null,
+          restoresId: null,
+          restoredById: null,
+        };
+        log.push(entry);
+        return entry;
+      });
+    },
   };
 
   const feedStore: FeedStore = {
@@ -582,11 +630,13 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       windsorAccounts,
       testWindsor,
       budgetChanges,
+      kpis: kpiStore,
     },
     /** Move the test clock (for the 30-hour stale rule). */
     clock,
     metricRows: metrics,
     alertRows: alerts,
+    kpiSetups,
     portal,
     linkRows: links,
     windsorRows,
