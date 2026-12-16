@@ -245,3 +245,23 @@ export function DetailList({ items }: { items: { label: ReactNode; value: ReactN
     </dl>
   );
 }
+
+/**
+ * One item on a short to-do list that sits in the page, such as an ad account waiting to
+ * be linked (the prototype's Needs mapping rows). `warn`: something to do with a
+ * suggestion ready; `info`: something to decide. Title and meta on the left, a hint
+ * under them, and the actions on the right (they wrap under on phones).
+ */
+export function TaskRow({ tone = "warn", icon, title, meta, hint, actions }: { tone?: "warn" | "info"; icon?: ReactNode; title: ReactNode; meta?: ReactNode; hint?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className={cx(styles.taskRow, tone === "info" ? styles.taskRowInfo : styles.taskRowWarn)}>
+      {icon && <span className={styles.taskIcon}>{icon}</span>}
+      <div className={styles.taskText}>
+        <span className={styles.taskTitle}>{title}</span>
+        {meta && <span className={styles.taskMeta}>{meta}</span>}
+        {hint && <span className={styles.taskHint}>{hint}</span>}
+      </div>
+      {actions && <div className={styles.taskActions}>{actions}</div>}
+    </div>
+  );
+}

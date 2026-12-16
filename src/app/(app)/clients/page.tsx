@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { Building2 } from "lucide-react";
-import { buttonClass, Card, Collapsible, Count, EmptyState, FilterForm, LinkTabs, PageHeader, SearchField, Segmented, Select, SubText, Table, TabCount, tableStyles, Tag, Toolbar } from "@/components/ui";
+import { buttonClass, Card, Collapsible, Count, EmptyState, FilterForm, SearchField, Segmented, Select, SubText, Table, tableStyles, Tag, Toolbar } from "@/components/ui";
 import { ChannelMark, ClientPill, isMine, LinePill, money, shortDate } from "@/components/client-bits";
 import { agencyToday, clientView, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, REMOVED_REASON_LABELS, SIZE_BAND_LABELS } from "@/lib/clients";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
+import { unmappedAccounts } from "@/lib/linking";
+import { ClientsHead } from "./clients-head";
 import styles from "./clients.module.css";
 
 const STATUS_FILTERS = [
@@ -27,7 +29,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const user = await pageUserWith("board.view");
   const p = await searchParams;
   const deps = await supabaseDeps();
-  const [clients, deals, testMode, links] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.testMode(), deps.linkedAccounts.list()]);
+  const [clients, deals, testMode, links, accounts] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.testMode(), deps.linkedAccounts.list(), deps.windsorAccounts.list()]);
   const linked = new Set(links.map((l) => l.dealId));
   const today = agencyToday();
   const who = p.who === "mine" ? "mine" : "all";
@@ -56,11 +58,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader
-        title="Clients"
-        description={`Who looks after each client, and its channels. Every client comes from HubSpot.${testMode ? " Test mode: from the fake HubSpot portal." : ""}`}
-      />
-      <LinkTabs label="Clients and accounts" tabs={[{ href: "/clients", label: <>Clients <TabCount>{live.length}</TabCount></>, current: true }]} />
+      <ClientsHead tab="clients" clients={live.length} toLink={unmappedAccounts(accounts, links, deps.now()).length} testMode={testMode} />
       <FilterForm action="/clients" keep={{ who: who === "mine" ? "mine" : undefined }}>
         <Toolbar
           className={styles.toolbar}
@@ -128,6 +126,14 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                             );
                           })}
                       </span>
+                      {(() => {
+                        const none = v.liveLines.filter((d) => lineState(c, d, { today, hasLinkedAccount: linked.has(d.id) }).nothingToPace).length;
+                        return none > 0 ? (
+                          <Tag tone="warn" title="A channel deal with a budget and no Windsor account linked, so its spend isn't tracked. Link one on Ad accounts.">
+                            {none} with nothing to pace
+                          </Tag>
+                        ) : null;
+                      })()}
                       {v.needsSetup > 0 && (
                         <Tag tone="warn" title="Performance Channel is empty or Other in HubSpot, so this deal isn't paced.">
                           {v.needsSetup} needs setup

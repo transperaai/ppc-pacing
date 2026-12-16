@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { BarChart3, Pencil } from "lucide-react";
 import { Button, Card, ChannelIcon, Notice, Pending, Pill, ProgressBar, SplitBar } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
+import { agencyToday, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
 import { addDays, budgetBasis, feedLabel, hubspotPacingLine } from "@/lib/windsor-load";
@@ -31,7 +33,7 @@ export const SOON = {
  * split and spend are real; pace, forecast, plan-for-today, the daily suggestion, KPIs and
  * the trend chart are placeholders until tickets #9 and #17.
  */
-export async function PlanPacing({ deps, client, deals }: { deps: Deps; client: Client; deals: ChannelDeal[] }) {
+export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; client: Client; deals: ChannelDeal[]; linked: ReadonlySet<string> }) {
   const today = await loadToday(deps);
   const yesterday = addDays(today, -1);
   const [feeds, rows, alerts, links] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, `${yesterday.slice(0, 8)}01`), deps.alerts.list({ status: "open", clientId: client.id }), deps.linkedAccounts.list()]);
@@ -89,6 +91,8 @@ export async function PlanPacing({ deps, client, deals }: { deps: Deps; client: 
           {lines.map((d) => {
             const own = rows.filter((r) => r.dealId === d.id && r.level === "campaign");
             const feed = feedLabel(feeds.find((f) => f.clientId === client.id && f.channel === d.channel), now);
+            // F-03 (ticket #8): a budget and no linked Windsor account, so nothing to pace.
+            const nothing = lineState(client, d, { today: agencyToday(now), hasLinkedAccount: linked.has(d.id) }).nothingToPace;
             const spent = own.length ? sum(own.map((r) => r.spend)) : null;
             const budget = d.monthlyBudget ?? 0;
             const last7 = [...new Set(own.map((r) => r.date))].sort().slice(-7);
@@ -105,7 +109,13 @@ export async function PlanPacing({ deps, client, deals }: { deps: Deps; client: 
                     {CHANNEL_LABELS[d.channel!]}
                   </h3>
                   <span className={styles.muted}>{money(budget)} budget</span>
-                  {feed.label === "Up to date" ? <Pending title={SOON.pace}>Pace</Pending> : <Pill status={feed.tone}>{feed.label}</Pill>}
+                  {nothing ? (
+                    <Pill status="over">Budget but nothing to pace</Pill>
+                  ) : feed.label === "Up to date" ? (
+                    <Pending title={SOON.pace}>Pace</Pending>
+                  ) : (
+                    <Pill status={feed.tone}>{feed.label}</Pill>
+                  )}
                   <Pending title={SOON.forecast}>Forecast</Pending>
                   <span className={styles.spacer} />
                   <span className={styles.doThis}>
@@ -113,8 +123,13 @@ export async function PlanPacing({ deps, client, deals }: { deps: Deps; client: 
                     {perDay !== null && <span className={styles.muted}>now ~{money(Math.round(perDay / 5) * 5)}/day</span>}
                   </span>
                 </div>
-                {spent === null ? (
+                {nothing && (
                   <p className={styles.muted}>
+                    No Windsor account is linked, so this channel&apos;s spend isn&apos;t tracked. <Link href="/clients/accounts">Link one on Ad accounts</Link>.
+                  </p>
+                )}
+                {spent === null ? (
+                  nothing ? null : <p className={styles.muted}>
                     {feed.label === "Waiting for data"
                       ? links.some((l) => l.dealId === d.id)
                         ? "Waiting for data: the Windsor account is linked, and spend shows here after the next 6:00 load."

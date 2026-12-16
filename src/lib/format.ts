@@ -9,3 +9,7 @@ const fmt = new Intl.DateTimeFormat("en-AU", {
 });
 
 export const formatWhen = (iso: string | null | undefined) => (iso ? fmt.format(new Date(iso)) : "—");
+
+const dayFmt = new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Melbourne", day: "numeric", month: "short" });
+/** "23 Dec" in Melbourne time. */
+export const formatDay = (d: Date | string) => dayFmt.format(new Date(d));

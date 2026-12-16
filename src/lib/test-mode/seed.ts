@@ -1,4 +1,5 @@
 import type { Channel, SizeBand } from "@/lib/clients";
+import { WINDSOR_CONNECTORS as CONNECTOR } from "@/lib/windsor";
 
 // The test-mode seed (F-29, maintenance kit A8). It is the seed reference table in
 // docs/planning/tickets.md, written as data: the 6 pilot clients with their real
@@ -76,6 +77,8 @@ type DealIn = {
   account: string;
   campaigns: string[];
   fixedDays?: Record<string, number>;
+  /** Windsor's name for the account, when it isn't "<client> <channel>". */
+  accountName?: string;
 };
 
 function client(
@@ -103,7 +106,7 @@ function client(
           ppcStatus: "active",
           windsor: {
             accountId: d.account,
-            accountName: `${c.name} ${LABEL[d.channel]}`,
+            accountName: d.accountName ?? `${c.name} ${LABEL[d.channel]}`,
             currency: "AUD",
             spendToDate: d.spend,
             fixedDays: d.fixedDays,
@@ -118,12 +121,14 @@ function client(
 
 export const SEED: readonly SeedClient[] = [
   client(1, { name: "Aussie Buckets", domain: "aussiebuckets.com.au", sizeBand: "medium", accountManager: "Shrishti" }, [
-    { channel: "google_ads", budget: 6000, spend: 2650, account: "412-873-1190", campaigns: ["Search - Brand", "Search - Buckets Generic", "PMax - Shopping"] },
+    // Windsor names it "Aussie Buckets AU" (ticket #8 scenario 1 links it again after an unlink).
+    { channel: "google_ads", budget: 6000, spend: 2650, account: "412-873-1190", accountName: "Aussie Buckets AU", campaigns: ["Search - Brand", "Search - Buckets Generic", "PMax - Shopping"] },
     { channel: "meta", budget: 3000, spend: 1288.4, account: "act_1029384756", campaigns: ["Prospecting - Advantage+", "Retargeting - 30d"] },
     { channel: "microsoft", budget: 1000, spend: 395.2, account: "B013572468", campaigns: ["Search - Brand", "Search - Generic"] },
   ]),
   client(2, { name: "Bargain Car Rentals", domain: "bargaincarrentals.com.au", sizeBand: "large", accountManager: "Wendlley" }, [
-    { channel: "google_ads", budget: 15000, spend: 6000, account: "581-204-3367", campaigns: ["Search - Brand", "Search - Airport Locations", "Search - One Way Hire"] },
+    // $300 yesterday: ticket #8's "two accounts on one channel" scenario adds Bargain Car Rentals NZ's $200.
+    { channel: "google_ads", budget: 15000, spend: 6000, account: "581-204-3367", campaigns: ["Search - Brand", "Search - Airport Locations", "Search - One Way Hire"], fixedDays: { "2026-12-14": 300 } },
     { channel: "meta", budget: 6000, spend: 3105.6, account: "act_2048193657", campaigns: ["Summer Road Trips - Prospecting", "Retargeting - Quote Abandon"] },
     { channel: "tiktok", budget: 3000, spend: 1342.1, account: "7301844291056", campaigns: ["Summer Awareness", "Spark Ads - UGC"] },
   ]),
@@ -177,13 +182,44 @@ export const SEED: readonly SeedClient[] = [
 ];
 
 /**
- * A Windsor account that belongs to no deal: easyaml.com's US Google account, reporting
- * in USD for an AUD client (ticket #5's currency scenario). It only appears in the fake
- * Windsor response; nothing in the app links it.
+ * Windsor accounts no seeded deal is linked to. They are in Windsor's account list from
+ * the start, so they show in Needs linking (ticket #8):
+ * - easyaml.com US: its US Google account, reporting in USD for an AUD client (ticket #5's
+ *   currency scenario links it on System health). Keep it first.
+ * - Bargain Car Rentals NZ: a second Google account for Bargain Car Rentals, $200
+ *   yesterday. Confirming it gives two accounts on one deal (ticket #8 scenario 4).
+ * - Harbour Physio: a Meta account no deal claims (ticket #8 scenario 2: Unmapped).
  */
 export const UNLINKED_WINDSOR_ACCOUNTS = [
   { connector: "google_ads", accountId: "905-114-6620", accountName: "easyaml.com US", currency: "USD", spendToDate: 412.6, campaigns: ["Search - AML US"] },
+  {
+    connector: "google_ads",
+    accountId: "581-990-4410",
+    accountName: "Bargain Car Rentals NZ",
+    currency: "AUD",
+    spendToDate: 1850,
+    fixedDays: { "2026-12-14": 200 },
+    campaigns: ["Search - NZ One Way Hire"],
+  },
+  { connector: "facebook", accountId: "act_7712093345", accountName: "Harbour Physio", currency: "AUD", spendToDate: 412.9, campaigns: ["Bookings - Prospecting"] },
 ] as const;
+
+/**
+ * Accounts that aren't in Windsor's list until someone connects them there. On System
+ * health, "Connect an account in Windsor" adds one, as if an AM connected it at 11:00;
+ * "Check Windsor now" then finds it straight away (ticket #8 scenario 5).
+ */
+export const LATER_WINDSOR_ACCOUNTS = [
+  { connector: "google_ads", accountId: "619-552-8834", accountName: "MUJI Online Store", currency: "AUD", spendToDate: 640.5, campaigns: ["Shopping - Online Store"] },
+] as const;
+
+/** Every account the fake Windsor knows: the seeded deals' own, then the unlinked ones (always listed). */
+export function seededWindsorAccounts(): { connector: string; accountId: string; accountName: string }[] {
+  return [
+    ...SEED.flatMap((c) => c.deals.flatMap((d) => (d.channel && d.windsor ? [{ connector: CONNECTOR[d.channel], accountId: d.windsor.accountId, accountName: d.windsor.accountName }] : []))),
+    ...UNLINKED_WINDSOR_ACCOUNTS.map((a) => ({ connector: a.connector, accountId: a.accountId, accountName: a.accountName })),
+  ];
+}
 
 /** The rows that loading the seed writes, in the shape the database stores. */
 export function seedRows(without: string[] = []) {

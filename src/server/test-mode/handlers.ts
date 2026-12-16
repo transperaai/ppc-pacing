@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { agencyToday, clientView } from "@/lib/client-state";
+import { agencyToday, clientView, lineState } from "@/lib/client-state";
+import { accountLabel, nothingToPace, unmappedAccounts } from "@/lib/linking";
 import { CHANNEL_LABELS } from "@/lib/clients";
 import { seedPortal } from "@/lib/test-mode/fake-hubspot";
 import { seedLinks, seedRows } from "@/lib/test-mode/seed";
@@ -10,6 +11,7 @@ import type { AppUser, Deps } from "../deps";
 import { guarded, jsonResponse } from "../guard";
 import { recordRun } from "../runs/record-run";
 import { windsorTestLoad } from "../runs/test-load";
+import { checkWindsorAccounts } from "../windsor/accounts";
 
 // Test mode (F-29, maintenance kit A8): load or reset the seed, try the calls that
 // would leave the app, and replay any logged call. All Admin only, all refused unless
@@ -29,6 +31,10 @@ export async function loadSeed(deps: Deps, userId: string | null, o: { without?:
     const n = await deps.testSeed.load(rows);
     // Loading the seed removes the old links (with the deals); link the seeded accounts again.
     await linkSeedAccounts(deps, userId);
+    // Ticket #8: Windsor's account list goes back to the seed's (nothing connected later, nothing ignored) and is read again.
+    await deps.testWindsor.clear();
+    await deps.windsorAccounts.resetTest();
+    await checkWindsorAccounts(deps, { userId });
     return { recordCount: n.clients + n.deals };
   });
 }
@@ -48,6 +54,7 @@ async function linkSeedAccounts(deps: Deps, userId: string | null) {
 export async function ensureSeed(deps: Deps, userId: string | null) {
   if (!(await deps.testSeed.isLoaded())) await loadSeed(deps, userId);
   else if ((await deps.linkedAccounts.list()).length === 0) await linkSeedAccounts(deps, userId);
+  if ((await deps.windsorAccounts.list()).length === 0) await checkWindsorAccounts(deps, { userId });
 }
 
 export const resetSeed = guarded("jobs.runTest", async (_req, { user, deps }) => {
@@ -67,14 +74,15 @@ export type Summary = {
 
 /** The practice 9:00 summary. Ticket #12 posts the real one with pacing figures; the grouping and the removed list are the same. */
 export async function buildSummary(deps: Deps, today = agencyToday()): Promise<Summary> {
-  const [clients, deals, feeds] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.feeds.list()]);
+  const [clients, deals, feeds, links, accounts] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.feeds.list(), deps.linkedAccounts.list(), deps.windsorAccounts.list()]);
+  const linked = new Set(links.map((l) => l.dealId));
   const now = deps.now();
   // Ticket #5: a channel whose figures are out of date (or need a currency fix) says so.
   const feedFlag = (clientId: string, channel: string) => {
     const label = feedLabel(feeds.find((f) => f.clientId === clientId && f.channel === channel), now);
     return label.outOfDate || label.label === "Needs setup: currency" ? ` (${label.label.toLowerCase()})` : "";
   };
-  const views = clients.map((c) => ({ c, v: clientView(c, deals, today) }));
+  const views = clients.map((c) => ({ c, v: clientView(c, deals, today, linked) }));
   const live = views.filter((x) => x.v.active);
 
   const removedClients = clients.filter((c) => c.removedInHubspotAt && !c.removalReportedAt);
@@ -85,11 +93,16 @@ export async function buildSummary(deps: Deps, today = agencyToday()): Promise<S
     ...removedDeals.map((d) => (d.channel ? `${nameOf(d.clientId)} ${CHANNEL_LABELS[d.channel]}` : d.dealName)),
   ];
   const needsSetup = live.flatMap((x) => x.v.liveLines.filter((d) => !d.channel).map((d) => d.dealName));
+  // Ticket #8: listed in every summary until linked or ignored (F-02), and deals with a budget and no account (F-03).
+  const unmapped = unmappedAccounts(accounts, links, deps.now()).map((a) => `${a.accountName} (${accountLabel(a)})`);
+  const noAccount = nothingToPace(clients, deals, linked, today).map(({ client, deal }) => `${client.name} ${CHANNEL_LABELS[deal.channel!]} ${money(deal.monthlyBudget ?? 0)}`);
 
   const main = [
     `Daily pacing summary: ${live.length} active client${live.length === 1 ? "" : "s"}${views.length > live.length ? `, ${views.length - live.length} not active` : ""}. Each AM's clients are in the thread below.`,
     ...(removedLines.length ? [`Removed in HubSpot: ${removedLines.join(", ")}`] : []),
     ...(needsSetup.length ? [`Needs setup in HubSpot (not paced): ${needsSetup.join(", ")}`] : []),
+    ...(unmapped.length ? [`Unmapped Windsor accounts (spend not paced, link or ignore on Clients & accounts > Ad accounts): ${unmapped.join(", ")}`] : []),
+    ...(noAccount.length ? [`Budget but nothing to pace (no Windsor account linked): ${noAccount.join(", ")}`] : []),
     "Pacing figures arrive with the pacing board.",
   ].join("\n");
 
@@ -98,7 +111,7 @@ export async function buildSummary(deps: Deps, today = agencyToday()): Promise<S
     const am = c.accountManager ?? "No AM";
     const ch = v.liveLines
       .filter((d) => d.channel)
-      .map((d) => `${CHANNEL_LABELS[d.channel!]} ${money(d.monthlyBudget ?? 0)}${feedFlag(c.id, d.channel!)}${d.ppcStatus === "paused" || v.status === "paused" ? " (paused, no alerts)" : ""}`)
+      .map((d) => `${CHANNEL_LABELS[d.channel!]} ${money(d.monthlyBudget ?? 0)}${lineState(c, d, { today, hasLinkedAccount: linked.has(d.id) }).nothingToPace ? " (budget but nothing to pace)" : feedFlag(c.id, d.channel!)}${d.ppcStatus === "paused" || v.status === "paused" ? " (paused, no alerts)" : ""}`)
       .join(", ");
     byAm.set(am, [...(byAm.get(am) ?? []), `• ${c.name} (AM ${am}): ${money(c.totalBudget ?? 0)}/month. ${ch}${v.muted ? " Muted." : ""}`]);
   }
