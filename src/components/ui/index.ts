@@ -2,7 +2,7 @@
 // src/styles/tokens.css. See docs/design-system.md before adding a new one.
 export { Button, buttonClass, type ButtonVariant } from "./button";
 export { Field, Input, Select, Switch, Textarea } from "./forms";
-export { Pill, Tag, Pending, SplitBar, Badge, Collapsible, KpiChip, Card, StatTile, Skeleton, EmptyState, Notice, Avatar, ProgressBar, DetailList, TaskRow, initials, type Status } from "./display";
+export { Pill, StatusDot, Tag, Pending, SplitBar, Badge, Collapsible, KpiChip, Card, StatTile, Skeleton, EmptyState, Notice, Avatar, ProgressBar, DetailList, TaskRow, initials, type Status } from "./display";
 export { LinkTabs } from "./link-tabs";
 export { Toolbar, Count, Segmented, SearchField, SectionNav, TabCount, ButtonTabs } from "./layout";
 export { FilterForm } from "./filter-form";
@@ -11,3 +11,4 @@ export { Table, tableStyles, SubText, Twisty, SortHeader } from "./table";
 export { PageHeader } from "./page-header";
 export { Menu, MenuTrigger, MenuContent, MenuItem, MenuLabel, MenuSeparator, Dialog, DialogClose, Tooltip, Tabs, ToastProvider, useToast } from "./overlay";
 export { cx } from "./cx";
+export { TrendChart, TrendLegend, type TrendPoint } from "./trend-chart";

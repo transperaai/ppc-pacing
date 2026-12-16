@@ -1,7 +1,6 @@
-import "server-only";
 import { agencyToday, clientView, lineState } from "@/lib/client-state";
 import type { ChannelDeal, Client } from "@/lib/clients";
-import { monthOf, thresholdsFrom } from "@/lib/pacing";
+import { monthOf, thresholdsFrom, type Thresholds } from "@/lib/pacing";
 import { channelPace, clientPace, type ChannelPace, type ClientPace } from "@/lib/pacing-view";
 import { resolveSetting } from "@/lib/settings/resolve";
 import { addDays, feedLabel } from "@/lib/windsor-load";
@@ -14,7 +13,7 @@ import { DAILY_LOAD_JOB, loadToday } from "./windsor/daily-load";
 // always agree.
 
 export type DealPace = { deal: ChannelDeal; pace: ChannelPace };
-export type ClientPacing = { client: Client; channels: DealPace[]; overall: ClientPace };
+export type ClientPacing = { client: Client; channels: DealPace[]; overall: ClientPace; /** The thresholds each deal is judged by (Settings, most specific wins). */ thresholds: Record<string, Thresholds>; /** Every live deal, including those that need setup (no channel). */ liveLines: ChannelDeal[] };
 
 export type PacingWorld = {
   today: string;
@@ -50,11 +49,13 @@ export async function pacingWorld(deps: Deps, only?: { clientId: string }): Prom
     const v = clientView(c, deals, agency, linked);
     if (!v.active) continue;
     const lines = v.liveLines.filter((d) => d.channel);
+    const thresholds: Record<string, Thresholds> = {};
     const channels = lines.map((d): DealPace => {
       const feedRow = feeds.find((f) => f.clientId === c.id && f.channel === d.channel);
       const spend: Record<string, number> = {};
       for (const r of spendRows) if (r.clientId === c.id && r.channel === d.channel && r.date < today) spend[r.date] = r.spend;
       const num = (key: string) => resolveSetting(key, stored, { clientId: c.id, sizeBand: c.sizeBand, channel: d.channel }).value as number;
+      thresholds[d.id] = thresholdsFrom(num);
       return {
         deal: d,
         pace: channelPace({
@@ -64,12 +65,15 @@ export async function pacingWorld(deps: Deps, only?: { clientId: string }): Prom
           spend,
           feed: feedLabel(feedRow, now),
           lastGoodDate: feedRow?.lastGoodDate ?? null,
-          nothingToPace: lineState(c, d, { today: agency, hasLinkedAccount: linked.has(d.id) }).nothingToPace,
-          thresholds: thresholdsFrom(num),
+          ...(() => {
+            const st = lineState(c, d, { today: agency, hasLinkedAccount: linked.has(d.id) });
+            return { nothingToPace: st.nothingToPace, paused: st.status === "paused" };
+          })(),
+          thresholds: thresholds[d.id],
         }),
       };
     });
-    out.push({ client: c, channels, overall: clientPace(channels.map((x) => ({ channel: x.deal.channel!, pace: x.pace }))) });
+    out.push({ client: c, channels, overall: clientPace(channels.map((x) => ({ channel: x.deal.channel!, pace: x.pace }))), liveLines: v.liveLines, thresholds });
   }
 
   const ids = new Set(out.map((x) => x.client.id));
@@ -79,7 +83,13 @@ export async function pacingWorld(deps: Deps, only?: { clientId: string }): Prom
   return { today, dataTo, loadedAt, clients: out, feeds, changes };
 }
 
-/** The thresholds a client (or one of its channels) uses, for the "?" legend. */
+/** The thresholds a client uses (Settings, most specific wins), for its Overall pace tile. */
+export async function clientThresholds(deps: Deps, c: Client) {
+  const stored = await deps.settingsStore.list();
+  return thresholdsFrom((key) => resolveSetting(key, stored, { clientId: c.id, sizeBand: c.sizeBand }).value as number);
+}
+
+/** The normal (global) thresholds, for the board's "?" legend. */
 export async function globalThresholds(deps: Deps) {
   const stored = await deps.settingsStore.list();
   return thresholdsFrom((key) => resolveSetting(key, stored).value as number);

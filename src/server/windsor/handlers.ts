@@ -51,3 +51,23 @@ export const linkUsdAccount = guarded("jobs.runTest", async (_req, { user, deps 
   const link = await deps.linkedAccounts.link({ dealId: deal.id, connector: usd.connector, accountId: usd.accountId, accountName: usd.accountName, linkedBy: user.id });
   return jsonResponse(link, 201);
 });
+
+/** Ticket #9's pacing scenarios: Aussie Buckets' Google spend to 14 Dec, read again for the whole month. */
+export const PACING_SCENARIOS = {
+  "2650": "$2,650 (seeded figures)",
+  "2700": "$2,700 (before a mid-month change)",
+  "2900": "$2,900 (+7.0%)",
+  "3200": "$3,200 (+18.1%)",
+} as const;
+
+const scenarioBody = z.object({ spend: z.enum(Object.keys(PACING_SCENARIOS) as [keyof typeof PACING_SCENARIOS]) }).strict();
+
+/** Test mode only: run the morning load with Aussie Buckets' Google account (412-873-1190) spending a set total to 14 Dec. */
+export const runPacingScenario = guarded("jobs.runTest", async (req, { user, deps }) => {
+  if (!(await deps.testMode())) return jsonResponse({ error: "Switch test mode on first." }, 409);
+  const parsed = scenarioBody.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success) return jsonResponse({ error: "Choose one of the listed figures." }, 400);
+  const account = SEED.find((c) => c.name === "Aussie Buckets")!.deals.find((d) => d.channel === "google_ads")!.windsor!.accountId;
+  const { run, results } = await runDailyLoad(deps, { userId: user.id, fakeVariant: `only:google_ads:spend:${account}=${parsed.data.spend}`, wholeMonth: true });
+  return jsonResponse({ run, results }, 201);
+});

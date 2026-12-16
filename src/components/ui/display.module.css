@@ -117,3 +117,11 @@ button.tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset
 .taskRowInfo .taskHint { font: var(--text-small); color: var(--under-ink); }
 .taskActions { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 @media (max-width: 720px) { .taskRow { flex-wrap: wrap; } .taskActions { flex: 1 1 100%; } }
+
+/* StatusDot: the pill's dot on its own, in the status's solid colour. */
+.statusDot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; vertical-align: middle; }
+.statusDot.critical { background: var(--critical); }
+.statusDot.over { background: var(--over); }
+.statusDot.under { background: var(--under); }
+.statusDot.onTrack { background: var(--on-track); }
+.statusDot.neutral, .statusDot.brand { background: var(--ink-muted); }

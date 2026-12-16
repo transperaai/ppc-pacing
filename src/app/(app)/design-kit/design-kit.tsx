@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import {
   Badge, Button, ButtonTabs, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
-  MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
+  MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, StatusDot, TrendChart, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
 import { TestModeBanner } from "@/components/test-mode-banner";
@@ -208,6 +208,28 @@ export function DesignKit() {
         </div>
       </Section>
 
+      <Section title="Spend trend" description="The client page's chart for one channel (ticket #9): the plan line in ink, spend and forecast in the channel's pace colour, the budget line and Today, a labelled moment, and the day's figures on hover. One y axis. A table of the same figures sits behind it for screen readers.">
+        <div className={styles.channelHead}>
+          <StatusDot status="over" /> Over <StatusDot status="critical" /> Critical <StatusDot status="under" /> Under <StatusDot status="on-track" /> On track
+          <span className={styles.muted}>Status dots beside a word (status tabs, trend tabs), never alone.</span>
+        </div>
+        <TrendLegend status="over" />
+        <TrendChart
+          label="Meta (sample): plan, spend and forecast for December"
+          budget={4000}
+          today="2026-12-09"
+          status="over"
+          markers={[{ date: "2026-12-04", on: "spent", label: "Went over pace · 4 Dec" }]}
+          points={Array.from({ length: 31 }, (_, i) => {
+            const d = `2026-12-${String(i + 1).padStart(2, "0")}`;
+            const plan = Math.round((4000 * (i + 1) / 31) * 100) / 100;
+            const spent = i < 9 ? Math.round(plan * (i < 3 ? 1 : 1.08) * 100) / 100 : null;
+            const forecast = i >= 8 ? Math.round((1251 + 139 * (i - 8)) * 100) / 100 : null;
+            return { date: d, plan, spent, forecast };
+          })}
+        />
+      </Section>
+
       <Card id="tables" className={styles.section} padded={false} title="Tables" description="Numbers right-aligned in tabular figures. Rows fade in and highlight on hover. Comfortable density.">
         <Table>
           <thead>
@@ -259,12 +281,12 @@ export function DesignKit() {
       </Section>
 
       <Section title="Expanding rows and placeholders" description="From the prototype's pacing board. A twisty opens a row to show the rows under it; sort headings sort the table. Pending stands in for a figure a later ticket builds, so the layout matches the prototype without faking data: dashed, muted, and its tooltip names the ticket.">
-        <ButtonTabs label="Pace status (sample)" items={[{ label: <>All <TabCount>8</TabCount></>, current: true }, { label: <>Critical <TabCount>–</TabCount></>, current: false, disabled: true, title: "Comes with ticket #9" }]} end={<Pending title="Comes with ticket #17">KPI alerts</Pending>} />
+        <ButtonTabs label="Pace status (sample)" items={[{ label: <>All <TabCount>8</TabCount></>, current: true }, { label: <><StatusDot status="critical" />Critical <TabCount>2</TabCount></>, current: false, onSelect: () => {} }, { label: <>Budgets</>, current: false, disabled: true, title: "Comes with ticket #13" }]} end={<Pending title="Comes with ticket #17">KPI alerts</Pending>} />
         <Card padded={false} as="div">
           <Table>
-            <thead><tr><th aria-label="Open" /><th>Client / channel</th><th className={tableStyles.num}><SortHeader dir="desc" onSort={() => {}}>Spent / budget</SortHeader></th><th><SortHeader disabled title="Comes with ticket #9">Pace</SortHeader></th></tr></thead>
+            <thead><tr><th aria-label="Open" /><th>Client / channel</th><th className={tableStyles.num}><SortHeader dir="desc" onSort={() => {}}>Spent / budget</SortHeader></th><th><SortHeader onSort={() => {}}>Pace</SortHeader></th></tr></thead>
             <tbody>
-              <tr><td><Twisty open={twisty} label="Aussie Buckets (sample)" onToggle={() => setTwisty(!twisty)} /></td><td>Aussie Buckets</td><td className={tableStyles.num}>$4,334 / $10k</td><td><Pending title="Comes with ticket #9">Pace</Pending></td></tr>
+              <tr><td><Twisty open={twisty} label="Aussie Buckets (sample)" onToggle={() => setTwisty(!twisty)} /></td><td>Aussie Buckets</td><td className={tableStyles.num}>$4,334 / $10k</td><td><Pill status="critical">Critical · G +18.1%</Pill></td></tr>
               {twisty && <tr><td /><td>Google Ads</td><td className={tableStyles.num}>$2,650 / $6k</td><td><Pill status="critical">Out of date</Pill></td></tr>}
             </tbody>
           </Table>

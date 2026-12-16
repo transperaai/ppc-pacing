@@ -38,7 +38,16 @@ export type WindsorRow = {
  * that one account has no rows. connection_failed and rate_limited are answered in
  * src/server/outbound/fakes.ts, as they are HTTP errors rather than bodies.
  */
-export type FakeWindsorVariant = "normal" | "empty" | "over_quota" | "stale" | "connection_failed" | "rate_limited" | `missing:${string}`;
+export type FakeWindsorVariant =
+  | "normal"
+  | "empty"
+  | "over_quota"
+  | "stale"
+  | "connection_failed"
+  | "rate_limited"
+  | `missing:${string}`
+  /** Ticket #9's pacing scenarios: one account's 1–14 Dec spend set to a total (spread as the seed spreads it). */
+  | `spend:${string}=${number}`;
 
 type Account = {
   connector: string;
@@ -521,7 +530,9 @@ export function fakeWindsorResponse(
     .map((id): Account => ({ connector, accountId: id, accountName: id, currency: "AUD", spendToDate: 1400, campaigns: ["Campaign 1", "Campaign 2"] }));
   const missing = variant.startsWith("missing:") ? variant.slice("missing:".length) : null;
   const to = variant === "stale" ? addDays(q.dateTo, -2) : q.dateTo;
-  const rows = [...known, ...unknown].filter((a) => a.accountId !== missing).flatMap((a) => (to < q.dateFrom ? [] : rowsFor(connector, a, q.dateFrom, to, level)));
+  const set = variant.startsWith("spend:") ? variant.slice("spend:".length).split("=") : null;
+  const rows = [...known, ...unknown]
+    .map((a) => (set && a.accountId === set[0] ? { ...a, spendToDate: Number(set[1]) } : a)).filter((a) => a.accountId !== missing).flatMap((a) => (to < q.dateFrom ? [] : rowsFor(connector, a, q.dateFrom, to, level)));
   return { data: pick(rows, fields) };
 }
 

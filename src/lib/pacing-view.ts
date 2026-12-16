@@ -1,6 +1,6 @@
 import type { Status } from "@/components/ui";
 import type { Channel } from "./clients";
-import { formatVariance, monthInput, pace, PACE_LABELS, tabOf, worse, type Pacing, type PaceStatus, type PaceTab, type Thresholds } from "./pacing";
+import { formatVariance, monthInput, pace, PACE_LABELS, statusFor, tabOf, worse, type Pacing, type PaceStatus, type PaceTab, type Thresholds } from "./pacing";
 import type { FeedLabel } from "./windsor-load";
 
 // How one client channel's pacing reads on the board and the client page (ticket #9).
@@ -40,11 +40,14 @@ export type ChannelPace = {
 const TONE: Record<PaceStatus, Status> = { critical_over: "critical", critical_under: "critical", over: "over", under: "under", on_track: "on-track" };
 
 /** "Critical −32%", "Over +8%", "On track". */
-export function paceWords(p: Pick<Pacing, "status" | "variance" | "criticalBecause">): string {
+export function paceWords(p: Pick<Pacing, "status" | "variance" | "criticalBecause" | "forecast" | "budget">): string {
   if (p.status === "on_track") return "On track";
-  if (p.criticalBecause === "forecast") return `Critical · forecast over`;
+  if (p.criticalBecause === "forecast") return `Critical · ${forecastShare(p)}`;
   return `${PACE_LABELS[p.status]} ${formatVariance(p.variance)}`;
 }
+
+/** "forecast 116%": the month-end forecast as a share of budget. */
+const forecastShare = (p: Pick<Pacing, "forecast" | "budget">) => `forecast ${p.budget > 0 ? Math.round((p.forecast / p.budget) * 100) : 0}%`;
 
 export type ChannelPaceInput = {
   today: string;
@@ -57,6 +60,8 @@ export type ChannelPaceInput = {
   lastGoodDate: string | null;
   /** Budget but no linked account (ticket #8). */
   nothingToPace: boolean;
+  /** Paused in HubSpot (deal stage Paused): figures shown, no status, no alerts (AC-18). */
+  paused?: boolean;
   thresholds: Thresholds;
 };
 
@@ -68,6 +73,7 @@ export function channelPace(i: ChannelPaceInput): ChannelPace {
   const through = i.lastGoodDate < i.today ? i.lastGoodDate : null;
   const shape = monthInput(i.today, i.budget ?? 0, i.changes.map((c) => ({ ...c, monthlyBudget: c.monthlyBudget ?? 0 })));
   const p = pace({ ...shape, spend: i.spend, through: through && through >= shape.periodStart ? through : null, thresholds: i.thresholds });
+  if (i.paused) return { kind: "not_paced", pacing: p, status: null, label: "Paused", tone: "under" };
   if (!i.budget) {
     return p.spent > 0
       ? { kind: "no_budget", pacing: p, status: "critical_over", label: "Spend, no budget", tone: "critical" }
@@ -106,6 +112,28 @@ export function clientPace(channels: { channel: Channel; pace: ChannelPace }[]):
   if (tab === "on_track") return { worst: w, tab, label: "On track", tone: "on-track" };
   const short = CHANNEL_SHORT[w.channel];
   const what =
-    w.pace.kind === "no_data" ? "no data" : w.pace.kind === "no_budget" ? "no budget" : w.pace.pacing?.criticalBecause === "forecast" ? "forecast over" : formatVariance(w.pace.pacing?.variance ?? null);
+    w.pace.kind === "no_data" ? "no data" : w.pace.kind === "no_budget" ? "no budget" : w.pace.pacing?.criticalBecause === "forecast" ? forecastShare(w.pace.pacing) : formatVariance(w.pace.pacing?.variance ?? null);
   return { worst: w, tab, label: `${PACE_LABELS[s]} · ${short} ${what}`, tone: w.pace.tone };
 }
+
+export type OverallPace = { spent: number; expected: number; budget: number; forecast: number; variance: number | null; status: PaceStatus; criticalBecause: "spend" | "forecast" | null; channels: number };
+
+/**
+ * The client page's Overall pace and Month-end forecast tiles: every paced channel added
+ * together (spend, expected, budget, forecast), judged by the same thresholds. Channels with
+ * nothing to pace, no data or no budget are left out, so the tiles never mix old figures in.
+ */
+export function overallPace(channels: ChannelPace[], t: Thresholds): OverallPace | null {
+  const ps = channels.filter((c) => c.kind === "paced" && c.pacing).map((c) => c.pacing!);
+  if (!ps.length) return null;
+  const add = (f: (p: Pacing) => number) => Math.round(ps.reduce((s, p) => s + Math.round(f(p) * 100), 0)) / 100;
+  const spent = add((p) => p.spent);
+  const expected = add((p) => p.expected);
+  const budget = add((p) => p.budget);
+  const forecast = add((p) => p.forecast);
+  const variance = expected > 0 ? (spent - expected) / expected : null;
+  const s = statusFor(variance, budget > 0 ? forecast / budget : null, t);
+  return { spent, expected, budget, forecast, variance, status: s.status, criticalBecause: s.because, channels: ps.length };
+}
+
+export const PACE_TONE = TONE;

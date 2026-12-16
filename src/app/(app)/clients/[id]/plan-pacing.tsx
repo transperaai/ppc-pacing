@@ -1,16 +1,20 @@
 import Link from "next/link";
-import { BarChart3, Pencil } from "lucide-react";
-import { Button, Card, ChannelIcon, Notice, Pending, Pill, ProgressBar, SplitBar } from "@/components/ui";
+import { LineChart, Pencil } from "lucide-react";
+import { Button, Card, ChannelIcon, LinkTabs, Notice, Pending, Pill, ProgressBar, SplitBar, StatusDot, TrendChart, TrendLegend } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { LinePill } from "@/components/client-bits";
 import { agencyToday, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
 import { addDays, budgetBasis, feedLabel, hubspotPacingLine } from "@/lib/windsor-load";
-import type { Deps } from "@/server/deps";
+import { dailySuggestion, forecastReading } from "@/lib/pacing";
+import type { BudgetChange, Deps } from "@/server/deps";
+import type { ClientPacing } from "@/server/pacing";
 import { loadToday } from "@/server/windsor/daily-load";
 import styles from "./client.module.css";
 
+/** "$7.6k" / "$940". */
+const k = (n: number) => (Math.abs(n) >= 1000 ? `$${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k` : `$${Math.round(n).toLocaleString("en-AU")}`);
 const money = (n: number) => `$${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`;
 const moneyCents = (n: number) => `$${n.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const sum = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x * 100, 0)) / 100;
@@ -19,22 +23,17 @@ const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU"
 
 /* Which ticket brings each figure the prototype shows that the build can't work out yet. */
 export const SOON = {
-  pace: "Pace comes with ticket #9 (pacing engine)",
-  forecast: "Forecast comes with ticket #9 (pacing engine)",
-  plan: "Plan for today and ahead / behind plan come with ticket #9 (pacing engine)",
-  doThis: "The suggested daily spend comes with ticket #9 (pacing engine)",
-  trend: "The spend trend chart (plan, spend and forecast) comes with ticket #9 (pacing engine)",
   kpis: "KPIs come with ticket #17 (KPI alerts and targets)",
   editBudget: "Edit budget comes with ticket #13 (edit budget in the app)",
 };
 
 /**
  * The prototype's Plan & pacing tab: how the month's budget splits between channels, then
- * one block per channel with its spend so far against budget, then the spend trend. Budget,
- * split and spend are real; pace, forecast, plan-for-today, the daily suggestion, KPIs and
- * the trend chart are placeholders until tickets #9 and #17.
+ * one block per channel with its pace, forecast, spend against the plan and the daily spend
+ * that lands on budget, then the spend trend for the channel picked (ticket #9). KPIs are
+ * placeholders until ticket #17.
  */
-export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; client: Client; deals: ChannelDeal[]; linked: ReadonlySet<string> }) {
+export async function PlanPacing({ deps, client, deals, linked, pacing, changes, trend }: { deps: Deps; client: Client; deals: ChannelDeal[]; linked: ReadonlySet<string>; pacing: ClientPacing | null; changes: BudgetChange[]; trend?: string }) {
   const today = await loadToday(deps);
   const yesterday = addDays(today, -1);
   const [feeds, rows, alerts, links] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, `${yesterday.slice(0, 8)}01`), deps.alerts.list({ status: "open", clientId: client.id }), deps.linkedAccounts.list()]);
@@ -43,6 +42,9 @@ export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; 
   const allocated = sum(lines.map((d) => d.monthlyBudget ?? 0));
   const left = Math.round((total - allocated) * 100) / 100;
   const now = deps.now();
+  // The trend shows the channel asked for, else the worst paced channel, else the first with figures.
+  const trendable = (pacing?.channels ?? []).filter((x) => x.pace.pacing && x.pace.pacing.points.some((pt) => pt.spent !== null));
+  const trendDeal = trendable.find((x) => x.deal.id === trend) ?? (pacing?.overall.worst ? trendable.find((x) => x.deal.channel === pacing.overall.worst!.channel) : undefined) ?? trendable[0];
 
   return (
     <>
@@ -86,29 +88,35 @@ export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; 
       <section className={styles.section}>
         <header className={styles.sectionHead}>
           <h2>Channel pacing</h2>
-          <p>Spend so far against each channel&apos;s plan.</p>
+          <p>Spend so far against each channel&apos;s plan. Select a channel to see its trend below.</p>
         </header>
         <div className={styles.blocks}>
           {lines.map((d) => {
             const own = rows.filter((r) => r.dealId === d.id && r.level === "campaign");
             const feed = feedLabel(feeds.find((f) => f.clientId === client.id && f.channel === d.channel), now);
-            // F-03 (ticket #8): a budget and no linked Windsor account, so nothing to pace.
             const state = lineState(client, d, { today: agencyToday(now), hasLinkedAccount: linked.has(d.id) });
             const nothing = state.nothingToPace;
+            const cp = pacing?.channels.find((x) => x.deal.id === d.id)?.pace ?? null;
+            const p = cp?.pacing ?? null;
             const spent = own.length ? sum(own.map((r) => r.spend)) : null;
             const budget = d.monthlyBudget ?? 0;
-            const last7 = [...new Set(own.map((r) => r.date))].sort().slice(-7);
-            const perDay = last7.length ? sum(own.filter((r) => last7.includes(r.date)).map((r) => r.spend)) / last7.length : null;
             const newest = own.map((r) => r.date).sort().at(-1);
             // Ticket #7: a channel with no budget set in the platform (ChatGPT ads with no spend limit) paces on HubSpot's budget alone.
             const hubspotOnly = newest !== undefined && budgetBasis(rows.filter((r) => r.dealId === d.id && r.date === newest)) === "hubspot_only";
             const line = hubspotOnly && spent !== null && newest ? hubspotPacingLine(budget, spent, newest) : null;
+            const paced = !!p && cp!.kind !== "not_paced";
+            const suggestion = paced && p ? dailySuggestion(p) : null;
+            const change = changes.filter((c) => c.dealId === d.id).at(-1);
+            const selected = trendDeal?.deal.id === d.id;
             return (
-              <Card key={d.id} as="div" className={styles.block}>
+              <Card key={d.id} as="div" className={`${styles.block} ${selected ? styles.blockSelected : ""}`}>
+                {selected && <span className={styles.showing}><LineChart size={12} aria-hidden="true" />Showing in trend</span>}
                 <div className={styles.blockTop}>
                   <h3 className={styles.chName}>
-                    <ChannelIcon channel={CHANNEL_ICON[d.channel!]} size={20} label={CHANNEL_LABELS[d.channel!]} />
-                    {CHANNEL_LABELS[d.channel!]}
+                    <Link href={`/clients/${client.id}?trend=${d.id}#trend`} scroll={false} className={styles.blockLink}>
+                      <ChannelIcon channel={CHANNEL_ICON[d.channel!]} size={20} label={CHANNEL_LABELS[d.channel!]} />
+                      {CHANNEL_LABELS[d.channel!]}
+                    </Link>
                   </h3>
                   <span className={styles.muted}>{money(budget)} budget</span>
                   {/* A paused channel (Paused deal stage in HubSpot) says so, whatever its data feed is doing (AC-18). */}
@@ -116,17 +124,19 @@ export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; 
                     <LinePill label="Paused" />
                   ) : nothing ? (
                     <Pill status="over">Budget but nothing to pace</Pill>
-                  ) : feed.label === "Up to date" ? (
-                    <Pending title={SOON.pace}>Pace</Pending>
+                  ) : cp ? (
+                    <Pill status={cp.tone}>{cp.label}</Pill>
                   ) : (
                     <Pill status={feed.tone}>{feed.label}</Pill>
                   )}
-                  <Pending title={SOON.forecast}>Forecast</Pending>
+                  {paced && p && <span className={styles.forecast}>Forecast <strong>{k(p.forecast)}</strong></span>}
                   <span className={styles.spacer} />
-                  <span className={styles.doThis}>
-                    <Pending title={SOON.doThis}>Daily spend to land on budget</Pending>
-                    {perDay !== null && <span className={styles.muted}>now ~{money(Math.round(perDay / 5) * 5)}/day</span>}
-                  </span>
+                  {paced && p && (
+                    <span className={styles.doThis}>
+                      {suggestion ? <strong>{suggestion.verb} ~{money(suggestion.amount)}/day</strong> : <strong>Month&apos;s plan complete</strong>}
+                      <span className={styles.muted}>now ~{money(Math.round(p.perDayNow / 5) * 5)}/day</span>
+                    </span>
+                  )}
                 </div>
                 {nothing && (
                   <p className={styles.muted}>
@@ -145,13 +155,34 @@ export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; 
                   </p>
                 ) : (
                   <>
-                    <ProgressBar value={spent} max={budget || spent} status={feed.outOfDate ? "critical" : "neutral"} label={`${CHANNEL_LABELS[d.channel!]}: ${money(spent)} spent of ${money(budget)}`} />
+                    <ProgressBar
+                      value={p?.spent ?? spent}
+                      max={budget || spent}
+                      plan={paced && p ? p.expected : undefined}
+                      planLabel={paced && p ? `Plan for today ${k(p.expected)}` : undefined}
+                      status={feed.outOfDate ? "critical" : paced && cp ? cp.tone : "neutral"}
+                      label={`${CHANNEL_LABELS[d.channel!]}: ${money(p?.spent ?? spent)} spent of ${money(budget)}${paced && p ? `, plan for today ${money(p.expected)}` : ""}`}
+                    />
                     <div className={styles.sumLine}>
-                      <strong>{money(spent)}</strong> spent of {money(budget)}
+                      <strong>{money(p?.spent ?? spent)}</strong> spent of {money(budget)}
                       {newest && <span className={styles.muted}> · to {day(newest)}</span>}
-                      <span className={styles.muted}> · </span>
-                      <Pending title={SOON.plan}>Ahead / behind plan</Pending>
+                      {paced && p && (
+                        <span className={styles.muted}>
+                          {" "}· {p.aheadBy === 0 ? "on plan" : `${money(Math.abs(p.aheadBy))} ${p.aheadBy > 0 ? "ahead of" : "behind"} plan`}
+                        </span>
+                      )}
                     </div>
+                    {change && change.monthlyBudget !== null && (
+                      <p className={styles.muted}>
+                        Budget changed {money(change.previousBudget ?? 0)} → {money(change.monthlyBudget)} from {day(change.effectiveFrom)}.{" "}
+                        {p && (() => {
+                          const i = p.points.findIndex((x) => x.date === change.effectiveFrom);
+                          if (i < 0) return null;
+                          const kept = i === 0 ? 0 : (p.points[i - 1].spent ?? p.points[i - 1].plan);
+                          return <>{moneyCents(kept)} spent before then is kept; the rest is planned at {moneyCents(Math.round((p.points[i].plan - kept) * 100) / 100)}/day.</>;
+                        })()}
+                      </p>
+                    )}
                     {line && newest && (
                       <Notice tone="info">
                         <strong>Paced on the HubSpot budget only.</strong> {CHANNEL_LABELS[d.channel!]} has no budget or spend limit set in the platform, so this line compares
@@ -170,14 +201,62 @@ export async function PlanPacing({ deps, client, deals, linked }: { deps: Deps; 
         </div>
       </section>
 
-      <section className={styles.section}>
+      <section className={styles.section} id="trend">
         <header className={styles.sectionHead}>
           <h2 className={styles.overline}>Spend trend</h2>
         </header>
-        <Card as="div" className={styles.trend}>
-          <BarChart3 size={22} aria-hidden="true" />
-          <Pending title={SOON.trend}>Plan, spend and forecast chart for each channel</Pending>
-        </Card>
+        {trendable.length === 0 || !trendDeal || !trendDeal.pace.pacing ? (
+          <p className={styles.muted}>The trend shows once a channel has spend loaded.</p>
+        ) : (
+          <>
+            <LinkTabs
+              label="Channel in the trend"
+              tabs={trendable.map((x) => ({
+                href: `/clients/${client.id}?trend=${x.deal.id}#trend`,
+                current: x.deal.id === trendDeal.deal.id,
+                label: (
+                  <>
+                    <ChannelIcon channel={CHANNEL_ICON[x.deal.channel!]} size={16} label={CHANNEL_LABELS[x.deal.channel!]} />
+                    {CHANNEL_LABELS[x.deal.channel!]}
+                    <StatusDot status={x.pace.tone} />
+                  </>
+                ),
+              }))}
+            />
+            {(() => {
+              const tp = trendDeal.pace.pacing!;
+              const r = forecastReading(tp.forecast, tp.budget, pacing!.thresholds[trendDeal.deal.id]);
+              const end = day(tp.points.at(-1)!.date);
+              const name = CHANNEL_LABELS[trendDeal.deal.channel!];
+              const finding =
+                r.kind === "over" ? `${name} is heading ${money(r.by)} over budget by ${end}` : r.kind === "under" ? `${name} is heading ${money(r.by)} under budget by ${end}` : `${name} is on track to spend ${Math.round(r.share * 100)}% by ${end}`;
+              const off = tp.offPaceSince;
+              const tchange = changes.filter((c) => c.dealId === trendDeal.deal.id).at(-1);
+              const through = tp.points.filter((x) => x.spent !== null).at(-1)?.date ?? "";
+              return (
+                <>
+                  <div className={styles.trendHead}>
+                    <h3 className={styles.finding}>{finding}</h3>
+                    <Pill status={trendDeal.pace.tone}>{trendDeal.pace.label}</Pill>
+                    <span className={styles.spacer} />
+                    <TrendLegend status={trendDeal.pace.tone} />
+                  </div>
+                  <TrendChart
+                    points={tp.points}
+                    budget={tp.budget}
+                    today={through}
+                    status={trendDeal.pace.tone}
+                    label={`${name}: plan, spend and forecast for the month`}
+                    markers={[
+                      ...(off ? [{ date: off, on: "spent" as const, label: `${tp.status === "over" || tp.status === "critical_over" ? "Went over pace" : "Fell behind"} · ${day(off)}` }] : []),
+                      ...(tchange ? [{ date: tchange.effectiveFrom, on: "plan" as const, label: `Budget changed · ${day(tchange.effectiveFrom)}` }] : []),
+                    ]}
+                  />
+                </>
+              );
+            })()}
+          </>
+        )}
       </section>
     </>
   );

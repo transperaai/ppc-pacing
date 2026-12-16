@@ -24,6 +24,11 @@ export function Pill({ status = "neutral", dot = true, children }: { status?: St
   );
 }
 
+/** A status colour dot on its own, beside a word that names the status (status tabs, the trend chart's channel tabs). Never the only cue. */
+export function StatusDot({ status = "neutral" }: { status?: Status }) {
+  return <span className={cx(styles.statusDot, STATUS_CLASS[status])} aria-hidden="true" />;
+}
+
 /** A neutral label with an optional icon, such as a channel and its budget. `warn` marks something that needs setting up. Not a status: use `Pill` for that. */
 export function Tag({ icon, tone = "neutral", title, children }: { icon?: ReactNode; tone?: "neutral" | "warn"; title?: string; children: ReactNode }) {
   return (

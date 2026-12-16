@@ -2,7 +2,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronsDownUp, ChevronsUpDown, Inbox, SearchX, Target } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, CircleHelp, Inbox, SearchX, Target } from "lucide-react";
 import {
   Avatar,
   Button,
@@ -17,19 +17,23 @@ import {
   Segmented,
   Select,
   SortHeader,
+  StatusDot,
   Table,
   TabCount,
   tableStyles,
   Tag,
   Toolbar,
+  Tooltip,
   Twisty,
   type Channel as IconChannel,
   type Status,
 } from "@/components/ui";
+import type { PaceTab, Thresholds } from "@/lib/pacing";
 import styles from "./board.module.css";
 
-export type BoardFeed = { label: string; tone: Status; outOfDate: boolean };
-export type BoardChannel = { id: string; channel: string; icon: IconChannel; label: string; note: string | null; spent: number | null; budget: number; feed: BoardFeed };
+/** A channel's pace as the board shows it. `clientLabel` is how a client row words it when this is its worst channel ("Critical · G −32%"). */
+export type BoardPace = { label: string; tone: Status; tab: PaceTab | null; rank: number; clientLabel: string };
+export type BoardChannel = { id: string; channel: string; icon: IconChannel; label: string; note: string | null; spent: number | null; budget: number; forecast: number | null; pace: BoardPace };
 export type BoardClient = { id: string; name: string; am: string | null; channels: BoardChannel[]; needsSetup: string[] };
 
 const money = (n: number | null) => (n === null ? "—" : `$${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`);
@@ -38,34 +42,76 @@ const first = (name: string | null) => (name ?? "No AM").split(" ")[0];
 
 /* Which ticket brings each figure the prototype shows that the build can't work out yet. */
 const SOON = {
-  pace: "Pace comes with ticket #9 (pacing engine)",
-  status: "Pace status tabs come with ticket #9 (pacing engine)",
-  forecast: "Forecast comes with ticket #9 (pacing engine)",
   kpis: "KPIs come with ticket #17 (KPI alerts and targets)",
   kpiAlerts: "KPI alerts come with ticket #17",
   waiting: "Budget changes waiting come with ticket #14",
 };
 
-/** A feed that isn't up to date says so in the Pace column, as the prototype's "No data" does. */
-const feedNotOk = (f: BoardFeed) => f.label !== "Up to date";
+const TABS: { id: PaceTab | "all"; label: string; dot?: Status }[] = [
+  { id: "all", label: "All" },
+  { id: "critical", label: "Critical", dot: "critical" },
+  { id: "over", label: "Over", dot: "over" },
+  { id: "under", label: "Under", dot: "under" },
+  { id: "on_track", label: "On track", dot: "on-track" },
+];
 
-function sumSpent(chs: BoardChannel[]) {
-  return chs.some((c) => c.spent !== null) ? Math.round(chs.reduce((t, c) => t + (c.spent ?? 0) * 100, 0)) / 100 : null;
+const EMPTY: Record<PaceTab, string> = {
+  critical: "No critical clients",
+  over: "No clients over pace",
+  under: "No clients under pace",
+  on_track: "No clients on track",
+};
+
+/** The client row's pace: its worst channel among those shown (the channel filter narrows it). */
+function worstOf(ls: BoardChannel[]): BoardChannel | null {
+  return ls.reduce<BoardChannel | null>((w, x) => (!w || x.pace.rank > w.pace.rank ? x : w), null);
+}
+
+function sumOf(xs: (number | null)[]) {
+  return xs.some((x) => x !== null) ? Math.round(xs.reduce<number>((t, x) => t + (x ?? 0) * 100, 0)) / 100 : null;
+}
+
+const sumSpent = (chs: BoardChannel[]) => sumOf(chs.map((c) => c.spent));
+const sumForecast = (chs: BoardChannel[]) => sumOf(chs.map((c) => c.forecast));
+
+const pct = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}%`;
+
+/** The "?" beside Pace: the status bands, as set in Settings. */
+function PaceLegend({ t }: { t: Thresholds }) {
+  return (
+    <Tooltip
+      side="bottom"
+      content={
+        <span className={styles.legend}>
+          <span><StatusDot status="on-track" /> On track: {pct(t.onTrackLower)} to {pct(t.onTrackUpper)} vs expected</span>
+          <span><StatusDot status="under" /> Under: {pct(t.onTrackLower)} to {pct(t.criticalUnder)}</span>
+          <span><StatusDot status="over" /> Over: {pct(t.onTrackUpper)} to {pct(t.criticalOver)}</span>
+          <span><StatusDot status="critical" /> Critical: below {pct(t.criticalUnder)}, above {pct(t.criticalOver)}, forecast over {100 + t.forecastOver}% of budget, or no data</span>
+          <span className={styles.of}>Set on Settings → Pacing thresholds.</span>
+        </span>
+      }
+    >
+      <button type="button" className={styles.help} aria-label="What the pace statuses mean" onClick={(e) => e.stopPropagation()}>
+        <CircleHelp size={13} aria-hidden="true" />
+      </button>
+    </Tooltip>
+  );
 }
 
 /**
  * The prototype's pacing board, below the page header: status tabs with the KPI and
  * budget-change shortcuts, the AM / channel / search filters, then one row per client that
- * opens to show its channels. Rows start closed. Pace, forecast and KPIs aren't worked out
- * yet, so their columns hold a dashed placeholder naming the ticket that brings them.
+ * opens to show its channels. Rows that need attention start open. Pace and forecast come
+ * from the pacing engine (ticket #9); KPIs hold a dashed placeholder naming ticket #17.
  */
-export function BoardView({ clients }: { clients: BoardClient[] }) {
+export function BoardView({ clients, thresholds }: { clients: BoardClient[]; thresholds: Thresholds }) {
   const router = useRouter();
   const [am, setAm] = useState("");
   const [ch, setCh] = useState("");
   const [q, setQ] = useState("");
   const [group, setGroup] = useState<"am" | "none">("none");
-  const [sort, setSort] = useState<"asc" | "desc" | null>(null);
+  const [tab, setTab] = useState<PaceTab | "all">("all");
+  const [sort, setSort] = useState<{ by: "spent" | "pace" | "forecast"; dir: "asc" | "desc" } | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
 
   const ams = useMemo(() => [...new Set(clients.map((c) => c.am).filter((a): a is string => !!a))].sort(), [clients]);
@@ -76,19 +122,31 @@ export function BoardView({ clients }: { clients: BoardClient[] }) {
   }, [clients]);
 
   const linesOf = (c: BoardClient) => (ch ? c.channels.filter((x) => x.channel === ch) : c.channels);
-  const shown = clients
-    .filter((c) => (!am || c.am === am) && (!ch || c.channels.some((x) => x.channel === ch)) && (!q || c.name.toLowerCase().includes(q.trim().toLowerCase())))
-    .sort((a, b) => (sort ? ((sumSpent(linesOf(a)) ?? 0) - (sumSpent(linesOf(b)) ?? 0)) * (sort === "asc" ? 1 : -1) : 0));
+  const tabOfClient = (c: BoardClient) => worstOf(linesOf(c))?.pace.tab ?? null;
+  const rankOf = (c: BoardClient) => worstOf(linesOf(c))?.pace.rank ?? -1;
+  const sortValue = (c: BoardClient, by: "spent" | "pace" | "forecast") => (by === "pace" ? rankOf(c) : by === "forecast" ? (sumForecast(linesOf(c)) ?? -1) : (sumSpent(linesOf(c)) ?? -1));
+  // The AM, channel and search filters; the tab counts use exactly these (F-24).
+  const filtered = clients.filter((c) => (!am || c.am === am) && (!ch || c.channels.some((x) => x.channel === ch)) && (!q || c.name.toLowerCase().includes(q.trim().toLowerCase())));
+  const counts = Object.fromEntries(TABS.map((t) => [t.id, t.id === "all" ? filtered.length : filtered.filter((c) => tabOfClient(c) === t.id).length])) as Record<PaceTab | "all", number>;
+  const shown = filtered
+    .filter((c) => tab === "all" || tabOfClient(c) === tab)
+    // Worst first unless a heading is clicked: status, then the size of the variance.
+    .sort((a, b) => (sort ? (sortValue(a, sort.by) - sortValue(b, sort.by)) * (sort.dir === "asc" ? 1 : -1) : rankOf(b) - rankOf(a)));
+  const sortBy = (by: "spent" | "pace" | "forecast") => setSort(sort?.by === by && sort.dir === "desc" ? { by, dir: "asc" } : { by, dir: "desc" });
+  const dirOf = (by: "spent" | "pace" | "forecast") => (sort?.by === by ? sort.dir : undefined);
+  // Rows that need attention start open; on-track rows start closed (the prototype).
+  const isOpenRow = (c: BoardClient) => open[c.id] ?? (() => { const t = tabOfClient(c); return t !== null && t !== "on_track"; })();
   const grouped = group === "am" && !am;
   const groups = grouped ? ams.concat(shown.some((c) => !c.am) ? [""] : []).map((a) => ({ a, xs: shown.filter((c) => (c.am ?? "") === a) })).filter((g) => g.xs.length) : [{ a: null as string | null, xs: shown }];
   const setAll = (v: boolean) => setOpen(Object.fromEntries(shown.map((c) => [c.id, v])));
 
   const row = (c: BoardClient) => {
-    const isOpen = !!open[c.id];
+    const isOpen = isOpenRow(c);
     const ls = linesOf(c);
     const spent = sumSpent(ls);
     const budget = ls.reduce((t, x) => t + x.budget, 0);
-    const bad = ls.find((x) => x.feed.outOfDate) ?? ls.find((x) => feedNotOk(x.feed));
+    const forecast = sumForecast(ls);
+    const w = worstOf(ls);
     const go = () => router.push(`/clients/${c.id}`);
     return (
       <Fragment key={c.id}>
@@ -101,7 +159,7 @@ export function BoardView({ clients }: { clients: BoardClient[] }) {
             {!grouped && !am && <span className={styles.of}> · {first(c.am)}</span>}
             <span className={styles.meta}>
               <span className={styles.marks}>
-                {ls.map((x) => <ChannelIcon key={x.id} channel={x.icon} size={16} label={`${x.label} · ${x.feed.label}`} />)}
+                {ls.map((x) => <ChannelIcon key={x.id} channel={x.icon} size={16} label={`${x.label} · ${x.pace.label}`} />)}
               </span>
               {c.needsSetup.map((n) => (
                 <Tag key={n} tone="warn" title="Performance Channel is empty or Other in HubSpot, so this deal isn't paced.">Needs setup: {n}</Tag>
@@ -109,8 +167,8 @@ export function BoardView({ clients }: { clients: BoardClient[] }) {
             </span>
           </td>
           <td className={tableStyles.num}>{money(spent)} <span className={styles.of}>/ {k(budget)}</span></td>
-          <td>{bad ? <Pill status={bad.feed.tone}>{bad.feed.label} · {bad.label}</Pill> : <Pending title={SOON.pace}>Pace</Pending>}</td>
-          <td className={tableStyles.num}><Pending title={SOON.forecast}>Forecast</Pending></td>
+          <td>{w && (w.pace.tab ? <Pill status={w.pace.tone}>{w.pace.clientLabel}</Pill> : <Pill status={w.pace.tone}>{w.pace.label}</Pill>)}</td>
+          <td className={tableStyles.num}>{forecast === null ? "—" : k(forecast)}</td>
           <td><Pending title={SOON.kpis}>KPIs</Pending></td>
         </tr>
         {isOpen &&
@@ -125,8 +183,8 @@ export function BoardView({ clients }: { clients: BoardClient[] }) {
                 </span>
               </td>
               <td className={tableStyles.num}>{money(x.spent)} <span className={styles.of}>/ {k(x.budget)}</span></td>
-              <td>{feedNotOk(x.feed) ? <Pill status={x.feed.tone}>{x.feed.label}</Pill> : <Pending title={SOON.pace}>Pace</Pending>}</td>
-              <td className={tableStyles.num}><Pending title={SOON.forecast}>Forecast</Pending></td>
+              <td><Pill status={x.pace.tone}>{x.pace.label}</Pill></td>
+              <td className={tableStyles.num}>{x.forecast === null ? "—" : k(x.forecast)}</td>
               <td><Pending title={SOON.kpis}>KPIs</Pending></td>
             </tr>
           ))}
@@ -138,10 +196,11 @@ export function BoardView({ clients }: { clients: BoardClient[] }) {
     <>
       <ButtonTabs
         label="Pace status"
-        items={[
-          { label: <>All <TabCount>{shown.length}</TabCount></>, current: true },
-          ...["Critical", "Over", "Under", "On track"].map((l) => ({ label: <>{l} <TabCount>–</TabCount></>, current: false, disabled: true, title: SOON.status })),
-        ]}
+        items={TABS.map((t) => ({
+          label: <>{t.dot && <StatusDot status={t.dot} />}{t.label} <TabCount>{counts[t.id]}</TabCount></>,
+          current: tab === t.id,
+          onSelect: () => setTab(t.id),
+        }))}
         end={
           <>
             <Pending title={SOON.kpiAlerts}><Target size={14} aria-hidden="true" />KPI alerts</Pending>
@@ -175,8 +234,11 @@ export function BoardView({ clients }: { clients: BoardClient[] }) {
           }
         />
         {shown.length === 0 ? (
-          <EmptyState icon={<SearchX size={22} />} title="No clients match these filters">
-            <Button variant="ghost" size="sm" onClick={() => { setAm(""); setCh(""); setQ(""); }}>Clear filters</Button>
+          <EmptyState
+            icon={<SearchX size={22} />}
+            title={tab === "all" ? "No clients match these filters" : `${EMPTY[tab]}${am ? ` for ${first(am)}` : ""}${ch ? ` on ${channels.find(([v]) => v === ch)?.[1] ?? "this channel"}` : ""}.${tab === "critical" ? " Nice." : ""}`}
+          >
+            <Button variant="ghost" size="sm" onClick={() => { setAm(""); setCh(""); setQ(""); setTab("all"); }}>Clear filters</Button>
           </EmptyState>
         ) : (
           <Table className={styles.board}>
@@ -185,10 +247,15 @@ export function BoardView({ clients }: { clients: BoardClient[] }) {
                 <th className={styles.tw} aria-label="Open" />
                 <th>Client / channel</th>
                 <th className={tableStyles.num}>
-                  <SortHeader dir={sort ?? undefined} onSort={() => setSort(sort === "desc" ? "asc" : "desc")}>Spent / budget</SortHeader>
+                  <SortHeader dir={dirOf("spent")} onSort={() => sortBy("spent")}>Spent / budget</SortHeader>
                 </th>
-                <th><SortHeader disabled title={SOON.pace}>Pace</SortHeader></th>
-                <th className={tableStyles.num}><SortHeader disabled title={SOON.forecast}>Forecast</SortHeader></th>
+                <th>
+                  <span className={styles.paceHead}>
+                    <SortHeader dir={dirOf("pace")} onSort={() => sortBy("pace")} title="Worst first">Pace</SortHeader>
+                    <PaceLegend t={thresholds} />
+                  </span>
+                </th>
+                <th className={tableStyles.num}><SortHeader dir={dirOf("forecast")} onSort={() => sortBy("forecast")}>Forecast</SortHeader></th>
                 <th>KPIs</th>
               </tr>
             </thead>
@@ -200,7 +267,9 @@ export function BoardView({ clients }: { clients: BoardClient[] }) {
                       <span className={styles.groupHead}>
                         <Avatar name={g.a || "No AM"} size={24} />
                         <strong>{g.a || "No AM"}</strong>
-                        <span className={styles.of}>{g.xs.length} client{g.xs.length === 1 ? "" : "s"}</span>
+                        <span className={styles.of}>
+                          {g.xs.length} client{g.xs.length === 1 ? "" : "s"} · {g.xs.filter((c) => tabOfClient(c) === "critical").length} critical · {g.xs.filter((c) => tabOfClient(c) === "over").length} over · {g.xs.filter((c) => tabOfClient(c) === "under").length} under
+                        </span>
                       </span>
                     </td>
                   </tr>
