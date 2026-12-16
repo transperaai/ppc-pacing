@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarRange, Check, History, LayoutGrid, Pencil, Settings2, Target } from "lucide-react";
-import { Button, Card, Collapsible, DetailList, EmptyState, LinkTabs, Notice, PageHeader, Pending, Pill, StatTile, SubText, Table, TabCount, tableStyles } from "@/components/ui";
+import { Button, Card, Collapsible, DetailList, EmptyState, LinkTabs, Notice, PageHeader, Pending, Pill, StatTile, SubText, Table, TabCount, Tag, tableStyles } from "@/components/ui";
 import { ChannelMark, ClientPill, LinePill, money, shortDate } from "@/components/client-bits";
 import { can } from "@/lib/auth/permissions";
 import { agencyToday, clientView, lineState } from "@/lib/client-state";
@@ -14,6 +14,10 @@ import { Activity } from "./activity";
 import { Campaigns } from "./campaigns";
 import { PlanPacing, SOON } from "./plan-pacing";
 import { MuteDialog } from "./mute-dialog";
+import { EditBudget, type EditBudgetProps } from "./edit-budget";
+import { RetryWrite } from "./retry-write";
+import { editWorld } from "@/server/budget/edit";
+import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { clientThresholds, pacingWorld } from "@/server/pacing";
 import { forecastReading, formatVariance, monthOf } from "@/lib/pacing";
 import { overallPace, PACE_TONE, paceWords } from "@/lib/pacing-view";
@@ -117,6 +121,25 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const reading = overall ? forecastReading(overall.forecast, overall.budget, t) : null;
   const monthEnd = new Date(`${monthOf(world.today).end}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 
+  // Ticket #13: Edit budget, the split badge and any HubSpot write that failed.
+  const canEdit = can(user.role, "budgets.write");
+  const ew = v.active ? await editWorld(deps, client) : null;
+  const failedWrites = await deps.budgetEdits.list({ clientId: client.id, statuses: ["failed"] });
+  const editProps: Omit<EditBudgetProps, "place"> | null =
+    ew && ew.ctx.deals.length
+      ? {
+          clientId: client.id,
+          clientName: client.name,
+          monthLabel: ew.monthLabel,
+          ctx: ew.ctx,
+          writeBackOff: ew.writeBackOff,
+          deals: ew.deals.map((d) => {
+            const h = ew.held.find((x) => x.dealId === d.id);
+            return { id: d.id, label: d.label, channel: CHANNEL_ICON[d.channel!], held: h ? { oldValue: h.oldValue, newValue: h.newValue } : null };
+          }),
+        }
+      : null;
+
   const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
   return (
     <>
@@ -133,18 +156,44 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             )}
           </span>
         }
-        description={`${client.accountManager ?? "No AM in HubSpot"} · ${client.sizeBand ? `${SIZE_BAND_LABELS[client.sizeBand]} band` : "No size band"} · HubSpot #${client.hubspotCompanyId ?? "—"}`}
+        description={
+          <span className={styles.headerPills}>
+            {`${client.accountManager ?? "No AM in HubSpot"} · ${client.sizeBand ? `${SIZE_BAND_LABELS[client.sizeBand]} band` : "No size band"} · HubSpot #${client.hubspotCompanyId ?? "—"}`}
+            {ew && (
+              <Tag title={ew.ctx.splitLocked ? "Locked: any change to a channel's budget needs the client's approval tick." : "Flexible: money can move between channels as long as the total stays the same."}>
+                {ew.ctx.splitLocked ? "Locked split" : "Flexible split"}
+              </Tag>
+            )}
+          </span>
+        }
         actions={
           v.active ? (
             <>
               {can(user.role, "clients.write") && <MuteDialog clientId={client.id} name={client.name} current={client.muteUntil ?? null} today={today} />}
               <Button icon={<CalendarRange size={16} />} disabled title="The Flight planner comes with ticket #16 (flights: Extras and month rollover)">Flight planner</Button>
-              <Button variant="primary" icon={<Pencil size={16} />} disabled title={SOON.editBudget}>Edit budget</Button>
+              {canEdit && editProps ? <EditBudget {...editProps} place="header" /> : <Button variant="primary" icon={<Pencil size={16} />} disabled title={canEdit ? "No channels to budget yet" : "Viewers can't change budgets"}>Edit budget</Button>}
             </>
           ) : undefined
         }
       />
       <div className={styles.stack}>
+        {failedWrites.length > 0 && (
+          <Card title="Things need attention">
+            <ul className={styles.attention}>
+              {failedWrites.map((e) => (
+                <li key={e.id} className={styles.attentionItem}>
+                  <div>
+                    <strong>HubSpot didn&apos;t save the last budget change</strong>
+                    <p className={styles.attentionDetail}>
+                      {[...(e.totalAfter !== null ? [`Monthly budget ${money(e.totalBefore)} → ${money(e.totalAfter)}`] : []), ...e.channels.map((c) => `${c.label} ${money(c.before)} → ${money(c.after)}`)].join(", ")}, by {e.actorName}. {e.error} Pacing uses the app&apos;s last confirmed amount meanwhile.
+                    </p>
+                  </div>
+                  {canEdit && <span className={styles.attentionActions}><RetryWrite editId={e.id} /></span>}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
         {!v.active && (
           <Notice tone="info">
             {client.removedReason
@@ -205,7 +254,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         {tab === "activity" && <Activity name={client.name} alerts={openAlerts} history={history} now={deps.now()} today={today} />}
 
         {tab === "plan" && <>
-        {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} linked={linked} pacing={pacing} changes={world.changes} trend={trend} />}
+        {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} linked={linked} pacing={pacing} changes={world.changes} trend={trend} editBudget={canEdit && editProps ? <EditBudget {...editProps} place="split" /> : null} />}
 
         <Collapsible title="From HubSpot" count={v.liveLines.length} description="Each channel deal as HubSpot holds it, how the app treats it, and the company record.">
         <div className={`${styles.grid} ${styles.inCollapsible}`}>

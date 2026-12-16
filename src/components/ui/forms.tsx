@@ -49,3 +49,41 @@ export function Switch({ checked, onCheckedChange, label, disabled }: SwitchProp
     </span>
   );
 }
+
+type CheckboxProps = { checked: boolean; onCheckedChange: (checked: boolean) => void; label: ReactNode; disabled?: boolean; invalid?: boolean };
+
+/** A yes/no that is saved with a button, such as "The client has approved this budget". */
+export function Checkbox({ checked, onCheckedChange, label, disabled, invalid }: CheckboxProps) {
+  const id = useId();
+  return (
+    <span className={styles.checkRow}>
+      <input id={id} type="checkbox" className={styles.check} checked={checked} disabled={disabled} aria-invalid={invalid || undefined} onChange={(e) => onCheckedChange(e.target.checked)} />
+      <label htmlFor={id}>{label}</label>
+    </span>
+  );
+}
+
+/**
+ * An amount of money: "$" in front, figures right-aligned, read as "6,600" once you leave it.
+ * `noPaste` blocks pasting and dropping, for a "type the amount to confirm" box.
+ */
+export const MoneyInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, "size" | "type"> & Size & { noPaste?: boolean; invalid?: boolean }>(function MoneyInput(
+  { className, size = "md", noPaste, invalid, onPaste, onDrop, ...rest },
+  ref,
+) {
+  return (
+    <span className={cx(styles.money, size === "sm" && styles.moneySm, className)}>
+      <span className={styles.moneySign} aria-hidden="true">$</span>
+      <input
+        ref={ref}
+        inputMode="decimal"
+        autoComplete="off"
+        className={cx(styles.control, styles.moneyInput, size === "sm" && styles.sm)}
+        aria-invalid={invalid || undefined}
+        onPaste={noPaste ? (e) => e.preventDefault() : onPaste}
+        onDrop={noPaste ? (e) => e.preventDefault() : onDrop}
+        {...rest}
+      />
+    </span>
+  );
+});

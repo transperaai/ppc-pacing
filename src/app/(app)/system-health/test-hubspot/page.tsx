@@ -1,3 +1,4 @@
+import { REJECT_WRITES } from "@/lib/test-mode/fake-hubspot";
 import Link from "next/link";
 import { Notice, PageHeader } from "@/components/ui";
 import { PPC_STATUS_LABELS } from "@/lib/clients";
@@ -57,6 +58,7 @@ export default async function TestHubspotPage() {
       name: c.properties[COMPANY_PROPS.name] ?? `Company ${c.id}`,
       status: companyStatus(portal, c.id),
       totalBudget: c.properties[COMPANY_PROPS.totalBudget],
+      rejectWrites: c.properties[REJECT_WRITES] === "true",
       gone: c.deletedAt ? "Deleted" : c.mergedInto ? `Merged into #${c.mergedInto}` : null,
       inApp: clients.find((x) => x.hubspotCompanyId === c.id && !x.mergedInto)?.id ?? null,
       deals: portal
@@ -66,6 +68,7 @@ export default async function TestHubspotPage() {
           name: d.properties[DEAL_PROPS.name] ?? `Deal ${d.id}`,
           channel: d.properties[DEAL_PROPS.channel] ?? "",
           budget: d.properties[DEAL_PROPS.budget],
+          rejectWrites: d.properties[REJECT_WRITES] === "true",
           status: stageLabel(d.properties[DEAL_PROPS.stage]),
           am: d.properties[DEAL_PROPS.accountManager] ?? "",
           inPipeline: d.properties[DEAL_PROPS.pipeline] === "performance",

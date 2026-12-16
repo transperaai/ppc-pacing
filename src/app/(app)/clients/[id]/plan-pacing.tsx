@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { LineChart, Pencil } from "lucide-react";
 import { Button, CHANNELS, Card, ChannelIcon, LinkTabs, Notice, Pending, Pill, ProgressBar, SplitBar, StatusDot, TrendChart, TrendLegend } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
@@ -24,7 +25,6 @@ const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU"
 /* Which ticket brings each figure the prototype shows that the build can't work out yet. */
 export const SOON = {
   kpis: "KPIs come with ticket #17 (KPI alerts and targets)",
-  editBudget: "Edit budget comes with ticket #13 (edit budget in the app)",
 };
 
 /**
@@ -33,7 +33,7 @@ export const SOON = {
  * that lands on budget, then the spend trend for the channel picked (ticket #9). KPIs are
  * placeholders until ticket #17.
  */
-export async function PlanPacing({ deps, client, deals, linked, pacing, changes, trend }: { deps: Deps; client: Client; deals: ChannelDeal[]; linked: ReadonlySet<string>; pacing: ClientPacing | null; changes: BudgetChange[]; trend?: string }) {
+export async function PlanPacing({ deps, client, deals, linked, pacing, changes, trend, editBudget }: { deps: Deps; client: Client; deals: ChannelDeal[]; linked: ReadonlySet<string>; pacing: ClientPacing | null; changes: BudgetChange[]; trend?: string; /** Ticket #13: the Edit budget button (null for Viewers). */ editBudget?: ReactNode }) {
   const today = await loadToday(deps);
   const yesterday = addDays(today, -1);
   const [feeds, rows, alerts, links] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, `${yesterday.slice(0, 8)}01`), deps.alerts.list({ status: "open", clientId: client.id }), deps.linkedAccounts.list()]);
@@ -70,7 +70,7 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
               <Pill status="critical">{money(-left)} over-allocated</Pill>
             )}
             <span className={styles.spacer} />
-            <Button size="sm" icon={<Pencil size={14} />} disabled title={SOON.editBudget}>Edit budget</Button>
+            {editBudget ?? <Button size="sm" icon={<Pencil size={14} />} disabled title="Viewers can't change budgets">Edit budget</Button>}
           </div>
           <SplitBar
             label="Budget split by channel"
