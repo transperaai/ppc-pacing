@@ -23,7 +23,7 @@ function Lines({ client, lines, today, linked }: { client: Client; lines: Channe
           <th>Channel</th>
           <th>HubSpot deal</th>
           <th>Account manager</th>
-          <th>PPC Status</th>
+          <th>Status</th>
           <th className={tableStyles.num}>Budget a month</th>
           <th>Pacing</th>
         </tr>
@@ -136,9 +136,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             {client.removedReason
               ? `${REMOVED_REASON_LABELS[client.removedReason]}${mergedInto ? ` (${mergedInto.name})` : ""}. `
               : client.ppcStatus === "ended"
-                ? "PPC Status is Ended in HubSpot. "
+                ? "Every deal is lost, cancelled or complete in HubSpot. "
                 : "Every channel is Ended in HubSpot. "}
-            Not paced and no alerts. Everything below is kept; set it back to Active in HubSpot and it returns as it was.
+            Not paced and no alerts. Everything below is kept; move a deal back to Closed won in HubSpot and it returns as it was.
           </Notice>
         )}
         {v.muted && client.muteUntil && <Notice tone="info">Alerts are muted until {shortDate(client.muteUntil)} (set in the app). Pacing carries on.</Notice>}
@@ -191,7 +191,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               <DetailList
                 items={[
                   { label: "Company", value: `#${client.hubspotCompanyId ?? "—"}` },
-                  { label: "PPC Status", value: PPC_STATUS_LABELS[client.ppcStatus ?? "active"] },
+                  { label: "Status (from deal stages)", value: PPC_STATUS_LABELS[client.ppcStatus ?? "active"] },
                   { label: "Account manager", value: client.accountManager ?? "None" },
                   { label: "Client Total Budget", value: `${money(client.totalBudget)} a month` },
                   { label: "Size band", value: client.sizeBand ? SIZE_BAND_LABELS[client.sizeBand] : "Not set" },

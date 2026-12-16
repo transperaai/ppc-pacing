@@ -196,7 +196,7 @@ export function reconcile(input: ReconcileInput): SyncPlan {
       }
       setClient(client, "name", name, "Name");
       setClient(client, "totalBudget", total, "Client Total Budget", money);
-      setClient(client, "ppcStatus", status, "PPC Status", statusLabel);
+      setClient(client, "ppcStatus", status, "Status", statusLabel);
     }
 
     for (const hd of own) {
@@ -236,7 +236,7 @@ export function reconcile(input: ReconcileInput): SyncPlan {
       setDeal(deal, "performanceChannel", next.performanceChannel, "Performance Channel");
       setDeal(deal, "channel", next.channel, "Channel", (v) => (v ? CHANNEL_LABELS[v] : "Needs setup"));
       setDeal(deal, "monthlyBudget", next.monthlyBudget, "Client Channel Budget", money);
-      setDeal(deal, "ppcStatus", next.ppcStatus, "PPC Status", statusLabel);
+      setDeal(deal, "ppcStatus", next.ppcStatus, "Deal stage", statusLabel);
       setDeal(deal, "accountManager", next.accountManager, "Account Manager");
     }
   }

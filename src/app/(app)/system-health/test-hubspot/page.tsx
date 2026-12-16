@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Notice, PageHeader } from "@/components/ui";
 import { PPC_STATUS_LABELS } from "@/lib/clients";
-import { COMPANY_PROPS, DEAL_PROPS, stageStatuses, TEST_PIPELINE_STAGES } from "@/lib/hubspot/fields";
+import { COMPANY_PROPS, DEAL_PROPS, stageStatuses, TEST_PIPELINE_ID, TEST_PIPELINE_STAGES } from "@/lib/hubspot/fields";
 import type { PortalObject } from "@/lib/test-mode/fake-hubspot";
 import { SEED } from "@/lib/test-mode/seed";
 import { pageUserWith } from "@/server/page-access";
@@ -24,7 +24,7 @@ function stageLabel(stage: string | null | undefined): string {
 
 /** A client's status follows its deals: Active if any is, else Paused, else Ended. */
 function companyStatus(portal: PortalObject[], companyId: string): string {
-  const st = portal.filter((o) => o.type === "deal" && o.companyId === companyId && !o.deletedAt).map((d) => STAGE_STATUS[d.properties[DEAL_PROPS.stage] ?? ""] ?? null);
+  const st = portal.filter((o) => o.type === "deal" && o.companyId === companyId && !o.deletedAt && o.properties[DEAL_PROPS.pipeline] === TEST_PIPELINE_ID).map((d) => STAGE_STATUS[d.properties[DEAL_PROPS.stage] ?? ""] ?? null);
   if (st.includes("active")) return PPC_STATUS_LABELS.active;
   if (st.includes("paused")) return PPC_STATUS_LABELS.paused;
   return st.includes("ended") ? PPC_STATUS_LABELS.ended : "";

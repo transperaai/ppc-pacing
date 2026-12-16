@@ -180,13 +180,13 @@ describe("scenario 3: pause, end and bring back", () => {
     expect(rows).toHaveLength(9);
     expect(rows).toEqual(
       expect.arrayContaining([
-        ["MUJI", "PPC Status", "Ended", "Active"],
-        ["MUJI", "PPC Status", "Active", "Ended"],
-        ["MUJI · TikTok", "PPC Status", "Active", "Paused"],
-        ["MUJI · TikTok", "PPC Status", "Paused", "Ended"],
-        ["MUJI · TikTok", "PPC Status", "Ended", "Active"],
-        ["MUJI · Meta", "PPC Status", "Active", "Ended"],
-        ["MUJI · Google Ads", "PPC Status", "Ended", "Active"],
+        ["MUJI", "Status", "Ended", "Active"],
+        ["MUJI", "Status", "Active", "Ended"],
+        ["MUJI · TikTok", "Deal stage", "Active", "Paused"],
+        ["MUJI · TikTok", "Deal stage", "Paused", "Ended"],
+        ["MUJI · TikTok", "Deal stage", "Ended", "Active"],
+        ["MUJI · Meta", "Deal stage", "Active", "Ended"],
+        ["MUJI · Google Ads", "Deal stage", "Ended", "Active"],
       ]),
     );
   });
