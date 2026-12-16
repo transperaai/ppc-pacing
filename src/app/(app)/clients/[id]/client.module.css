@@ -89,3 +89,19 @@
 .kpiNote svg { flex: none; margin-top: 1px; }
 .kpiActions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
 .blockChips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+
+/* Campaigns tab, ticket #19: the verdict over the daily budgets, suggested budgets and the ads under an ad set. */
+.verdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); font: var(--text-heading); color: var(--ink); }
+.verdict[data-tone="on-track"] { color: var(--on-track-ink); }
+.verdict[data-tone="over"] { color: var(--over-ink); }
+.verdict[data-tone="under"] { color: var(--under-ink); }
+.verdict[data-tone="critical"] { color: var(--critical-ink); }
+.mutedInline { color: var(--ink-muted); }
+.from { display: inline-flex; align-items: center; gap: var(--space-1); margin-right: var(--space-1); font: var(--text-body); color: var(--ink-muted); }
+.up { font: var(--text-small); color: var(--on-track-ink); }
+.down { font: var(--text-small); color: var(--over-ink); }
+.ads { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.ad { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface); font: var(--text-body); }
+.ad > strong { font: var(--text-label); text-align: right; }
+.adName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 800px) { .ad { grid-template-columns: auto minmax(0, 1fr) auto; } .ad .chips { grid-column: 1 / -1; } }
