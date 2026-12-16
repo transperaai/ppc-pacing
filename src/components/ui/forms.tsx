@@ -80,8 +80,8 @@ export const MoneyInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<
         autoComplete="off"
         className={cx(styles.control, styles.moneyInput, size === "sm" && styles.sm)}
         aria-invalid={invalid || undefined}
-        onPaste={noPaste ? (e) => e.preventDefault() : onPaste}
-        onDrop={noPaste ? (e) => e.preventDefault() : onDrop}
+        onPaste={noPaste ? (e) => { e.preventDefault(); onPaste?.(e); } : onPaste}
+        onDrop={noPaste ? (e) => { e.preventDefault(); onDrop?.(e); } : onDrop}
         {...rest}
       />
     </span>
