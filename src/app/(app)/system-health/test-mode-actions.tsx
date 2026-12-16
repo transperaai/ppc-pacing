@@ -1,34 +1,42 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Button, useToast, type ButtonVariant } from "@/components/ui";
 
-type Action = { label: string; url: string; body?: unknown; primary?: boolean };
+type Action = { label: string; url: string; body?: unknown; variant?: ButtonVariant; icon?: ReactNode; /** Toast once it has run, in the past tense. */ done: string };
 
-/** Buttons that run something in test mode and refresh the page to show what happened. */
-export function TestModeButtons({ actions }: { actions: Action[] }) {
+/** Buttons that run something in test mode, confirm it with a toast and refresh the page to show what happened. */
+export function TestModeButtons({ actions, size = "sm" }: { actions: Action[]; size?: "sm" | "md" }) {
   const router = useRouter();
+  const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const run = async (a: Action) => {
     setBusy(a.label);
-    setError(null);
     const res = await fetch(a.url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(a.body ?? {}),
     });
     setBusy(null);
-    if (!res.ok) setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That did not work.");
+    if (!res.ok) toast(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't work. Try again.", "critical");
+    else toast(a.done);
     router.refresh();
   };
   return (
-    <div className="row">
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
       {actions.map((a) => (
-        <button key={a.label} type="button" className={a.primary ? "primary" : undefined} disabled={busy !== null} onClick={() => void run(a)}>
-          {busy === a.label ? "Working…" : a.label}
-        </button>
+        <Button
+          key={a.label}
+          size={size}
+          variant={a.variant ?? "secondary"}
+          icon={a.icon}
+          loading={busy === a.label}
+          disabled={busy !== null}
+          onClick={() => void run(a)}
+        >
+          {a.label}
+        </Button>
       ))}
-      {error && <span className="error" role="alert">{error}</span>}
     </div>
   );
 }

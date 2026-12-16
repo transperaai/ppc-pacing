@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { Button, DetailList, Dialog, DialogClose, Notice, useToast } from "@/components/ui";
 
 export type ChangeView = {
   id: number;
@@ -17,8 +18,9 @@ export type ChangeView = {
   restoredNote: string | null;
 };
 
-function useRestore(id: number) {
+function useRestore(id: number, what: string, before: string) {
   const router = useRouter();
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const restore = async () => {
@@ -27,9 +29,12 @@ function useRestore(id: number) {
     const res = await fetch(`/api/change-log/${id}/restore`, { method: "POST" });
     setBusy(false);
     if (!res.ok) {
-      setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That did not work. Try again.");
+      const msg = ((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't restore. Try again.";
+      setError(msg);
+      toast(msg, "critical");
       return false;
     }
+    toast(`${what} is back to ${before}`);
     router.refresh();
     return true;
   };
@@ -37,54 +42,55 @@ function useRestore(id: number) {
 }
 
 /** One click: puts back the value from before this change (F-22). */
-export function RestoreButton({ id }: { id: number }) {
-  const { restore, error, busy } = useRestore(id);
+export function RestoreButton({ change: c }: { change: ChangeView }) {
+  const { restore, busy } = useRestore(c.id, c.what, c.before);
   return (
-    <>
-      <button type="button" disabled={busy} onClick={() => void restore()} title="Put back the value from before this change">
-        Restore
-      </button>
-      {error && <span className="error" role="alert">{error}</span>}
-    </>
+    <Button size="sm" loading={busy} onClick={() => void restore()} title="Put back the value from before this change">
+      Restore
+    </Button>
   );
 }
 
 export function ChangeDetails({ change: c, canRestore }: { change: ChangeView; canRestore: boolean }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const { restore, error, busy } = useRestore(c.id);
+  const [open, setOpen] = useState(false);
+  const { restore, error, busy } = useRestore(c.id, c.what, c.before);
   return (
-    <>
-      <button type="button" onClick={() => ref.current?.showModal()}>Details</button>
-      <dialog ref={ref} aria-label="Change details">
-        <h2 style={{ marginTop: 0, fontSize: 18 }}>
-          {c.action === "restored" ? "Restored: " : ""}{c.what}
-        </h2>
-        <dl className="pairs">
-          <dt>Where</dt><dd>{c.where}</dd>
-          <dt>Before</dt><dd>{c.before}</dd>
-          <dt>After</dt><dd><strong>{c.after}</strong></dd>
-          <dt>Why</dt><dd>{c.reason}</dd>
-          <dt>Who</dt><dd>{c.who}</dd>
-          <dt>When</dt><dd>{c.when}</dd>
-          <dt>Source</dt><dd>{c.source}</dd>
-        </dl>
-        {c.restoredNote && <p className="muted">{c.restoredNote}.</p>}
-        {error && <p className="error" role="alert">{error}</p>}
-        <div className="row">
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      trigger={<Button size="sm" variant="ghost">Details</Button>}
+      title={`${c.action === "restored" ? "Restored: " : ""}${c.what}`}
+      footer={
+        <>
           {canRestore && c.restorable && (
-            <button
-              type="button"
-              disabled={busy}
+            <Button
+              loading={busy}
               onClick={async () => {
-                if (await restore()) ref.current?.close();
+                if (await restore()) setOpen(false);
               }}
             >
               Restore {c.before}
-            </button>
+            </Button>
           )}
-          <button type="button" className="primary" onClick={() => ref.current?.close()}>Close</button>
-        </div>
-      </dialog>
-    </>
+          <DialogClose asChild>
+            <Button variant="primary">Close</Button>
+          </DialogClose>
+        </>
+      }
+    >
+      <DetailList
+        items={[
+          { label: "Where", value: c.where },
+          { label: "Before", value: c.before },
+          { label: "After", value: <strong>{c.after}</strong> },
+          { label: "Why", value: c.reason },
+          { label: "Who", value: c.who },
+          { label: "When", value: c.when },
+          { label: "Source", value: c.source },
+        ]}
+      />
+      {c.restoredNote && <Notice tone="neutral">{c.restoredNote}.</Notice>}
+      {error && <Notice tone="critical" role="alert">{error}</Notice>}
+    </Dialog>
   );
 }

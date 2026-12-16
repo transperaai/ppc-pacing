@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { History } from "lucide-react";
+import { Card, EmptyState, LinkTabs, PageHeader, Pill, SubText, Table, tableStyles } from "@/components/ui";
 import { can } from "@/lib/auth/permissions";
 import { formatWhen } from "@/lib/format";
 import { describeSettingValue } from "@/lib/settings/describe";
@@ -43,48 +44,47 @@ export default async function ChangeLogPage({ searchParams }: { searchParams: Pr
   const canRestore = can(user.role, "settings.write");
 
   return (
-    <div className="card" style={{ maxWidth: 1200 }}>
-      <h1 style={{ fontSize: 22, marginTop: 0 }}>Change log</h1>
-      <p className="muted">Every change in the app: who made it, when, what it was before and after, and why.</p>
-      <nav className="tabs" aria-label="Filter changes">
-        {FILTERS.map((f) => (
-          <Link key={f.label} href={f.source ? `/change-log?source=${f.source}` : "/change-log"} aria-current={f === active ? "page" : undefined}>
-            {f.label}
-          </Link>
-        ))}
-      </nav>
-      {entries.length === 0 ? (
-        <p className="empty">No changes yet.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr><th>When</th><th>Who</th><th>What changed</th><th>Before → after</th><th>Why</th><th /></tr>
-          </thead>
-          <tbody>
-            {entries.map((e) => {
-              const v = view(e, byId);
-              return (
-                <tr key={e.id}>
-                  <td style={{ whiteSpace: "nowrap" }}>{v.when}</td>
-                  <td>{v.who}<div className="muted">{v.source}</div></td>
-                  <td>
-                    {v.action === "restored" && <span className="badge">Restored</span>} {v.what}
-                    <div className="muted">{v.where}</div>
-                  </td>
-                  <td style={{ whiteSpace: "nowrap" }}>{v.before} → <strong>{v.after}</strong></td>
-                  <td>{v.reason}{v.restoredNote && <div className="muted">{v.restoredNote}</div>}</td>
-                  <td>
-                    <div className="row" style={{ flexWrap: "nowrap" }}>
+    <>
+      <PageHeader title="Change log" description="Every change in the app: who made it, when, what it was before and after, and why. Settings changes can be restored in one click." />
+      <LinkTabs
+        label="Filter changes"
+        tabs={FILTERS.map((f) => ({ href: f.source ? `/change-log?source=${f.source}` : "/change-log", label: f.label, current: f === active }))}
+      />
+      <Card padded={false} style={{ marginTop: "var(--space-5)" }}>
+        {entries.length === 0 ? (
+          <EmptyState icon={<History size={22} />} title={active.source ? `No ${active.label} changes yet` : "No changes yet"}>
+            Changes to settings, budgets and clients show up here as they happen.
+          </EmptyState>
+        ) : (
+          <Table>
+            <thead>
+              <tr><th>When</th><th>Who</th><th>What changed</th><th>Before → after</th><th>Why</th><th><span className="sr-only">Actions</span></th></tr>
+            </thead>
+            <tbody>
+              {entries.map((e) => {
+                const v = view(e, byId);
+                return (
+                  <tr key={e.id}>
+                    <td style={{ whiteSpace: "nowrap" }}>{v.when}</td>
+                    <td>{v.who}<SubText>{v.source}</SubText></td>
+                    <td>
+                      {v.action === "restored" && <><Pill status="brand" dot={false}>Restored</Pill>{" "}</>}
+                      {v.what}
+                      <SubText>{v.where}</SubText>
+                    </td>
+                    <td style={{ whiteSpace: "nowrap" }}>{v.before} → <strong>{v.after}</strong></td>
+                    <td>{v.reason}{v.restoredNote && <SubText>{v.restoredNote}</SubText>}</td>
+                    <td className={tableStyles.actions}>
                       <ChangeDetails change={v} canRestore={canRestore} />
-                      {canRestore && v.restorable && <RestoreButton id={v.id} />}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-    </div>
+                      {canRestore && v.restorable && <RestoreButton change={v} />}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        )}
+      </Card>
+    </>
   );
 }
