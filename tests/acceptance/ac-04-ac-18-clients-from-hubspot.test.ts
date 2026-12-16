@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { clientView, lineState } from "@/lib/client-state";
 import type { Client, PpcStatus } from "@/lib/clients";
-import { parseChannel, parseStatus } from "@/lib/hubspot/fields";
+import { DEAL_PROPERTY_LIST, parseChannel, stageStatuses, TEST_PIPELINE_STAGES } from "@/lib/hubspot/fields";
 import { SEED } from "@/lib/test-mode/seed";
 import { saveSetting } from "@/server/settings/handlers";
 import { checkNow, portalAction, setMute } from "@/server/hubspot/handlers";
@@ -111,12 +111,40 @@ describe("scenario 2: a deal that isn't set up properly is flagged, not paced", 
       "google_ads", "meta", "meta", "microsoft", "microsoft", "linkedin", "tiktok", "pinterest", "reddit", "chatgpt",
     ]);
     expect(["Other", "", null, "Bing Ads & ChatGPT Ads"].map(parseChannel)).toEqual([null, null, null, null]);
-    expect(["Active", "Paused", "Offboarding", "Ended", "", null].map(parseStatus)).toEqual(["active", "paused", "active", "ended", "active", "active"]);
+  });
+
+  it("the deal stage is the status: Closed won active, Paused paused, lost / cancelled / complete ended, sales stages not a client yet", () => {
+    const st = stageStatuses(TEST_PIPELINE_STAGES);
+    expect(TEST_PIPELINE_STAGES.map((s) => [s.label, st[s.id]])).toEqual([
+      ["Discovery call scheduled", null],
+      ["Qualified to buy", null],
+      ["Proposal Meeting Scheduled", null],
+      ["Proposal Delivered", null],
+      ["Contract sent", null],
+      ["Closed won", "active"],
+      ["Closed lost", "ended"],
+      ["Cancelled", "ended"],
+      ["Paused", "paused"],
+      ["Project Complete", "ended"],
+    ]);
+    // Aperitif's real stage ids and metadata (Performance Pipeline 62725408), as HubSpot returns them.
+    expect(stageStatuses([
+      { id: "122889351", label: "Closed won", metadata: { isClosed: "true", probability: "1.0" } },
+      { id: "122889352", label: "Closed lost", metadata: { isClosed: "true", probability: "0.0" } },
+      { id: "2547683776", label: "Paused", metadata: { isClosed: "false", probability: "0.5" } },
+      { id: "122889350", label: "Contract sent", metadata: { isClosed: "false", probability: "0.9" } },
+    ])).toEqual({ "122889351": "active", "122889352": "ended", "2547683776": "paused", "122889350": null });
+  });
+
+  it("never reads Amount (the agency retainer) as a budget", () => {
+    expect(DEAL_PROPERTY_LIST).not.toContain("amount");
+    expect(DEAL_PROPERTY_LIST).toContain("client_channel_budget");
+    expect(DEAL_PROPERTY_LIST).toContain("dealstage");
   });
 });
 
 describe("scenario 3: pause, end and bring back", () => {
-  it("TikTok Paused still shows with no alerts; MUJI Ended moves to Not active; Active again returns it with history", async () => {
+  it("TikTok Paused still shows with no alerts; MUJI Ended moves to Not active; Closed won again returns it with history", async () => {
     const { deps } = await world();
     const muji = seed("MUJI");
     await portal(deps, { action: "update_deal", dealId: dealOf("MUJI", "tiktok"), ppcStatus: "paused" });
@@ -126,6 +154,7 @@ describe("scenario 3: pause, end and bring back", () => {
     expect(clientView(c, await deps.deals.list(), TODAY)).toMatchObject({ status: "active", active: true });
     expect(clientView(c, await deps.deals.list(), TODAY).liveLines.map((d) => d.channel)).toContain("tiktok");
 
+    // Ending a client in HubSpot = moving each of its deals out of Closed won (here, Cancelled).
     await portal(deps, { action: "update_company", companyId: muji.hubspotCompanyId, ppcStatus: "ended" });
     c = await byName(deps, "MUJI");
     expect(clientView(c, await deps.deals.list(), TODAY)).toMatchObject({ status: "not_active", active: false });
@@ -134,14 +163,23 @@ describe("scenario 3: pause, end and bring back", () => {
     await portal(deps, { action: "update_company", companyId: muji.hubspotCompanyId, ppcStatus: "active" });
     c = await byName(deps, "MUJI");
     expect(clientView(c, await deps.deals.list(), TODAY)).toMatchObject({ status: "active", active: true });
+    // Every deal went back to Closed won, so TikTok is active again too.
     tiktok = (await dealsOf(deps, c)).find((d) => d.channel === "tiktok")!;
-    expect(lineState(c, tiktok, { today: TODAY }).label).toBe("Paused");
+    expect(lineState(c, tiktok, { today: TODAY }).status).toBe("active");
     const history = await deps.changeLog.list({ clientIds: [c.id] });
-    expect(history.map((e) => [e.subject, e.scopeLabel, e.before, e.after])).toEqual([
-      ["MUJI", "PPC Status", "Ended", "Active"],
-      ["MUJI", "PPC Status", "Active", "Ended"],
-      ["MUJI · TikTok", "PPC Status", "Active", "Paused"],
-    ]);
+    const rows = history.map((e) => [e.subject, e.scopeLabel, e.before, e.after]);
+    expect(rows).toHaveLength(9);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        ["MUJI", "PPC Status", "Ended", "Active"],
+        ["MUJI", "PPC Status", "Active", "Ended"],
+        ["MUJI · TikTok", "PPC Status", "Active", "Paused"],
+        ["MUJI · TikTok", "PPC Status", "Paused", "Ended"],
+        ["MUJI · TikTok", "PPC Status", "Ended", "Active"],
+        ["MUJI · Meta", "PPC Status", "Active", "Ended"],
+        ["MUJI · Google Ads", "PPC Status", "Ended", "Active"],
+      ]),
+    );
   });
 
   it("AC-18: every PPC Status combination at both levels", () => {
@@ -162,6 +200,22 @@ describe("scenario 3: pause, end and bring back", () => {
         const s = lineState({ ppcStatus: cs, removedInHubspotAt: null, muteUntil: null }, { channel: "meta", ppcStatus: ds, removedInHubspotAt: null }, { today: TODAY });
         expect([s.status, s.paced, s.alerted], `${cs}/${ds}`).toEqual(want[`${cs}/${ds}`]);
       }
+  });
+
+  it("a lost, cancelled or not-yet-won deal of a company the app doesn't have is ignored; a known deal that is lost becomes Ended", async () => {
+    const { deps } = await world();
+    for (const st of ["ended", "paused"] as const) {
+      // create_company with Ended deals (Cancelled stage): an old client, never brought in.
+      await portal(deps, { action: "create_company", name: `Old client ${st}`, totalBudget: 1000, ppcStatus: st, deals: [{ channel: "Google Ads", budget: 1000, ppcStatus: "active", accountManager: "Sophie" }] });
+    }
+    const names = (await deps.clients.list()).map((c) => c.name);
+    expect(names).not.toContain("Old client ended");
+    expect(names).toContain("Old client paused"); // Paused stage: a client, kept quiet
+
+    await portal(deps, { action: "update_deal", dealId: dealOf("White & Co.", "meta"), ppcStatus: "ended" });
+    const c = await byName(deps, "White & Co.");
+    const meta = (await dealsOf(deps, c)).find((d) => d.channel === "meta")!;
+    expect(meta).toMatchObject({ ppcStatus: "ended", removedInHubspotAt: null, monthlyBudget: 6000 });
   });
 
   it("when every channel of a client is Ended, the client moves to Not active", async () => {

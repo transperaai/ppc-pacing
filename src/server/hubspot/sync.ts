@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { env } from "@/lib/env";
-import { COMPANY_PROPS, DEAL_PROPS, TEST_PIPELINE_ID, text } from "@/lib/hubspot/fields";
+import { COMPANY_PROPS, DEAL_PROPS, stageStatuses, TEST_PIPELINE_ID, text, type PipelineStage } from "@/lib/hubspot/fields";
 import { reconcile, type Snapshot } from "@/lib/hubspot/reconcile";
 import { AM_FROM_OWNER_KEY } from "@/lib/settings/catalogue";
 import { resolveSetting } from "@/lib/settings/resolve";
@@ -46,6 +46,14 @@ async function ownerNames(deps: Deps, snap: Snapshot, fromOwner: boolean, who: {
   return names;
 }
 
+/** The Performance Pipeline's stages, as statuses. The deal stage is the status (F-04). */
+async function stages(deps: Deps, who: { actorId?: string | null }) {
+  const id = await pipelineId(deps);
+  const res = await hubspot.getPipeline(deps.outbound, id, who);
+  if (res.status !== 200) throw new Error(`HubSpot answered ${res.status} to reading the Performance Pipeline's stages.`);
+  return stageStatuses(((res.body as { stages?: PipelineStage[] }).stages ?? []));
+}
+
 export async function applySnapshot(deps: Deps, snap: Snapshot, how: SyncHow, who: { actorId?: string | null } = {}) {
   const [clients, deals, stored, isTest] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.settingsStore.list(), deps.testMode()]);
   const fromOwner = resolveSetting(AM_FROM_OWNER_KEY, stored).value === true;
@@ -57,6 +65,7 @@ export async function applySnapshot(deps: Deps, snap: Snapshot, how: SyncHow, wh
     isTest,
     amFromCompanyOwner: fromOwner,
     ownerNames: await ownerNames(deps, snap, fromOwner, who),
+    stages: await stages(deps, who),
     newId: randomUUID,
     knownId: isTest
       ? (kind, hsId) =>

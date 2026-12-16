@@ -3,7 +3,7 @@
   "type": "app",
   "config": {
     "name": "Aperitif PPC Pacing",
-    "description": "Reads PPC clients (companies) and their Performance Pipeline deals for the PPC pacing tool, and writes back only Client Channel Budget, Client Total Budget and PPC Status.",
+    "description": "Reads PPC clients (companies) and their Performance Pipeline deals for the PPC pacing tool, and writes back only Client Channel Budget and Client Total Budget.",
     "distribution": "private",
     "auth": {
       "type": "static",

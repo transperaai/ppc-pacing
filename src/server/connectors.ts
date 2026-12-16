@@ -80,6 +80,9 @@ export const hubspot = {
     u.searchParams.set("associations", q.object === "companies" ? "deals" : "companies");
     return outbound.call({ service: "hubspot", method: "GET", url: u.toString(), purpose: `HubSpot: read ${q.object === "companies" ? "company" : "deal"} ${q.id}` }, who);
   },
+  /** The Performance Pipeline and its stages: the deal stage is the status (stageStatuses). */
+  getPipeline: (outbound: Outbound, id: string, who: Who = {}) =>
+    outbound.call({ service: "hubspot", method: "GET", url: `${HS}/crm/v3/pipelines/deals/${id}`, purpose: "HubSpot: read the Performance Pipeline's stages" }, who),
   /** An owner's name, for the AM when HubSpot gives an owner id. */
   getOwner: (outbound: Outbound, id: string, who: Who = {}) =>
     outbound.call({ service: "hubspot", method: "GET", url: `${HS}/crm/v3/owners/${id}`, purpose: `HubSpot: read owner ${id}` }, who),

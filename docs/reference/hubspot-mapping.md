@@ -35,25 +35,36 @@ Aperitif also has Sales, SEO, Outreach Email and HubSpot Shared Selling pipeline
 | --- | --- | --- | --- | --- | --- |
 | Deal | Deal Name | `dealname` | text (built in) | same | `DEAL_PROPS.name`: the channel deal's display name |
 | Deal | Pipeline | `pipeline` | built in | same | `DEAL_PROPS.pipeline`: only deals in the Performance Pipeline count |
-| Deal | Deal Stage | `dealstage` | built in | same | **not read** (see differences, 1) |
+| Deal | Deal Stage | `dealstage` | built in | same | `DEAL_PROPS.stage`: **the status** (see "Status comes from the deal stage" below) |
 | Deal | Performance Channel | `performance_channel` | dropdown: Google Ads, Meta Ads, LinkedIn Ads, Tiktok Ads, Other, Bing Ads, ChatGPT Ads (values = labels) | same options **plus Pinterest Ads and Reddit Ads** for the two seeded clients | `DEAL_PROPS.channel` → `parseChannel`. "Bing Ads" → Microsoft, "Tiktok Ads" → TikTok, "Other" or empty → needs setup |
 | Deal | Client Channel Budget | `client_channel_budget` | number | number | `DEAL_PROPS.budget`, monthly budget for the channel |
 | Deal | Account Manager | `account_manager` | **HubSpot user** (dropdown of owners; the value is an owner id) | HubSpot user | `DEAL_PROPS.accountManager`; owner ids are turned into names through the owners API |
-| Deal | PPC Status | `ppc_status` | **does not exist yet** | dropdown Active / Paused / Ended | `DEAL_PROPS.status` → `parseStatus`; empty counts as Active |
-| Deal | Amount | `amount` | number (the retainer, not the media budget) | left empty | not read |
+| Deal | Amount | `amount` | number: the agency retainer for the channel, **not** the media budget (confirmed by Wendlley) | left empty | **never read** (a test checks it isn't in the property list) |
 | Deal | Deal owner | `hubspot_owner_id` | HubSpot user | same | not read |
 | Company | Company name | `name` | built in | same | `COMPANY_PROPS.name` |
 | Company | Client Total Budget | `client_total_budget` | **does not exist yet** | number | `COMPANY_PROPS.totalBudget` |
-| Company | PPC Status | `ppc_status` | **does not exist yet** | dropdown Active / Paused / Ended | `COMPANY_PROPS.status` |
 | Company | Company owner | `hubspot_owner_id` | HubSpot user | same | `COMPANY_PROPS.owner` (AM when the "company owner as AM" setting is on) |
 | Company | Merged ids | `hs_merged_object_ids` | built in | same | `COMPANY_PROPS.mergedIds` |
-| Company | Status | `status` | dropdown: Signed, not yet started; Current; Project; Paused; Cancelled - Winback | copied, set to Current | not read (candidate for PPC Status, see differences, 2) |
+| Company | Status | `status` | dropdown: Signed, not yet started; Current; Project; Paused; Cancelled - Winback | copied | not read |
 
 Other Aperitif fields that hold budgets as free text and that the app does not read: on companies, Google Ads Monthly Budget (`google_ads_monthly_budget`), Monthly Meta Ads budget (`monthly_meta_ads_budget`) and Monthly media budget (`monthly_media_budget`), all single-line text. They were not copied.
 
+## Status comes from the deal stage
+
+Agreed with Joe on 15 Dec 2026: "Closed won in the performance marketing pipeline is an active client". There is no PPC Status field. The app reads the Performance Pipeline's stages (`GET /crm/v3/pipelines/deals/{id}`) and maps each one (`stageStatuses` in `src/lib/hubspot/fields.ts`):
+
+| Stage | Status in the app |
+| --- | --- |
+| Closed won (closed, 100%) | Active: paced and alerted |
+| Paused | Paused: shown, no alerts |
+| Closed lost, Cancelled, Project Complete (closed, 0%) | Ended, but only for a deal the app already has; otherwise ignored |
+| Discovery call scheduled to Contract sent (open) | Not a client yet: ignored |
+
+A company is a client when it has at least one Closed won or Paused deal. Its status follows its deals: Active if any deal is, else Paused, else Ended. Pointed at Aperitif today, that brings in the companies behind the 112 Closed won and 19 Paused deals, and leaves out the 60 lost, 53 cancelled and 11 open ones.
+
 ## Seeded data in the test account
 
-All companies: PPC Status Active, Status Current, owner Austin. All deals: Performance Pipeline, Closed won, PPC Status Active, Account Manager and owner Austin (the test account has one user, so the seed's AM names can't be reproduced as owners). Deal names follow Aperitif's `<Client> - <Channel>` pattern; Microsoft uses Aperitif's current "Bing Ads" option.
+All 8 seeded companies: Status Current, owner Austin. All their deals: Performance Pipeline, Closed won, Account Manager and owner Austin (the test account has one user, so the seed's AM names can't be reproduced as owners). Deal names follow Aperitif's `<Client> - <Channel>` pattern; Microsoft uses Aperitif's current "Bing Ads" option.
 
 | Company (id) | Client Total Budget | Channel deals (deal id): Client Channel Budget |
 | --- | --- | --- |
@@ -66,13 +77,17 @@ All companies: PPC Status Active, Status Current, owner Austin. All deals: Perfo
 | Seeded Pinterest Co. (`315740646904`) | 2,000 | Pinterest Ads (`320842476005`) 2,000 |
 | Seeded Reddit Co. (`315795901938`) | 1,500 | Reddit Ads (`320829839818`) 1,500 |
 
+Two more companies check that the stage rule leaves the right things out: **Seeded Lost Client** (`315744250354`) with a Closed lost Google Ads deal (`320828113366`), and **Seeded Prospect** (`315728062965`) with a Contract sent Meta Ads deal (`320837117407`). Neither should appear in the app.
+
+The test account briefly had PPC Status fields on deals and companies; they were archived once the deal stage was agreed as the status, so the test account matches Aperitif.
+
 The two deals Aperitif still combines (Bargain Car Rentals Meta & TikTok, Leaselab Bing & ChatGPT) are seeded already split, as the seed reference and the HubSpot change request ask.
 
 ## Where Aperitif's real setup differs from what ticket #4 assumes
 
-1. **Every Performance Pipeline deal is read, whatever its stage.** The pipeline holds 256 deals: 112 Closed won, 60 Closed lost, 53 Cancelled, 19 Paused, 11 in pre-sale stages, 1 Project Complete. The app reads only `pipeline` and `ppc_status`, and with PPC Status missing every deal counts as Active. Pointed at Aperitif today, it would pace lost, cancelled and pre-sale deals as live clients. Either PPC Status is created and filled before switching on (as the change request asks), or the app should also treat the Closed lost, Cancelled and Project Complete stages as Ended, the Paused stage as Paused, and the pre-sale stages as not yet a client. This needs a decision before go-live.
-2. **PPC Status doesn't exist yet, on deals or companies.** Aperitif does have a company dropdown `status` (Signed, not yet started; Current; Project; Paused; Cancelled - Winback) and the Paused / Cancelled deal stages. Either could stand in for PPC Status if Joe prefers not to add a field.
-3. **Client Total Budget doesn't exist yet**, and **Client Channel Budget is empty on all 256 Performance Pipeline deals**. Until they are filled, every client shows "no budget".
+1. **Status.** Ticket #4 expected a PPC Status field on deals and companies. Aperitif doesn't have one, and Joe confirmed Closed won is the signal, so the app now uses the deal stage (above). Without that change the app would have brought in all 256 Performance Pipeline deals, including lost, cancelled and pre-sale ones, as live clients.
+2. **Client Total Budget doesn't exist yet.** Until it does, every client shows no total and the "channel budgets add up" check can't run.
+3. **Client Channel Budget exists but is empty on all 256 Performance Pipeline deals.** Budgets still live in the pacing sheets. Until they're copied in, every channel shows "no budget". Amount is the retainer and is never used instead.
 4. **Performance Channel**: 87 of the 256 deals have no channel and 7 use "Other" (the Bing and ChatGPT deals). There is no Pinterest or Reddit option and no "Microsoft Ads"; Aperitif uses "Bing Ads" and "Tiktok Ads", which the app already maps. No code change is needed for the labels.
 5. **Account Manager is a HubSpot user field**, so its value is an owner id, not a name. The app already turns owner ids into names (`ownerNames` in `reconcile.ts`), so this works, but it needs the `crm.objects.owners.read` scope, which the app requests.
 6. **A few deals have two companies or none** (2 and 3). The app takes the first associated company HubSpot returns for a deal with two, and silently skips a deal with none (it is read per company). Worth a setup flag later.

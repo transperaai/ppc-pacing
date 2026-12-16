@@ -1,5 +1,4 @@
-import { PPC_STATUS_LABELS } from "@/lib/clients";
-import { COMPANY_PROPS, DEAL_PROPS, TEST_PIPELINE_ID } from "@/lib/hubspot/fields";
+import { COMPANY_PROPS, DEAL_PROPS, TEST_PIPELINE_ID, TEST_PIPELINE_STAGES, TEST_STAGE_FOR } from "@/lib/hubspot/fields";
 import { SEED, type SeedClient } from "./seed";
 
 // Test mode's fake HubSpot portal (ticket #4). It starts as the seed (every company and
@@ -31,7 +30,6 @@ export function seedCompany(c: SeedClient): PortalObject {
       [COMPANY_PROPS.name]: c.name,
       domain: c.domain,
       [COMPANY_PROPS.totalBudget]: String(c.totalBudget),
-      [COMPANY_PROPS.status]: PPC_STATUS_LABELS[c.ppcStatus],
       [COMPANY_PROPS.owner]: null,
       [COMPANY_PROPS.mergedIds]: null,
     },
@@ -50,7 +48,7 @@ export function seedDeals(c: SeedClient): PortalObject[] {
       [DEAL_PROPS.pipeline]: TEST_PIPELINE_ID,
       [DEAL_PROPS.channel]: d.performanceChannel,
       [DEAL_PROPS.budget]: d.monthlyBudget === null ? null : String(d.monthlyBudget),
-      [DEAL_PROPS.status]: PPC_STATUS_LABELS[d.ppcStatus],
+      [DEAL_PROPS.stage]: TEST_STAGE_FOR[d.ppcStatus],
       [DEAL_PROPS.accountManager]: c.accountManager,
     },
     companyId: c.hubspotCompanyId,
@@ -64,7 +62,7 @@ export const SEO_ONLY: PortalObject[] = [
   {
     type: "company",
     id: "31800000199",
-    properties: { [COMPANY_PROPS.name]: "Seeded SEO-only Co.", domain: "seeded-seo.example", [COMPANY_PROPS.totalBudget]: null, [COMPANY_PROPS.status]: null, [COMPANY_PROPS.owner]: null, [COMPANY_PROPS.mergedIds]: null },
+    properties: { [COMPANY_PROPS.name]: "Seeded SEO-only Co.", domain: "seeded-seo.example", [COMPANY_PROPS.totalBudget]: null, [COMPANY_PROPS.owner]: null, [COMPANY_PROPS.mergedIds]: null },
     companyId: null,
     deletedAt: null,
     mergedInto: null,
@@ -72,7 +70,7 @@ export const SEO_ONLY: PortalObject[] = [
   {
     type: "deal",
     id: "41900000999",
-    properties: { [DEAL_PROPS.name]: "Seeded SEO-only Co. - SEO retainer", [DEAL_PROPS.pipeline]: "seo", [DEAL_PROPS.channel]: null, [DEAL_PROPS.budget]: null, [DEAL_PROPS.status]: null, [DEAL_PROPS.accountManager]: "Sophie" },
+    properties: { [DEAL_PROPS.name]: "Seeded SEO-only Co. - SEO retainer", [DEAL_PROPS.pipeline]: "seo", [DEAL_PROPS.channel]: null, [DEAL_PROPS.budget]: null, [DEAL_PROPS.stage]: "closedwon", [DEAL_PROPS.accountManager]: "Sophie" },
     companyId: "31800000199",
     deletedAt: null,
     mergedInto: null,
@@ -149,6 +147,12 @@ export function fakeHubspotAnswer(portal: PortalObject[], req: { method: string;
       return co ? [{ from: { id: d.id }, to: [{ toObjectId: Number(co.id), associationTypes: [{ category: "HUBSPOT_DEFINED", typeId: 5, label: "Primary" }] }] }] : [];
     });
     return { status: 200, body: { status: "COMPLETE", results } };
+  }
+
+  const pipe = path.match(/^\/crm\/v3\/pipelines\/deals\/([^/]+)$/);
+  if (pipe && req.method === "GET") {
+    if (pipe[1] !== TEST_PIPELINE_ID) return NOT_FOUND;
+    return { status: 200, body: { id: TEST_PIPELINE_ID, label: "Performance Pipeline", displayOrder: 2, archived: false, stages: TEST_PIPELINE_STAGES.map((s, i) => ({ ...s, displayOrder: i, archived: false })) } };
   }
 
   const owner = path.match(/^\/crm\/v3\/owners\/(\d+)$/);
