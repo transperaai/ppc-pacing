@@ -1,7 +1,9 @@
 import { ArrowRight, Bell, Building2, History, Settings2, User } from "lucide-react";
-import { Button, Card, EmptyState, Pill, Tag, TabCount } from "@/components/ui";
+import { Card, EmptyState, Pill, Tag, TabCount, type Status } from "@/components/ui";
+import { SEVERITY_LABELS, ageOf } from "@/lib/alerts";
 import { describeChange } from "@/lib/settings/describe";
 import type { Alert, ChangeEntry, ChangeSource } from "@/server/deps";
+import { AlertActions } from "../../alerts/alert-actions";
 import styles from "./client.module.css";
 
 const TZ = "Australia/Melbourne";
@@ -14,20 +16,17 @@ const SOURCE: Record<ChangeSource, { label: string; icon: typeof User }> = {
   system: { label: "Automatic", icon: Settings2 },
 };
 const VERB: Record<ChangeEntry["action"], string> = { changed: "changed", removed: "set back to normal", restored: "restored" };
-const SOON_ALERT_ACTIONS = "Mark known and Resolve come with ticket #10 (alerts engine and Alerts log)";
-
-function openFor(iso: string, now: Date) {
-  const mins = Math.max(0, Math.round((now.getTime() - Date.parse(iso)) / 60_000));
-  const d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60);
-  return d ? `Open ${d}d ${h}h` : h ? `Open ${h}h` : `Open ${mins}m`;
-}
+const SEVERITY_TONE: Record<Alert["severity"], Status> = { critical: "critical", high: "critical", warn: "over", info: "neutral" };
+const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
 
 /**
  * The prototype's Activity tab: what is still open for the client (its open alerts), then
  * everything that has happened to it, grouped by day, newest first, with who did it, the
  * before and after, where it came from and why.
  */
-export function Activity({ name, alerts, history, now, today }: { name: string; alerts: Alert[]; history: ChangeEntry[]; now: Date; today: string }) {
+export function Activity({ name, alerts: all, history, now, today, canEdit }: { name: string; alerts: Alert[]; history: ChangeEntry[]; now: Date; today: string; canEdit: boolean }) {
+  // Open first (worst first, then oldest), then Known.
+  const alerts = [...all].sort((a, b) => (a.status === b.status ? 0 : a.status === "open" ? -1 : 1) || SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.openedAt.localeCompare(b.openedAt));
   const days: { key: string; first: string; items: ChangeEntry[] }[] = [];
   for (const e of history) {
     const k = dayKey(e.at);
@@ -46,21 +45,23 @@ export function Activity({ name, alerts, history, now, today }: { name: string; 
         ) : (
           <ul className={styles.attention}>
             {alerts.map((a) => (
-              <li key={a.ref} className={styles.attentionItem}>
+              <li key={a.ref} id={`alert-${a.ref}`} className={styles.attentionItem}>
                 <div>
                   <strong>{a.title}</strong>
                   <p className={styles.attentionDetail}>{a.detail}</p>
+                  {a.knownNote && (
+                    <p className={styles.attentionDetail}>
+                      Known: &ldquo;{a.knownNote}&rdquo; · {a.knownBy}. It stays open but isn&apos;t repeated each morning.
+                    </p>
+                  )}
                   <span className={styles.tags}>
-                    <Pill status="critical">{a.type === "no_data" ? "No data" : a.type}</Pill>
-                    <Tag>{openFor(a.openedAt, now)}</Tag>
+                    {a.status === "known" ? <Pill status="neutral">Known</Pill> : <Pill status={SEVERITY_TONE[a.severity]}>{SEVERITY_LABELS[a.severity]}</Pill>}
+                    <Tag>Open {ageOf(a.openedAt, now)}</Tag>
                     <Tag>{a.ref}</Tag>
                     {a.accountManager && <Tag icon={<Bell size={14} />}>{a.accountManager}</Tag>}
                   </span>
                 </div>
-                <span className={styles.attentionActions}>
-                  <Button variant="ghost" size="sm" disabled title={SOON_ALERT_ACTIONS}>Mark known</Button>
-                  <Button size="sm" disabled title={SOON_ALERT_ACTIONS}>Resolve</Button>
-                </span>
+                <AlertActions id={a.id} alertRef={a.ref} status={a.status as "open" | "known"} canEdit={canEdit} />
               </li>
             ))}
           </ul>

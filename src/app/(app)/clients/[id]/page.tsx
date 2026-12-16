@@ -108,7 +108,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const mergedFrom = all.filter((c) => c.mergedInto === client.id);
   const mergedInto = client.mergedInto ? all.find((c) => c.id === client.mergedInto) : null;
   const history = await deps.changeLog.list({ clientIds: [client.id, ...mergedFrom.map((c) => c.id)], limit: 100 });
-  const [mtd, openAlerts] = await Promise.all([monthToDate(deps, client.id), deps.alerts.list({ status: "open", clientId: client.id })]);
+  const [mtd, openAlerts] = await Promise.all([monthToDate(deps, client.id), deps.alerts.list({ status: ["open", "known"], clientId: client.id })]);
   const waiting = v.liveLines.filter((d) => lineState(client, d, { today, hasLinkedAccount: linked.has(d.id) }).waitingForData);
   // Ticket #9: the pacing engine's figures for this client (the same ones the board shows).
   const [world, t] = await Promise.all([pacingWorld(deps, { clientId: client.id }), clientThresholds(deps, client)]);
@@ -202,7 +202,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
         {tab === "campaigns" && (v.active ? <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
 
-        {tab === "activity" && <Activity name={client.name} alerts={openAlerts} history={history} now={deps.now()} today={today} />}
+        {tab === "activity" && <Activity name={client.name} alerts={openAlerts} history={history} now={deps.now()} today={today} canEdit={can(user.role, "alerts.write")} />}
 
         {tab === "plan" && <>
         {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} linked={linked} pacing={pacing} changes={world.changes} trend={trend} />}

@@ -1,0 +1,226 @@
+import Link from "next/link";
+import { BellRing } from "lucide-react";
+import {
+  Card,
+  ChannelIcon,
+  Count,
+  EmptyState,
+  FilterForm,
+  LinkTabs,
+  PageHeader,
+  Pill,
+  SearchField,
+  Segmented,
+  Select,
+  StatusDot,
+  SubText,
+  Table,
+  TabCount,
+  Tag,
+  Toolbar,
+  buttonClass,
+  type Status,
+} from "@/components/ui";
+import { CHANNEL_ICON } from "@/components/channel-icon-map";
+import { ROUTE_LABELS, SEVERITY_LABELS, ageOf, alertTypeName, type AlertRouteKey } from "@/lib/alerts";
+import { can } from "@/lib/auth/permissions";
+import { CHANNEL_LABELS, type Channel } from "@/lib/clients";
+import { formatWhen } from "@/lib/format";
+import type { Alert, AlertStatus } from "@/server/deps";
+import { pageUserWith } from "@/server/page-access";
+import { supabaseDeps } from "@/server/supabase-deps";
+import { AlertActions } from "./alert-actions";
+import { ClickRow } from "./alert-row";
+import styles from "./alerts.module.css";
+
+type Tab = AlertStatus;
+type Params = { tab?: string; who?: string; type?: string; ch?: string; route?: string; q?: string };
+
+const TABS: { key: Tab; label: string }[] = [
+  { key: "open", label: "Open" },
+  { key: "known", label: "Known" },
+  { key: "closed", label: "Closed" },
+];
+const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
+const DOT: Record<Alert["severity"], Status> = { critical: "critical", high: "critical", warn: "over", info: "neutral" };
+
+/** Where a row goes: the client's Activity tab at this alert, or Clients & accounts for an unmapped account. */
+const hrefFor = (a: Alert) => (a.clientId ? `/clients/${a.clientId}?tab=activity#alert-${a.ref}` : "/clients/accounts");
+
+/**
+ * The Alerts log, laid out as the prototype's: Open / Known / Closed tabs with counts and
+ * Mine / All AMs on the right, then the type, channel and "sent" filters with the count and
+ * search, then one row per alert (client and AM, the alert with its reference, how it was
+ * sent and for how long it's been open, Mark known and Resolve). A row opens the client's
+ * Activity tab.
+ */
+export default async function AlertsLogPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const user = await pageUserWith("board.view");
+  const p = await searchParams;
+  const deps = await supabaseDeps();
+  const [all, clients] = await Promise.all([deps.alerts.list(), deps.clients.list()]);
+  const now = deps.now();
+  const canEdit = can(user.role, "alerts.write");
+  const tab: Tab = TABS.some((t) => t.key === p.tab) ? (p.tab as Tab) : "open";
+  const who = p.who === "mine" ? "mine" : "all";
+  const clientName = new Map(clients.map((c) => [c.id, c.name]));
+
+  // Mine: alerts for clients whose AM is me (by name, or first name, as HubSpot names AMs).
+  const me = (user.name ?? "").trim().toLowerCase();
+  const isMine = (a: Alert) => !!me && !!a.accountManager && [me, me.split(" ")[0]].includes(a.accountManager.trim().toLowerCase());
+  const q = (p.q ?? "").trim().toLowerCase();
+  const narrowed = all.filter(
+    (a) =>
+      (who === "all" || isMine(a)) &&
+      (!p.type || a.type === p.type) &&
+      (!p.ch || a.channel === p.ch) &&
+      (!q || `${a.clientId ? clientName.get(a.clientId) : a.title} ${a.ref} ${alertTypeName(a.type)}`.toLowerCase().includes(q)),
+  );
+  const list = narrowed
+    .filter((a) => a.status === tab && (tab === "closed" || !p.route || a.route === p.route))
+    .sort((a, b) =>
+      tab === "closed"
+        ? (b.closedAt ?? "").localeCompare(a.closedAt ?? "")
+        : SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.openedAt.localeCompare(b.openedAt),
+    );
+
+  const types = [...new Set(all.map((a) => a.type))].sort((a, b) => alertTypeName(a).localeCompare(alertTypeName(b)));
+  const channels = [...new Set(all.map((a) => a.channel).filter((c): c is string => !!c))] as Channel[];
+  const keep = { who: who === "mine" ? "mine" : undefined, type: p.type, ch: p.ch, route: p.route, q: p.q };
+  const href = (over: Record<string, string | undefined>) => {
+    const s = new URLSearchParams(Object.entries({ tab: tab === "open" ? undefined : tab, ...keep, ...over }).filter(([, v]) => v) as [string, string][]);
+    return `/alerts${s.size ? `?${s}` : ""}`;
+  };
+
+  return (
+    <>
+      <PageHeader title="Alerts log" description="Every alert with its reference ID. Open, known and closed." />
+      <div className={styles.bar}>
+        <LinkTabs
+          label="Alerts"
+          tabs={TABS.map((t) => ({
+            href: href({ tab: t.key === "open" ? undefined : t.key }),
+            label: <>{t.label} <TabCount>{narrowed.filter((a) => a.status === t.key).length}</TabCount></>,
+            current: t.key === tab,
+          }))}
+        />
+        <Segmented
+          label="Whose alerts"
+          items={[
+            { label: "Mine", current: who === "mine", href: href({ who: "mine" }) },
+            { label: "All AMs", current: who === "all", href: href({ who: undefined }) },
+          ]}
+        />
+      </div>
+      <FilterForm action="/alerts" keep={{ tab: tab === "open" ? undefined : tab, who: keep.who }}>
+        <Toolbar
+          className={styles.toolbar}
+          start={
+            <>
+              <Select name="type" defaultValue={p.type ?? ""} aria-label="Alert type" className={styles.select}>
+                <option value="">All alert types</option>
+                {types.map((t) => <option key={t} value={t}>{alertTypeName(t)}</option>)}
+              </Select>
+              <Select name="ch" defaultValue={p.ch ?? ""} aria-label="Channel" className={styles.select}>
+                <option value="">All channels</option>
+                {channels.map((c) => <option key={c} value={c}>{CHANNEL_LABELS[c] ?? c}</option>)}
+              </Select>
+              {tab !== "closed" && (
+                <Select name="route" defaultValue={p.route ?? ""} aria-label="How it was sent" className={styles.select}>
+                  <option value="">Sent any way</option>
+                  {(Object.keys(ROUTE_LABELS) as AlertRouteKey[]).map((r) => <option key={r} value={r}>{ROUTE_LABELS[r]}</option>)}
+                </Select>
+              )}
+            </>
+          }
+          end={
+            <>
+              <Count>{list.length} alert{list.length === 1 ? "" : "s"}</Count>
+              <SearchField name="q" defaultValue={p.q ?? ""} placeholder="Search client or ref" aria-label="Search client or reference" />
+            </>
+          }
+        />
+      </FilterForm>
+      <Card padded={false}>
+        {list.length === 0 ? (
+          <EmptyState icon={<BellRing size={22} />} title={tab === "open" ? "No open alerts match" : tab === "known" ? "Nothing marked as known" : "No closed alerts match"}>
+            {tab === "open"
+              ? "Alerts open here after the morning load, one per problem, and close themselves when it's fixed."
+              : tab === "known"
+                ? "An alert marked known stays open with its note, but stops repeating each morning."
+                : "Alerts close here when a load finds the problem fixed, or when someone resolves them."}
+          </EmptyState>
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <th className={styles.dot}><span className="sr-only">Severity</span></th>
+                <th>Client</th>
+                <th>Alert</th>
+                <th>{tab === "closed" ? "Opened" : "Sent"}</th>
+                <th className={styles.actions}>{tab === "closed" ? "Closed" : <span className="sr-only">Actions</span>}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((a) => {
+                const name = a.clientId ? (clientName.get(a.clientId) ?? "Client") : "Unmapped account";
+                const ch = a.channel as Channel | null;
+                return (
+                  <ClickRow key={a.id} href={hrefFor(a)} label={a.clientId ? `Open ${name}` : "Open Clients & accounts"} className={styles.row}>
+                    <td className={styles.dot}>
+                      <span title={SEVERITY_LABELS[a.severity]}><StatusDot status={DOT[a.severity]} /></span>
+                    </td>
+                    <td className={styles.client}>
+                      {a.clientId ? <Link href={hrefFor(a)}>{name}</Link> : <strong>{name}</strong>}
+                      <SubText>{a.accountManager ?? "Unassigned"}</SubText>
+                    </td>
+                    <td>
+                      <span className={styles.name}>
+                        {ch && CHANNEL_ICON[ch] && <ChannelIcon channel={CHANNEL_ICON[ch]} size={18} label={CHANNEL_LABELS[ch]} />}
+                        <strong>{alertTypeName(a.type)}</strong>
+                        <Tag>{a.ref}</Tag>
+                        {a.severity === "critical" && <Pill status="critical" dot={false}>Critical</Pill>}
+                      </span>
+                      <SubText className={styles.detail}>{a.detail}</SubText>
+                      {a.knownNote && (
+                        <span className={`${styles.known} ${styles.detail}`}>
+                          Known: <q>{a.knownNote}</q> · {a.knownBy}
+                        </span>
+                      )}
+                    </td>
+                    {tab === "closed" ? (
+                      <>
+                        <td className={styles.sent}>
+                          Open {formatWhen(a.openedAt)}
+                          <SubText>{ROUTE_LABELS[a.route]}</SubText>
+                        </td>
+                        <td className={styles.actions} title={a.closedReason ?? undefined}>
+                          {formatWhen(a.closedAt)}
+                          <SubText>{a.closedBy ? `Resolved by ${a.closedBy}` : "Cleared on a load"}</SubText>
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td className={styles.sent}>
+                          {ROUTE_LABELS[a.route]}
+                          <SubText>{a.status === "known" ? `Known ${ageOf(a.knownAt ?? a.openedAt, now)} ago · not repeated` : `${ageOf(a.openedAt, now)} open`}</SubText>
+                        </td>
+                        <td className={styles.actions}>
+                          {a.type === "unmapped" ? (
+                            <Link href="/clients/accounts" className={buttonClass("secondary", "sm")}>Link account</Link>
+                          ) : (
+                            <AlertActions id={a.id} alertRef={a.ref} status={a.status as "open" | "known"} canEdit={canEdit} />
+                          )}
+                        </td>
+                      </>
+                    )}
+                  </ClickRow>
+                );
+              })}
+            </tbody>
+          </Table>
+        )}
+      </Card>
+    </>
+  );
+}

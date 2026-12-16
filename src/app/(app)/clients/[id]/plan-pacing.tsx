@@ -48,7 +48,7 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
 
   return (
     <>
-      {alerts.map((a) => (
+      {alerts.filter((a) => a.type === "no_data").map((a) => (
         <Notice key={a.ref} tone="critical" role="alert">
           <strong>{a.ref} · {a.title}</strong> · opened {formatWhen(a.openedAt)}{a.accountManager ? ` · ${a.accountManager} tagged` : ""}. {a.detail}
         </Notice>
