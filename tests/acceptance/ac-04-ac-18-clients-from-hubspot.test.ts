@@ -66,6 +66,7 @@ describe("scenario 1: a new client arrives from HubSpot on its own", () => {
     expect(Date.now() - started).toBeLessThan(60_000);
 
     const c = await byName(deps, "Aussie Buckets");
+    expect(c.id).toBe(aussie.id); // the seed's fixed id comes back, so later scenarios give the same numbers
     expect(c).toMatchObject({ totalBudget: 10000, accountManager: "Shrishti", ppcStatus: "active", hubspotCompanyId: aussie.hubspotCompanyId });
     expect(c.channels.sort()).toEqual(["google_ads", "meta", "microsoft"]);
     const deals = await dealsOf(deps, c);

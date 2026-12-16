@@ -56,6 +56,8 @@ export type ReconcileInput = {
   /** HubSpot owner id → name, for owner fields and Account Manager values that are owner ids. */
   ownerNames: Record<string, string>;
   newId: () => string;
+  /** Test mode: the seed's fixed id for a HubSpot company or deal, so a seeded client re-created in the fake portal gets its seed id back. */
+  knownId?: (kind: "company" | "deal", hubspotId: string) => string | undefined;
 };
 
 const money = (n: number | null | undefined) => (n === null || n === undefined ? null : n);
@@ -144,7 +146,7 @@ export function reconcile(input: ReconcileInput): SyncPlan {
     const status = parseStatus(p[COMPANY_PROPS.status]);
     if (!client) {
       client = {
-        id: input.newId(),
+        id: input.knownId?.("company", co.id) ?? input.newId(),
         name,
         sizeBand: null,
         channels: [],
@@ -189,7 +191,7 @@ export function reconcile(input: ReconcileInput): SyncPlan {
       };
       let deal = dealByHs.get(hd.id);
       if (!deal) {
-        deal = { id: input.newId(), clientId: client.id, hubspotDealId: hd.id, isTest: input.isTest, removedInHubspotAt: null, removedReason: null, ...next };
+        deal = { id: input.knownId?.("deal", hd.id) ?? input.newId(), clientId: client.id, hubspotDealId: hd.id, isTest: input.isTest, removedInHubspotAt: null, removedReason: null, ...next };
         deals.set(deal.id, deal);
         dealByHs.set(hd.id, deal);
         touchedDeals.add(deal.id);

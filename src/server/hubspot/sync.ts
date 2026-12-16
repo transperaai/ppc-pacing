@@ -4,6 +4,7 @@ import { COMPANY_PROPS, DEAL_PROPS, TEST_PIPELINE_ID, text } from "@/lib/hubspot
 import { reconcile, type Snapshot } from "@/lib/hubspot/reconcile";
 import { AM_FROM_OWNER_KEY } from "@/lib/settings/catalogue";
 import { resolveSetting } from "@/lib/settings/resolve";
+import { SEED } from "@/lib/test-mode/seed";
 import { hubspot } from "../connectors";
 import type { Deps, Run } from "../deps";
 import { recordRun } from "../runs/record-run";
@@ -57,6 +58,12 @@ export async function applySnapshot(deps: Deps, snap: Snapshot, how: SyncHow, wh
     amFromCompanyOwner: fromOwner,
     ownerNames: await ownerNames(deps, snap, fromOwner, who),
     newId: randomUUID,
+    knownId: isTest
+      ? (kind, hsId) =>
+          kind === "company"
+            ? SEED.find((c) => c.hubspotCompanyId === hsId)?.id
+            : SEED.flatMap((c) => c.deals).find((d) => d.hubspotDealId === hsId)?.id
+      : undefined,
   });
   if (plan.clients.length || plan.deals.length || plan.changes.length) await deps.hubspotSync.apply(plan, SYNC_REASON[how]);
   return plan;

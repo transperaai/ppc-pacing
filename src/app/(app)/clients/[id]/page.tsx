@@ -56,7 +56,9 @@ function Lines({ client, lines, today }: { client: Client; lines: ChannelDeal[];
                         ? client.ppcStatus === "paused" ? "Client is Paused: shown, no alerts" : "Shown, no alerts"
                         : s.status === "ended"
                           ? "Not paced, history kept"
-                          : s.alerted ? "Paced and alerted" : "Paced, alerts muted"}
+                          : s.waitingForData
+                            ? s.alerted ? "Paced and alerted once data arrives" : "Paced once data arrives; alerts muted"
+                            : s.alerted ? "Paced and alerted" : "Paced, alerts muted"}
                 </SubText>
               </td>
             </tr>
@@ -172,7 +174,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
                 {history.map((e) => (
                   <tr key={e.id}>
                     <td style={{ whiteSpace: "nowrap" }}>{formatWhen(e.at)}</td>
-                    <td>{e.actorName}<SubText>{e.source === "hubspot" ? "HubSpot" : e.source === "app" ? "App" : "System"}</SubText></td>
+                    <td>{e.actorName}{e.source === "app" && <SubText>In the app</SubText>}</td>
                     <td>{e.subject}<SubText>{e.scopeLabel}</SubText></td>
                     <td>{describeChange(e, e.before)} → <strong>{describeChange(e, e.after)}</strong></td>
                     <td>{e.reason}</td>

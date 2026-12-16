@@ -6,7 +6,7 @@
 .row td { vertical-align: top; }
 .name { color: var(--ink); font-weight: 600; text-decoration: none; }
 .name:hover { color: var(--brand-ink); text-decoration: underline; }
-.channels { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.channels { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 300px; }
 .channel { display: inline-flex; align-items: center; gap: var(--space-1); }
 .paused { font: var(--text-small); color: var(--under-ink); }
 .stack { display: flex; flex-direction: column; gap: var(--space-5); }
