@@ -22,6 +22,12 @@ export const env = {
   },
   /** Emails made Admin on their first sign-in, so the first Admin can get in. */
   bootstrapAdminEmails: () => list(process.env.BOOTSTRAP_ADMIN_EMAILS),
+  /** The Performance Pipeline's id in Aperitif's HubSpot (Settings > Objects > Deals > Pipelines). */
+  hubspotPipelineId: () => process.env.HUBSPOT_PERFORMANCE_PIPELINE_ID || undefined,
+  /** The HubSpot app's client secret: checks that a webhook really came from HubSpot. */
+  hubspotClientSecret: () => process.env.HUBSPOT_CLIENT_SECRET || undefined,
+  /** Vercel sends this with its scheduled calls (the 15-minute check). */
+  cronSecret: () => process.env.CRON_SECRET || undefined,
   /** Live credentials for the connected tools. Only the HTTP layer reads them, and never in test mode. */
   connectorCredentials: () => ({
     hubspot: process.env.HUBSPOT_ACCESS_TOKEN || undefined,

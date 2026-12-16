@@ -1,0 +1,3 @@
+{
+  "crons": [{ "path": "/api/cron/hubspot-check", "schedule": "*/15 * * * *" }]
+}

@@ -2,6 +2,13 @@ import { can, type Action } from "@/lib/auth/permissions";
 import type { AppUser, Deps } from "./deps";
 
 export const GUARDED = Symbol.for("ppc-pacing.guarded-action");
+/** Endpoints called by another system, not a person: they check a signature or secret instead of a role. */
+export const SIGNED = Symbol.for("ppc-pacing.signed-endpoint");
+
+/** Mark a machine-to-machine endpoint (HubSpot webhook, Vercel schedule) with what it checks. */
+export function signed<T extends (...a: never[]) => unknown>(check: string, fn: T): T & { [SIGNED]: string } {
+  return Object.assign(fn, { [SIGNED]: check });
+}
 
 export type Params = Record<string, string>;
 export type Handler = (req: Request, ctx: { user: AppUser; deps: Deps; params: Params }) => Promise<Response>;
