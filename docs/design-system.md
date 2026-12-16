@@ -27,6 +27,7 @@ Rules:
 - Leave out a prototype control whose feature belongs to a later ticket. Don't fake it. The PR lists it under "Not there yet".
 - Any other difference from the prototype's layout is a **departure**. List it in the PR under "Departures from the prototype", with the reason, for Austin to approve before merge. That includes a place where this doc's rules and the prototype disagree.
 - The PR shows every screen it builds or changes next to the prototype screen (`side-by-side.py` in the screens folder makes the pair).
+- **Exception: System health.** The prototype's System health page was filler (Austin, 16 Dec 2026). Don't match it; ticket #23 designs that page from the build, in the kit.
 - The prototype's own notes win on what's prototype-only: Slack preview, Prototype notes, the role switcher, "Viewing as" and Reset demo data are not app screens.
 
 ## The feel

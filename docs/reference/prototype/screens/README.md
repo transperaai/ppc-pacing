@@ -22,7 +22,7 @@ python3 docs/reference/prototype/screens/side-by-side.py /tmp/app-team.png team 
 | Team (`/team`) | `team.png` | `43-team.js` | #1, #22 |
 | Clients (`/clients`) | `clients.png`, `clients-ad-accounts.png`, `clients-budget-import.png` | `46-clients.js`, `47-new-client.js`, `49-archive.js` | #4 (Ad accounts: #8; import: #26) |
 | Client page (`/clients/[id]`) | `client-plan-and-pacing.png`, `client-campaigns.png`, `client-kpis.png`, `client-activity.png`, `client-settings.png` | `07-client.js`, `28-client-tabs.js` … `33`, `34-flight-planner.js`, `35-edit-budget.js` | #4, #9, #13, #16, #17, #19, #22 |
-| System health (`/system-health`) | `system-health.png` | `16-health-notes.js` (old design: the prototype marks it "to be redesigned") | #23 |
+| System health (`/system-health`) | `system-health.png` (filler: **don't match**) | `16-health-notes.js` | #23 designs it from the build (Austin, 16 Dec 2026) |
 
 What every screen takes from its shot: the page header (context line, title, description, actions on the right), the order of the blocks down the page, which controls sit in the toolbar and on which side, the tabs and their counts, the table columns in order and what each cell holds, the row's action at the end, and which pop-ups exist. What it never takes: the prototype's colours, fonts, icon set or CSS.
 
