@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { Building2, Search } from "lucide-react";
-import { Button, Card, Collapsible, EmptyState, Input, LinkTabs, PageHeader, Select, SubText, Table, Tag } from "@/components/ui";
+import { Building2 } from "lucide-react";
+import { buttonClass, Card, Collapsible, Count, EmptyState, FilterForm, LinkTabs, PageHeader, SearchField, Segmented, Select, SubText, Table, TabCount, tableStyles, Tag, Toolbar } from "@/components/ui";
 import { ChannelMark, ClientPill, isMine, LinePill, money, shortDate } from "@/components/client-bits";
 import { agencyToday, clientView, lineState } from "@/lib/client-state";
-import { CHANNEL_LABELS, REMOVED_REASON_LABELS } from "@/lib/clients";
+import { CHANNEL_LABELS, REMOVED_REASON_LABELS, SIZE_BAND_LABELS } from "@/lib/clients";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
 import styles from "./clients.module.css";
@@ -58,34 +58,42 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader
         title="Clients"
-        description={`Every client comes from HubSpot: a company with deals in the Performance Pipeline, one deal per channel. Change a client in HubSpot and it shows here within a minute.${testMode ? " Test mode: these come from the fake HubSpot portal." : ""}`}
+        description={`Who looks after each client, and its channels. Every client comes from HubSpot.${testMode ? " Test mode: from the fake HubSpot portal." : ""}`}
       />
-      <div className={styles.filters}>
-        <LinkTabs
-          label="Whose clients"
-          tabs={[
-            { href: href({ who: "" }), label: "All", current: who === "all" },
-            { href: href({ who: "mine" }), label: "Mine", current: who === "mine" },
-          ]}
+      <LinkTabs label="Clients and accounts" tabs={[{ href: "/clients", label: <>Clients <TabCount>{live.length}</TabCount></>, current: true }]} />
+      <FilterForm action="/clients" keep={{ who: who === "mine" ? "mine" : undefined }}>
+        <Toolbar
+          className={styles.toolbar}
+          start={
+            <>
+              <Segmented
+                label="Whose clients"
+                items={[
+                  { href: href({ who: "mine" }), label: "Mine", current: who === "mine" },
+                  { href: href({ who: "" }), label: "All AMs", current: who === "all" },
+                ]}
+              />
+              <Select name="status" defaultValue={status} aria-label="Status" className={styles.select}>
+                {STATUS_FILTERS.map(([v, l]) => (
+                  <option key={v} value={v}>{l}</option>
+                ))}
+              </Select>
+            </>
+          }
+          end={
+            <>
+              <Count>{shown.length} client{shown.length === 1 ? "" : "s"}</Count>
+              <SearchField name="q" placeholder="Search clients" aria-label="Search clients" defaultValue={p.q ?? ""} />
+            </>
+          }
         />
-        <form className={styles.search} action="/clients">
-          {who === "mine" && <input type="hidden" name="who" value="mine" />}
-          <Select name="status" defaultValue={status} aria-label="Status" size="sm">
-            {STATUS_FILTERS.map(([v, l]) => (
-              <option key={v} value={v}>{l}</option>
-            ))}
-          </Select>
-          <Input name="q" type="search" placeholder="Search clients" aria-label="Search clients" defaultValue={p.q ?? ""} size="sm" />
-          <Button type="submit" size="sm" icon={<Search size={14} />}>Filter</Button>
-        </form>
-        <span className={styles.count}>{shown.length} client{shown.length === 1 ? "" : "s"}</span>
-      </div>
+      </FilterForm>
 
       <Card padded={false}>
         {shown.length === 0 ? (
           <EmptyState icon={<Building2 size={22} />} title={clients.length ? "No clients match" : "No clients yet"}>
             {clients.length
-              ? "Try All, Any status or a shorter search."
+              ? "Try All AMs, Any status or a shorter search."
               : testMode
                 ? "Reset the seed on System health, or add a company on Test HubSpot."
                 : "They arrive from HubSpot once it is connected: a company with at least one Performance Pipeline deal."}
@@ -97,15 +105,42 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                 <th>Client</th>
                 <th>Account manager</th>
                 <th>Status</th>
-                <th>Channels</th>
+                <th>Size band</th>
+                <th><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
               {shown.map(({ c, v }) => (
-                <tr key={c.id} className={styles.row}>
+                <tr key={c.id}>
                   <td>
-                    <Link href={`/clients/${c.id}`} className={styles.name}>{c.name}</Link>
-                    <SubText>{money(c.totalBudget)} a month</SubText>
+                    <span className={styles.nameLine}>
+                      <Link href={`/clients/${c.id}`} className={styles.name}>{c.name}</Link>
+                      <span className={styles.marks}>
+                        {v.liveLines
+                          .filter((d) => d.channel)
+                          .sort((a, b) => (b.monthlyBudget ?? 0) - (a.monthlyBudget ?? 0))
+                          .map((d) => {
+                            const st = lineState(c, d, { today, hasLinkedAccount: linked.has(d.id) });
+                            return (
+                              <span key={d.id} className={st.status === "paused" ? styles.markPaused : undefined} title={`${CHANNEL_LABELS[d.channel!]}: ${money(d.monthlyBudget)} a month, ${st.label}`}>
+                                <ChannelMark channel={d.channel!} size={16} />
+                              </span>
+                            );
+                          })}
+                      </span>
+                      {v.needsSetup > 0 && (
+                        <Tag tone="warn" title="Performance Channel is empty or Other in HubSpot, so this deal isn't paced.">
+                          {v.needsSetup} needs setup
+                        </Tag>
+                      )}
+                    </span>
+                    <SubText>
+                      {money(c.totalBudget)} a month
+                      {(() => {
+                        const paused = v.liveLines.filter((d) => d.channel && lineState(c, d, { today, hasLinkedAccount: linked.has(d.id) }).status === "paused").map((d) => CHANNEL_LABELS[d.channel!]);
+                        return paused.length ? ` · ${paused.join(", ")} paused` : "";
+                      })()}
+                    </SubText>
                   </td>
                   <td>{c.accountManager ?? <SubText>None in HubSpot</SubText>}</td>
                   <td>
@@ -113,25 +148,10 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                     {v.muted && c.muteUntil && <SubText>Alerts muted to {shortDate(c.muteUntil)}</SubText>}
                   </td>
                   <td>
-                    <div className={styles.channels}>
-                      {v.liveLines
-                        .filter((d) => d.channel)
-                        .sort((a, b) => (b.monthlyBudget ?? 0) - (a.monthlyBudget ?? 0))
-                        .map((d) => {
-                          const s = lineState(c, d, { today, hasLinkedAccount: linked.has(d.id) });
-                          return (
-                            <Tag key={d.id} title={`${d.dealName}: ${money(d.monthlyBudget)} a month, ${s.label}`} icon={<ChannelMark channel={d.channel!} />}>
-                              {CHANNEL_LABELS[d.channel!]}
-                              {s.status === "paused" && <span className={styles.paused}> · Paused</span>}
-                            </Tag>
-                          );
-                        })}
-                      {v.needsSetup > 0 && (
-                        <Tag tone="warn" title="Performance Channel is empty or Other in HubSpot, so this deal isn't paced.">
-                          {v.needsSetup} needs setup
-                        </Tag>
-                      )}
-                    </div>
+                    {c.sizeBand ? SIZE_BAND_LABELS[c.sizeBand] : <SubText>Not set</SubText>}
+                  </td>
+                  <td className={tableStyles.actions}>
+                    <Link href={`/clients/${c.id}`} className={buttonClass("secondary", "sm")}>View</Link>
                   </td>
                 </tr>
               ))}
@@ -141,6 +161,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       </Card>
 
       {(notActiveClients.length > 0 || endedLines.length > 0) && (
+        <div className={styles.after}>
         <Collapsible
           title="Not active"
           count={notActiveClients.length + endedLines.length}
@@ -186,6 +207,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
             </tbody>
           </Table>
         </Collapsible>
+        </div>
       )}
     </>
   );

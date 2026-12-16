@@ -1,17 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Check } from "lucide-react";
-import { Card, Collapsible, DetailList, EmptyState, Notice, PageHeader, SubText, Table, tableStyles } from "@/components/ui";
+import { CalendarRange, Check, History, LayoutGrid, Pencil, Settings2, Target } from "lucide-react";
+import { Button, Card, Collapsible, DetailList, EmptyState, LinkTabs, Notice, PageHeader, Pending, Pill, StatTile, SubText, Table, TabCount, tableStyles } from "@/components/ui";
 import { ChannelMark, ClientPill, LinePill, money, shortDate } from "@/components/client-bits";
 import { can } from "@/lib/auth/permissions";
 import { agencyToday, clientView, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, PPC_STATUS_LABELS, REMOVED_REASON_LABELS, SIZE_BAND_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
-import { formatWhen } from "@/lib/format";
-import { describeChange } from "@/lib/settings/describe";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
 import styles from "../clients.module.css";
-import { AdFigures } from "./ad-figures";
+import { monthToDate } from "./ad-figures";
+import { Activity } from "./activity";
+import { Campaigns } from "./campaigns";
+import { PlanPacing, SOON } from "./plan-pacing";
 import { MuteDialog } from "./mute-dialog";
 
 function Lines({ client, lines, today, linked }: { client: Client; lines: ChannelDeal[]; today: string; linked: Set<string> }) {
@@ -71,9 +72,25 @@ function Lines({ client, lines, today, linked }: { client: Client; lines: Channe
 }
 
 /** One client (F-01, F-04, F-05): what HubSpot holds for it, how each channel is treated, and its history. */
-export default async function ClientPage({ params }: { params: Promise<{ id: string }> }) {
+const TABS = [
+  { id: "plan", label: "Plan & pacing", icon: CalendarRange },
+  { id: "campaigns", label: "Campaigns", icon: LayoutGrid },
+  { id: "kpis", label: "KPIs", icon: Target, soon: "The KPIs tab comes with ticket #17 (KPI alerts and targets)" },
+  { id: "activity", label: "Activity", icon: History },
+  { id: "settings", label: "Settings", icon: Settings2, soon: "The client's Settings tab comes with ticket #22 (Settings and Team screens)" },
+] as const;
+
+/**
+ * Laid out as the prototype's client page: breadcrumb and title with its status, pace and open
+ * alerts; the AM, band and HubSpot record under it; Mute alerts, Flight planner and Edit budget
+ * on the right; the four headline figures; then the five tabs in one card. Figures and tabs a
+ * later ticket builds show a dashed placeholder naming it.
+ */
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string }> }) {
   const user = await pageUserWith("board.view");
   const { id } = await params;
+  const { tab: asked, ch } = await searchParams;
+  const tab = TABS.find((t) => t.id === asked && !("soon" in t))?.id ?? "plan";
   const deps = await supabaseDeps();
   const [client, all, deals, links] = await Promise.all([deps.clients.get(id), deps.clients.list(), deps.deals.list(), deps.linkedAccounts.list()]);
   const linked = new Set(links.map((l) => l.dealId));
@@ -83,19 +100,35 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   const mergedFrom = all.filter((c) => c.mergedInto === client.id);
   const mergedInto = client.mergedInto ? all.find((c) => c.id === client.mergedInto) : null;
   const history = await deps.changeLog.list({ clientIds: [client.id, ...mergedFrom.map((c) => c.id)], limit: 100 });
+  const [mtd, openAlerts] = await Promise.all([monthToDate(deps, client.id), deps.alerts.list({ status: "open", clientId: client.id })]);
   const waiting = v.liveLines.filter((d) => lineState(client, d, { today, hasLinkedAccount: linked.has(d.id) }).waitingForData);
 
+  const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
   return (
     <>
       <PageHeader
-        eyebrow={<Link href="/clients">Clients</Link>}
+        eyebrow={<><Link href="/">Pacing board</Link> / {client.name}</>}
         title={
           <span className={styles.headerPills}>
             {client.name} <ClientPill view={v} />
+            {v.active && <Pending title={SOON.pace}>Pace</Pending>}
+            {openAlerts.length > 0 && (
+              <Link href={`/clients/${client.id}?tab=activity`} className={styles.alertLink}>
+                <Pill status="critical">{openAlerts.length} open alert{openAlerts.length === 1 ? "" : "s"}</Pill>
+              </Link>
+            )}
           </span>
         }
-        description={`${client.accountManager ?? "No AM in HubSpot"} · ${money(client.totalBudget)} a month in HubSpot`}
-        actions={can(user.role, "clients.write") && v.active ? <MuteDialog clientId={client.id} name={client.name} current={client.muteUntil ?? null} today={today} /> : undefined}
+        description={`${client.accountManager ?? "No AM in HubSpot"} · ${client.sizeBand ? `${SIZE_BAND_LABELS[client.sizeBand]} band` : "No size band"} · HubSpot #${client.hubspotCompanyId ?? "—"}`}
+        actions={
+          v.active ? (
+            <>
+              {can(user.role, "clients.write") && <MuteDialog clientId={client.id} name={client.name} current={client.muteUntil ?? null} today={today} />}
+              <Button icon={<CalendarRange size={16} />} disabled title="The Flight planner comes with ticket #16 (flights: Extras and month rollover)">Flight planner</Button>
+              <Button variant="primary" icon={<Pencil size={16} />} disabled title={SOON.editBudget}>Edit budget</Button>
+            </>
+          ) : undefined
+        }
       />
       <div className={styles.stack}>
         {!v.active && (
@@ -110,9 +143,42 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         )}
         {v.muted && client.muteUntil && <Notice tone="info">Alerts are muted until {shortDate(client.muteUntil)} (set in the app). Pacing carries on.</Notice>}
 
-        {v.active && <AdFigures deps={deps} client={client} deals={v.liveLines} />}
+        <div className={styles.summaryTiles}>
+          <StatTile
+            label="Spent / budget"
+            value={<>{mtd.spent !== null ? money(Math.round(mtd.spent)) : "—"} <span className={styles.of}>/ {money(client.totalBudget)}</span></>}
+            note={mtd.to ? `Month to date, to ${shortDay(mtd.to)}` : "Waiting for data"}
+          />
+          <StatTile label="Overall pace" value={<Pending title={SOON.pace}>Pace</Pending>} note={<Pending title={SOON.plan}>Expected by today</Pending>} />
+          <StatTile label="Month-end forecast" value={<Pending title={SOON.forecast}>Forecast</Pending>} note={`of ${money(client.totalBudget)}`} />
+          <StatTile label="Main KPI" value={<Pending title={SOON.kpis}>Main KPI</Pending>} note={<Pending title={SOON.kpis}>Target</Pending>} />
+        </div>
 
-        <div className={styles.grid}>
+        <Card padded={false} className={styles.tabCard}>
+        <LinkTabs
+          label="Client sections"
+          tabs={TABS.map((t) => {
+            const Icon = t.icon;
+            return {
+              href: t.id === "plan" ? `/clients/${client.id}` : `/clients/${client.id}?tab=${t.id}`,
+              label: <><Icon size={16} aria-hidden="true" />{t.label}{t.id === "activity" && openAlerts.length > 0 && <TabCount tone="warn">{openAlerts.length}</TabCount>}</>,
+              current: t.id === tab,
+              disabled: "soon" in t,
+              title: "soon" in t ? t.soon : undefined,
+            };
+          })}
+        />
+        <div className={styles.tabBody}>
+
+        {tab === "campaigns" && (v.active ? <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
+
+        {tab === "activity" && <Activity name={client.name} alerts={openAlerts} history={history} now={deps.now()} today={today} />}
+
+        {tab === "plan" && <>
+        {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} />}
+
+        <Collapsible title="From HubSpot" count={v.liveLines.length} description="Each channel deal as HubSpot holds it, how the app treats it, and the company record.">
+        <div className={`${styles.grid} ${styles.inCollapsible}`}>
           <Card title="Channels" description="One line per Performance Pipeline deal in HubSpot." padded={false}>
             {v.liveLines.length ? (
               <Lines client={client} lines={v.liveLines} today={today} linked={linked} />
@@ -154,6 +220,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
             )}
           </div>
         </div>
+        </Collapsible>
 
         {v.endedLines.length > 0 && v.active && (
           <Collapsible title="Not active" count={v.endedLines.length} description="Ended or removed in HubSpot. Not paced, history kept.">
@@ -166,27 +233,8 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           </Card>
         )}
 
-        <Card title="History" description="Every change to this client, from HubSpot and in the app, newest first. Kept whatever happens to the client." padded={false}>
-          {history.length === 0 ? (
-            <EmptyState title="No changes yet">Changes from HubSpot and the app show here as they happen.</EmptyState>
-          ) : (
-            <Table>
-              <thead>
-                <tr><th>When</th><th>Who</th><th>What changed</th><th>Before → after</th><th>Why</th></tr>
-              </thead>
-              <tbody>
-                {history.map((e) => (
-                  <tr key={e.id}>
-                    <td style={{ whiteSpace: "nowrap" }}>{formatWhen(e.at)}</td>
-                    <td>{e.actorName}{e.source === "app" && <SubText>In the app</SubText>}</td>
-                    <td>{e.subject}<SubText>{e.scopeLabel}</SubText></td>
-                    <td>{describeChange(e, e.before)} → <strong>{describeChange(e, e.after)}</strong></td>
-                    <td>{e.reason}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
+        </>}
+        </div>
         </Card>
       </div>
     </>

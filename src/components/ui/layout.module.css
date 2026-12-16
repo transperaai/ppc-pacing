@@ -1,0 +1,46 @@
+/* Layout pieces taken from the prototype's arrangement: list toolbars, segmented switches, search, section nav. */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+.toolbarInset { margin: 0; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
+.toolbarStart, .toolbarEnd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 0; }
+.toolbarEnd { margin-left: auto; }
+.count { font: var(--text-small); color: var(--ink-muted); white-space: nowrap; }
+
+.seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-sunken); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.segItem { all: unset; display: inline-flex; align-items: center; gap: var(--space-2); height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-sm); font: var(--text-label); color: var(--ink-muted); cursor: pointer; white-space: nowrap; text-decoration: none; transition: color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out); }
+.segItem:hover { color: var(--ink); }
+.segItem:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.segItem[data-on] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+
+.search { position: relative; display: inline-flex; align-items: center; width: 240px; max-width: 100%; }
+.searchIcon { position: absolute; left: var(--space-3); color: var(--ink-muted); pointer-events: none; }
+.searchInput { height: var(--control-height); width: 100%; padding: 0 var(--space-3) 0 36px; font: var(--text-body); color: var(--ink); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-md); transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out); }
+.searchInput::placeholder { color: var(--ink-muted); }
+.searchInput:hover { border-color: var(--ink-muted); }
+.searchInput:focus-visible { outline: none; border-color: var(--brand-ink); box-shadow: 0 0 0 3px var(--brand-tint); }
+.searchSm .searchInput { height: 30px; font-size: 13px; }
+
+.split { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.splitMain { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.nav { display: flex; flex-direction: column; gap: var(--space-3); position: sticky; top: calc(var(--test-banner-height, 0px) + 80px); }
+.navGroup { display: flex; flex-direction: column; gap: 2px; }
+.navGroupRule { padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.navItem { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-3); border: 1px solid transparent; border-radius: var(--radius-md); font: var(--text-body); color: var(--ink-muted); text-decoration: none; transition: color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out); }
+.navItem:hover { color: var(--ink); background: var(--surface-sunken); }
+.navItem:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.navItem[aria-current="page"] { color: var(--brand-ink); background: var(--surface); border-color: var(--border-strong); font-weight: 500; }
+.navIcon { display: inline-flex; }
+.navLabel { flex: 1; min-width: 0; }
+.navCount { font: var(--text-small); min-width: 20px; height: 20px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: var(--radius-pill); background: var(--over-tint); color: var(--over-ink); }
+@media (max-width: 900px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .nav { position: static; flex-direction: row; flex-wrap: wrap; }
+  .navGroup { flex-direction: row; flex-wrap: wrap; }
+  .navGroupRule { padding-top: 0; border-top: 0; }
+}
+
+.tabCount { font: var(--text-small); min-width: 20px; height: 20px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--ink-muted); }
+.tabCountWarn { background: var(--over-tint); color: var(--over-ink); }
+
+.segItem[data-disabled] { cursor: not-allowed; opacity: 0.55; }
+.buttonTab:disabled { cursor: not-allowed; opacity: 0.55; }
+.tabsEnd { margin-left: auto; display: flex; align-items: center; gap: var(--space-4); padding-left: var(--space-4); }

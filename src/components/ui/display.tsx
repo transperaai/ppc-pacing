@@ -34,6 +34,45 @@ export function Tag({ icon, tone = "neutral", title, children }: { icon?: ReactN
   );
 }
 
+/**
+ * Stands in for a figure or control that a later ticket builds, so the screen keeps the
+ * prototype's layout without faking the data. Dashed and muted so it never reads as real.
+ * `title` says which ticket brings it.
+ */
+export function Pending({ children, title }: { children: ReactNode; title: string }) {
+  return (
+    <span className={styles.pending} title={title} aria-label={`${typeof children === "string" ? children : ""} (${title})`.trim()}>
+      {children}
+    </span>
+  );
+}
+
+const SPLIT_SHADES = [100, 62, 38, 22, 50, 12];
+
+/**
+ * How one total divides into parts (the client page's budget split): one bar in shades of
+ * ink, then a legend with each part's own label, amount and share. Not a status, so no colour.
+ */
+export function SplitBar({ label, parts, total }: { label: string; parts: { key: string; label: ReactNode; amount: number; note: ReactNode }[]; total: number }) {
+  const shade = (i: number) => `color-mix(in srgb, var(--ink) ${SPLIT_SHADES[i % SPLIT_SHADES.length]}%, var(--surface))`;
+  return (
+    <div className={styles.split}>
+      <div className={styles.splitBar} role="img" aria-label={label}>
+        {parts.map((p, i) => <span key={p.key} style={{ flex: Math.max(p.amount, 0) / (total || 1), background: shade(i) }} />)}
+      </div>
+      <div className={styles.splitLegend}>
+        {parts.map((p, i) => (
+          <span key={p.key} className={styles.splitItem}>
+            <i style={{ background: shade(i) }} aria-hidden="true" />
+            {p.label}
+            <span className={styles.splitNote}>{p.note}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** A count on coral, for things waiting on someone (nav items, tabs). */
 export function Badge({ children, label }: { children: ReactNode; label?: string }) {
   return <span className={styles.badge} aria-label={label}>{children}</span>;
@@ -72,10 +111,12 @@ export function Card({ title, description, actions, padded = true, as: Tag = "se
 /**
  * A card that starts closed and opens on click, for things kept for the record but out of
  * the way, such as the "Not active" list. Built on <details>, so it works without script.
+ * With `flush` it sits at the foot of another card instead.
  */
-export function Collapsible({ title, count, description, children }: { title: ReactNode; count?: number; description?: ReactNode; children: ReactNode }) {
+export function Collapsible({ title, count, description, flush, children }: { title: ReactNode; count?: number; description?: ReactNode; flush?: boolean; children: ReactNode }) {
+  // flush: the last part of a card (such as Team's "Deactivated" list), not a card of its own.
   return (
-    <details className={cx(styles.card, styles.collapsible)}>
+    <details className={cx(flush ? styles.collapsibleFlush : styles.card, styles.collapsible)}>
       <summary className={styles.collapsibleHead}>
         <ChevronRight size={16} className={styles.collapsibleChevron} aria-hidden />
         <span className={styles.cardTitle}>{title}</span>

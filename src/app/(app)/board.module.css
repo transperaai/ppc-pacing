@@ -8,3 +8,16 @@
 .modalNext { margin: var(--space-3) 0 0; font: var(--text-body); color: var(--ink-muted); }
 .name { color: var(--ink); font-weight: 600; text-decoration: none; }
 .name:hover { color: var(--brand-ink); text-decoration: underline; }
+.boardCard { margin-top: var(--space-4); }
+.marks { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: var(--space-2); vertical-align: middle; }
+.clientRow td { vertical-align: top; }
+.channelRow td:nth-child(2) { padding-left: var(--space-6); }
+.of { color: var(--ink-muted); }
+.board tbody tr { cursor: pointer; }
+.tw { width: 40px; padding-right: 0 !important; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
+.meta .marks { margin-left: 0; }
+.filters { margin-top: var(--space-4); }
+.select { width: 180px; }
+.groupRow td { background: var(--surface-sunken); cursor: default; }
+.groupHead { display: inline-flex; align-items: center; gap: var(--space-2); }
