@@ -10,11 +10,13 @@ import {
   clientStore,
   dealStore,
   feedStore,
+  hubspotSyncStore,
   linkedAccountStore,
   metricStore,
   outboundLog,
   runStore,
   settingsStore,
+  testPortalStore,
   testSeedStore,
 } from "./records-supabase";
 import { TEST_MODE_KEY } from "@/lib/settings/catalogue";
@@ -120,6 +122,7 @@ export async function supabaseDeps(): Promise<Deps> {
   const store = settingsStore(db);
   const testMode = async () => resolveSetting(TEST_MODE_KEY, await store.list()).value === true;
   const log = outboundLog(db);
+  const portal = testPortalStore(db);
   return {
     currentAuthUser: async () => {
       const { data } = await (await supabaseForRequest()).auth.getUser();
@@ -160,7 +163,7 @@ export async function supabaseDeps(): Promise<Deps> {
     errors: sentryReporter,
     testMode,
     outboundLog: log,
-    outbound: createOutbound({ testMode, fetch: (...a) => fetch(...a), fakes: fakeResponse, log, credentials: env.connectorCredentials }),
+    outbound: createOutbound({ testMode, fetch: (...a) => fetch(...a), fakes: async (req) => fakeResponse(req, req.service === "hubspot" ? await portal.list() : []), log, credentials: env.connectorCredentials }),
     testSeed: testSeedStore(db),
     linkedAccounts: linkedAccountStore(db, testMode),
     metrics: metricStore(db, testMode),
@@ -168,5 +171,7 @@ export async function supabaseDeps(): Promise<Deps> {
     alerts: alertStore(db, testMode),
     now: () => new Date(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    hubspotSync: hubspotSyncStore(db),
+    testPortal: portal,
   };
 }

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import {
-  Badge, Button, Card, DetailList, LinkTabs, Textarea, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
+  Badge, Button, Card, Collapsible, DetailList, LinkTabs, Textarea, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
   MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, Tag, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
@@ -280,6 +280,9 @@ export function DesignKit() {
           <div className={styles.col} style={{ gap: 8, maxWidth: 420 }}>
             <Skeleton width="80%" /><Skeleton width="60%" /><Skeleton width="70%" />
           </div>
+          <Collapsible title="Not active" count={2} description="Ended or removed in HubSpot. Kept for the record, never paced, and closed until you open it.">
+            <p className={styles.note} style={{ padding: "0 var(--space-5) var(--space-4)" }}>MUJI · Whole client, PPC Status Ended in HubSpot</p>
+          </Collapsible>
           <Card as="div"><EmptyState icon={<Search size={22} />} title="No clients match" action={<Button size="sm" onClick={() => setFilter("all")}>Clear filters</Button>}>Try another status or AM.</EmptyState></Card>
         </div>
       </Section>

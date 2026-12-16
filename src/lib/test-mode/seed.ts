@@ -186,8 +186,9 @@ export const UNLINKED_WINDSOR_ACCOUNTS = [
 ] as const;
 
 /** The rows that loading the seed writes, in the shape the database stores. */
-export function seedRows() {
-  const clients = SEED.map((c) => ({
+export function seedRows(without: string[] = []) {
+  const seed = SEED.filter((c) => !without.includes(c.id));
+  const clients = seed.map((c) => ({
     id: c.id,
     name: c.name,
     size_band: c.sizeBand,
@@ -196,8 +197,9 @@ export function seedRows() {
     total_budget: c.totalBudget,
     currency: c.currency,
     hubspot_company_id: c.hubspotCompanyId,
+    ppc_status: c.ppcStatus,
   }));
-  const deals = SEED.flatMap((c) =>
+  const deals = seed.flatMap((c) =>
     c.deals.map((d) => ({
       id: d.id,
       client_id: c.id,
@@ -206,6 +208,8 @@ export function seedRows() {
       channel: d.channel,
       monthly_budget: d.monthlyBudget,
       ppc_status: d.ppcStatus,
+      account_manager: c.accountManager,
+      performance_channel: d.performanceChannel,
     })),
   );
   return { clients, deals };

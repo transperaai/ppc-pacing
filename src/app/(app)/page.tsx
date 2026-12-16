@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LayoutGrid } from "lucide-react";
+import { agencyToday, clientView } from "@/lib/client-state";
 import { Card, ChannelIcon, EmptyState, Notice, PageHeader, Pill, SubText, Table, tableStyles, Tag } from "@/components/ui";
 import { CHANNEL_ICON as ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, PPC_STATUS_LABELS, SIZE_BAND_LABELS } from "@/lib/clients";
@@ -19,13 +20,17 @@ const money = (n: number | null | undefined) => (n === null || n === undefined ?
 export default async function BoardPage() {
   await pageUserWith("board.view");
   const deps = await supabaseDeps();
-  const [clients, deals, testMode, feeds, alerts] = await Promise.all([
+  const [allClients, deals, testMode, feeds, alerts] = await Promise.all([
     deps.clients.list(),
     deps.deals.list(),
     deps.testMode(),
     deps.feeds.list(),
     deps.alerts.list({ status: "open" }),
   ]);
+  const today = agencyToday();
+  // Only live work: Ended and removed clients and channels are on Clients, under Not active (F-04).
+  const live = allClients.map((c) => ({ c, v: clientView(c, deals, today) })).filter((x) => x.v.active);
+  const clients = live.map((x) => x.c);
   const now = deps.now();
   const noData = alerts.filter((a) => a.type === "no_data");
   const total = clients.reduce((s, c) => s + (c.totalBudget ?? 0), 0);
@@ -44,7 +49,7 @@ export default async function BoardPage() {
         alerts={noData.map((a) => ({
           ref: a.ref,
           clientId: a.clientId,
-          clientName: clients.find((c) => c.id === a.clientId)?.name ?? "client",
+          clientName: allClients.find((c) => c.id === a.clientId)?.name ?? "client",
           label: a.title.replace(/^No data: /, ""),
           accountManager: a.accountManager,
           detail: a.detail,
@@ -83,13 +88,11 @@ export default async function BoardPage() {
             </thead>
             <tbody>
               {clients.map((c) => {
-                const own = deals.filter((d) => d.clientId === c.id);
+                const own = live.find((x) => x.c.id === c.id)!.v.liveLines;
                 return (
                   <tr key={c.id} className={styles.row}>
                     <td>
-                      <Link href={`/clients/${c.id}`} className={styles.client}>
-                        <strong>{c.name}</strong>
-                      </Link>
+                      <Link href={`/clients/${c.id}`} className={styles.name}>{c.name}</Link>
                       <SubText>{c.sizeBand ? SIZE_BAND_LABELS[c.sizeBand] : "No size band"}</SubText>
                     </td>
                     <td>{c.accountManager ?? <SubText>None</SubText>}</td>

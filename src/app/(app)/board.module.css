@@ -6,3 +6,5 @@
 .modalList { margin: 0; padding-left: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
 .modalDetail { display: block; margin-top: var(--space-1); }
 .modalNext { margin: var(--space-3) 0 0; font: var(--text-body); color: var(--ink-muted); }
+.name { color: var(--ink); font-weight: 600; text-decoration: none; }
+.name:hover { color: var(--brand-ink); text-decoration: underline; }

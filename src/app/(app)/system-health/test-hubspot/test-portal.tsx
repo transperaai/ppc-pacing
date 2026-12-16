@@ -1,0 +1,252 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { MoreHorizontal, Plus, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
+import {
+  Button, Card, Dialog, DialogClose, Field, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Notice, Select, SubText, Table, tableStyles, useToast,
+} from "@/components/ui";
+import styles from "./test-portal.module.css";
+
+export type PortalDeal = { id: string; name: string; channel: string; budget: string | null; status: string; am: string; inPipeline: boolean; gone: string | null };
+export type PortalCompany = { id: string; name: string; status: string; totalBudget: string | null; gone: string | null; inApp: string | null; deals: PortalDeal[] };
+
+const STATUSES = [["active", "Active"], ["paused", "Paused"], ["ended", "Ended"]] as const;
+const CHANNEL_CHOICES = ["Google Ads", "Meta", "Microsoft Ads", "LinkedIn Ads", "TikTok Ads", "Pinterest Ads", "Reddit Ads", "ChatGPT Ads", "Other", ""];
+const AUSSIE = "5eed0000-0000-4000-8000-000000000001";
+const money = (v: string | null) => (v === null || v === "" ? "—" : `$${Number(v).toLocaleString("en-AU")}`);
+
+type Body = Record<string, unknown>;
+
+export function TestPortal({ companies, missingSeed, ams }: { companies: PortalCompany[]; missingSeed: { id: string; name: string }[]; ams: string[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [webhook, setWebhook] = useState<"send" | "drop">("send");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [amFor, setAmFor] = useState<PortalCompany | null>(null);
+  const [am, setAm] = useState("");
+
+  const send = async (key: string, body: Body, done: string, url = "/api/test-mode/hubspot") => {
+    setBusy(key);
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    setBusy(null);
+    const out = (await res.json().catch(() => ({}))) as { error?: string; webhook?: string; run?: { result?: string; recordCount?: number } };
+    if (!res.ok) toast(out.error ?? "That didn't work. Try again.", "critical");
+    else if (out.webhook === "dropped") toast(`${done} in HubSpot. Webhook dropped: the app hears at the next 15-minute check.`, "info");
+    else if (out.webhook === "sent") toast(out.run?.result === "succeeded" ? `${done}. The app updated (${out.run.recordCount ?? 0} change${out.run.recordCount === 1 ? "" : "s"}).` : `${done}, but the app's update failed. See System health.`, out.run?.result === "succeeded" ? "success" : "critical");
+    else toast(done);
+    router.refresh();
+  };
+  const act = (key: string, body: Body, done: string) => void send(key, { ...body, webhook }, done);
+
+  return (
+    <div className={styles.stack}>
+      <Card title="How changes reach the app" description="HubSpot calls the app's webhook within seconds of a change. Drop it to see the 15-minute check catch the change instead.">
+        <div className={styles.row}>
+          <Field label="When you change something here">
+            {(id) => (
+              <Select id={id} value={webhook} onChange={(e) => setWebhook(e.target.value as "send" | "drop")}>
+                <option value="send">Send the webhook (normal)</option>
+                <option value="drop">Drop the webhook (as if it never arrived)</option>
+              </Select>
+            )}
+          </Field>
+          <Button icon={<RefreshCw size={14} />} loading={busy === "check"} disabled={busy !== null} onClick={() => void send("check", {}, "15-minute check ran", "/api/hubspot/check")}>
+            Run the 15-minute check now
+          </Button>
+        </div>
+        {webhook === "drop" && <Notice tone="info">Webhooks are being dropped. Changes stay in this portal until you run the 15-minute check (on production it also runs on its own every 15 minutes).</Notice>}
+      </Card>
+
+      <Card title="Add a client in HubSpot" description="A client is a company with at least one deal in the Performance Pipeline.">
+        <div className={styles.row}>
+          {missingSeed.map((s) => (
+            <Button key={s.id} variant="primary" icon={<Plus size={14} />} loading={busy === `seed-${s.id}`} disabled={busy !== null} onClick={() => act(`seed-${s.id}`, { action: "add_seed_company", clientId: s.id }, `${s.name} created`)}>
+              Create {s.name} in HubSpot
+            </Button>
+          ))}
+          <NewCompany ams={ams} disabled={busy !== null} onCreate={(b) => act("create", b, `${String(b.name)} created`)} />
+          {!missingSeed.some((s) => s.id === AUSSIE) && (
+            <Button variant="ghost" icon={<RotateCcw size={14} />} loading={busy === "reset"} disabled={busy !== null} onClick={() => void send("reset", { action: "reset_without", clientIds: [AUSSIE] }, "Seed reset without Aussie Buckets")}>
+              Reset the seed without Aussie Buckets
+            </Button>
+          )}
+        </div>
+      </Card>
+
+      <Card title="Companies and Performance Pipeline deals" padded={false}>
+        <Table>
+          <thead>
+            <tr><th>Company or deal</th><th>Performance Channel</th><th>PPC Status</th><th>Account Manager</th><th className={tableStyles.num}>Budget</th><th><span className="sr-only">Actions</span></th></tr>
+          </thead>
+          <tbody>
+            {companies.map((c) => (
+              <CompanyRows key={c.id} c={c} busy={busy} act={act} onAm={(co) => { setAmFor(co); setAm(co.deals.find((d) => !d.gone)?.am ?? ""); }} />
+            ))}
+          </tbody>
+        </Table>
+      </Card>
+
+      <Dialog
+        open={amFor !== null}
+        onOpenChange={(o) => !o && setAmFor(null)}
+        title={`Change the AM for ${amFor?.name ?? ""}`}
+        description="Sets the Account Manager on every one of the company's deals, as you'd do in HubSpot for a handover."
+        footer={
+          <>
+            <DialogClose asChild><Button variant="ghost">Cancel</Button></DialogClose>
+            <Button variant="primary" disabled={!am || busy !== null} onClick={() => { const co = amFor!; setAmFor(null); act(`am-${co.id}`, { action: "set_account_manager", companyId: co.id, accountManager: am }, `${co.name}: AM set to ${am}`); }}>
+              Change AM
+            </Button>
+          </>
+        }
+      >
+        <Field label="Account Manager">
+          {(id) => (
+            <Select id={id} value={am} onChange={(e) => setAm(e.target.value)}>
+              {ams.map((a) => <option key={a} value={a}>{a}</option>)}
+            </Select>
+          )}
+        </Field>
+      </Dialog>
+    </div>
+  );
+}
+
+function CompanyRows({ c, busy, act, onAm }: { c: PortalCompany; busy: string | null; act: (k: string, b: Body, done: string) => void; onAm: (c: PortalCompany) => void }) {
+  const live = !c.gone;
+  return (
+    <>
+      <tr className={styles.company}>
+        <td>
+          <strong>{c.name}</strong>
+          <SubText>
+            Company #{c.id}
+            {c.gone ? ` · ${c.gone}` : c.inApp ? <> · <Link href={`/clients/${c.inApp}`}>open in the app</Link></> : " · not a client in the app"}
+          </SubText>
+        </td>
+        <td />
+        <td>{c.status || "—"}</td>
+        <td />
+        <td className={tableStyles.num}>{money(c.totalBudget)}<SubText>Client Total Budget</SubText></td>
+        <td className={tableStyles.actions}>
+          {live && (
+            <Menu>
+              <MenuTrigger asChild>
+                <Button variant="ghost" size="sm" aria-label={`Change ${c.name}`} loading={busy?.endsWith(c.id)} disabled={busy !== null}><MoreHorizontal size={16} /></Button>
+              </MenuTrigger>
+              <MenuContent>
+                <MenuLabel>Company PPC Status</MenuLabel>
+                {STATUSES.map(([v, l]) => (
+                  <MenuItem key={v} checked={c.status === l} onSelect={() => act(`co-${c.id}`, { action: "update_company", companyId: c.id, ppcStatus: v }, `${c.name} set to ${l}`)}>{l}</MenuItem>
+                ))}
+                <MenuSeparator />
+                <MenuItem onSelect={() => onAm(c)}>Change the AM…</MenuItem>
+                <MenuItem danger icon={<Trash2 size={14} />} onSelect={() => act(`co-${c.id}`, { action: "delete_company", companyId: c.id }, `${c.name} deleted`)}>Delete company</MenuItem>
+              </MenuContent>
+            </Menu>
+          )}
+        </td>
+      </tr>
+      {c.deals.map((d) => (
+        <tr key={d.id} className={d.gone || !d.inPipeline ? styles.muted : undefined}>
+          <td className={styles.deal}>
+            {d.name}
+            <SubText>Deal #{d.id}{d.gone ? ` · ${d.gone}` : d.inPipeline ? "" : " · not in the Performance Pipeline"}</SubText>
+          </td>
+          <td>{d.channel || <SubText>Empty</SubText>}</td>
+          <td>{d.status || "—"}</td>
+          <td>{d.am || "—"}</td>
+          <td className={tableStyles.num}>{money(d.budget)}</td>
+          <td className={tableStyles.actions}>
+            {live && !d.gone && (
+              <Menu>
+                <MenuTrigger asChild>
+                  <Button variant="ghost" size="sm" aria-label={`Change ${d.name}`} loading={busy === `deal-${d.id}`} disabled={busy !== null}><MoreHorizontal size={16} /></Button>
+                </MenuTrigger>
+                <MenuContent>
+                  <MenuLabel>Deal PPC Status</MenuLabel>
+                  {STATUSES.map(([v, l]) => (
+                    <MenuItem key={v} checked={d.status === l} onSelect={() => act(`deal-${d.id}`, { action: "update_deal", dealId: d.id, ppcStatus: v }, `${d.name} set to ${l}`)}>{l}</MenuItem>
+                  ))}
+                  <MenuSeparator />
+                  {d.inPipeline ? (
+                    <MenuItem onSelect={() => act(`deal-${d.id}`, { action: "update_deal", dealId: d.id, pipeline: "seo" }, `${d.name} moved out of the Performance Pipeline`)}>Move out of the Performance Pipeline</MenuItem>
+                  ) : (
+                    <MenuItem onSelect={() => act(`deal-${d.id}`, { action: "update_deal", dealId: d.id, pipeline: "performance" }, `${d.name} moved back`)}>Move back to the Performance Pipeline</MenuItem>
+                  )}
+                  <MenuItem danger icon={<Trash2 size={14} />} onSelect={() => act(`deal-${d.id}`, { action: "delete_deal", dealId: d.id }, `${d.name} deleted`)}>Delete deal</MenuItem>
+                </MenuContent>
+              </Menu>
+            )}
+          </td>
+        </tr>
+      ))}
+    </>
+  );
+}
+
+type DealIn = { channel: string; budget: string; status: string; am: string };
+
+function NewCompany({ ams, disabled, onCreate }: { ams: string[]; disabled: boolean; onCreate: (b: Body) => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [total, setTotal] = useState("");
+  const blank = (): DealIn => ({ channel: "Google Ads", budget: "", status: "active", am: ams[0] ?? "" });
+  const [deals, setDeals] = useState<DealIn[]>([blank()]);
+  const set = (i: number, k: keyof DealIn, v: string) => setDeals((ds) => ds.map((d, j) => (j === i ? { ...d, [k]: v } : d)));
+  const create = () => {
+    setOpen(false);
+    onCreate({
+      action: "create_company",
+      name,
+      totalBudget: total ? Number(total) : null,
+      ppcStatus: "active",
+      deals: deals.map((d) => ({ channel: d.channel, budget: d.budget ? Number(d.budget) : null, ppcStatus: d.status, accountManager: d.am })),
+    });
+    setName("");
+    setTotal("");
+    setDeals([blank()]);
+  };
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      trigger={<Button icon={<Plus size={14} />} disabled={disabled}>Add a company</Button>}
+      title="Add a company in HubSpot"
+      description="With one deal per channel in the Performance Pipeline. Leave a channel empty or pick Other to see how the app flags it."
+      footer={
+        <>
+          <DialogClose asChild><Button variant="ghost">Cancel</Button></DialogClose>
+          <Button variant="primary" disabled={!name.trim() || deals.length === 0} onClick={create}>Create in HubSpot</Button>
+        </>
+      }
+    >
+      <Field label="Company name">{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder="Example Co." />}</Field>
+      <Field label="Client Total Budget a month">{(id) => <Input id={id} inputMode="numeric" value={total} onChange={(e) => setTotal(e.target.value.replace(/[^\d.]/g, ""))} placeholder="5000" />}</Field>
+      {deals.map((d, i) => (
+        <div key={i} className={styles.dealForm}>
+          <Field label={`Deal ${i + 1}: Performance Channel`}>
+            {(id) => (
+              <Select id={id} value={d.channel} onChange={(e) => set(i, "channel", e.target.value)}>
+                {CHANNEL_CHOICES.map((c) => <option key={c} value={c}>{c || "(empty)"}</option>)}
+              </Select>
+            )}
+          </Field>
+          <Field label="Budget a month">{(id) => <Input id={id} inputMode="numeric" value={d.budget} onChange={(e) => set(i, "budget", e.target.value.replace(/[^\d.]/g, ""))} />}</Field>
+          <Field label="Account Manager">
+            {(id) => (
+              <Select id={id} value={d.am} onChange={(e) => set(i, "am", e.target.value)}>
+                {ams.map((a) => <option key={a} value={a}>{a}</option>)}
+              </Select>
+            )}
+          </Field>
+        </div>
+      ))}
+      <div className={styles.row}>
+        <Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={() => setDeals((ds) => [...ds, blank()])}>Add a deal</Button>
+        {deals.length > 1 && <Button size="sm" variant="ghost" onClick={() => setDeals((ds) => ds.slice(0, -1))}>Remove the last deal</Button>}
+      </div>
+    </Dialog>
+  );
+}

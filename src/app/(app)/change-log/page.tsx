@@ -2,7 +2,7 @@ import { History } from "lucide-react";
 import { Card, EmptyState, LinkTabs, PageHeader, Pill, SubText, Table, tableStyles } from "@/components/ui";
 import { can } from "@/lib/auth/permissions";
 import { formatWhen } from "@/lib/format";
-import { describeSettingValue } from "@/lib/settings/describe";
+import { describeChange } from "@/lib/settings/describe";
 import type { ChangeEntry, ChangeSource } from "@/server/deps";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
@@ -27,8 +27,8 @@ function view(e: ChangeEntry, all: Map<number, ChangeEntry>): ChangeView {
     what: e.subject,
     where: e.scopeLabel,
     action: e.action,
-    before: describeSettingValue(e.settingKey, e.settingTarget, e.before),
-    after: describeSettingValue(e.settingKey, e.settingTarget, e.after),
+    before: describeChange(e, e.before),
+    after: describeChange(e, e.after),
     reason: e.reason,
     restorable: e.kind === "setting" && !e.restoredById,
     restoredNote: e.restoredById ? `Restored${restoredBy ? ` by ${restoredBy.actorName} on ${formatWhen(restoredBy.at)}` : ""}` : null,
@@ -45,7 +45,7 @@ export default async function ChangeLogPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader title="Change log" description="Every change in the app: who made it, when, what it was before and after, and why. Settings changes can be restored in one click." />
+      <PageHeader title="Change log" description="Every change in the app and every change that came in from HubSpot: who made it, when, what it was before and after, and why. Settings changes can be restored in one click." />
       <LinkTabs
         label="Filter changes"
         tabs={FILTERS.map((f) => ({ href: f.source ? `/change-log?source=${f.source}` : "/change-log", label: f.label, current: f === active }))}

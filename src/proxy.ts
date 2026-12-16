@@ -1,8 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// /api/cron/ checks its own secret (Vercel Cron sends no session).
-const PUBLIC_PATHS = ["/sign-in", "/auth/", "/api/cron/"];
+// The HubSpot webhook and the scheduled check are called by HubSpot and Vercel, not a
+// person: they check HubSpot's signature or the schedule's secret themselves.
+const PUBLIC_PATHS = ["/sign-in", "/auth/", "/api/hubspot/webhook", "/api/cron/"];
 
 /**
  * Runs before every page and API request: refreshes the Supabase session cookie

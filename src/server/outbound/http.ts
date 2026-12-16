@@ -92,7 +92,7 @@ export function createOutbound(o: {
   testMode: () => Promise<boolean>;
   /** The real network. Only reached when test mode is off. */
   fetch: typeof fetch;
-  fakes: (req: OutboundRequest) => FakeAnswer | null;
+  fakes: (req: OutboundRequest) => FakeAnswer | null | Promise<FakeAnswer | null>;
   log: OutboundLog;
   credentials: () => LiveCredentials;
 }): Outbound {
@@ -114,7 +114,7 @@ export function createOutbound(o: {
         // A replay answers with exactly what was logged then; otherwise the saved fake.
         const answer = opts.replay
           ? { status: opts.replay.status ?? 200, body: opts.replay.responseBody }
-          : o.fakes(req);
+          : await o.fakes(req);
         if (!answer) {
           const err = new TestModeNoFake(req);
           await o.log.write({ ...base, status: null, responseBody: null, fake: true, error: err.message });
