@@ -1,7 +1,7 @@
 /* The KPI targets pop-up (ticket #17). Wide dialog, a table of KPI rows per scope. Tokens only. */
 .tab { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
 .tabName { white-space: nowrap; }
-.typeRow { max-width: 360px; }
+.typeRow { max-width: 360px; margin-bottom: var(--space-5); }
 .confirm { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .pane { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) 0 var(--space-2); }
 .title { font: var(--text-label); font-weight: 600; color: var(--ink); margin: 0; }
