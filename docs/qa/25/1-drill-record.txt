@@ -1,0 +1,24 @@
+Ticket #25, scenario 1: watchdog drill on the preview in test mode, 17 Dec 2026 (UTC).
+
+05:22:48  Joe (QA) pressed "Start an AI spike" on System health (3,000 AI calls an hour for 5 minutes).
+05:24:18  Watchdog (Cloudflare, every minute) read the simulated spike: 3,000 an hour, 50x normal (60).
+05:24:21  It called the app's signed /api/system/watchdog-cut-off: app paused, everyone signed out.
+05:24:23  Router posted SEC-2 to #ppc-pacing-test (Slack ts 1797485063.605939), with the steps as a reply.
+05:25:18  Next run: "breach-already-cut-off" (it doesn't fire twice; it switches nothing back on).
+05:25:53  Switched back on by the approver (Joe (QA) on this preview), not by the watchdog.
+
+Router's open-alerts list (D1), the alert:
+  ref SEC-2 · test · critical · delivery posted · command /incident SEC-2 · mentions Joe Romeo
+  title: Watchdog cut-off: AI calls at 3,000 an hour over the last 15 min, 50× normal (60 an hour).
+         PPC Pacing is paused and everyone is signed out. Nothing switches back on by itself.
+  link: https://ppc-pacing-git-claude-project-thread-6y2wuy-transpera-ai.vercel.app/paused
+
+Watchdog's record of what it did (D1 watchdog_trips):
+  OpenRouter key: test, not touched (live: disabled here)
+  Pause the app and sign everyone out: done ("Paused; everyone is signed out.")
+  Pause the hosting: test, not touched
+  Email: not set up (Slack only for now)
+
+App's system_state (shared Supabase) after the drill:
+  paused_at 05:24:21.531 · paused_by_name Watchdog · paused_in_test_mode true
+  resumed_at 05:25:53.045 · resumed_by_name Joe (QA)
