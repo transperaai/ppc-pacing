@@ -193,6 +193,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                     <p className={clientStyles.attentionDetail}>
                       Client Total Budget {money(mismatch.total)} vs channels {money(mismatch.channels)}: {money(Math.abs(mismatch.gap))} {mismatch.gap > 0 ? "not given to any channel" : "more than the total"}. Pacing uses the channel budgets. Fix either side, in HubSpot or with Edit budget.
                     </p>
+                    <span className={clientStyles.tags}>
+                      <Pill status="critical" strong>Budget mismatch</Pill>
+                    </span>
                   </div>
                 </li>
               )}

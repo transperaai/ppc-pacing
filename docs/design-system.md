@@ -78,7 +78,7 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 | `Checkbox` | A choice saved with a button, such as "The client approved this change" | Label beside it. Added in ticket #13. |
 | `Textarea` | Several lines of text, such as the reason for a change | Use it inside a `Field`, like `Input`. |
 | `Switch` | Settings that apply straight away | For choices saved with a button, use a checkbox. |
-| `Pill` | Status: critical, over, under, on-track, neutral, brand | Always a word as well as the colour. |
+| `Pill` | Status: critical, over, under, on-track, neutral, brand | Always a word as well as the colour. `strong` (critical only) fills it with `--danger` and `--on-danger` for the one alert that must stand out among other critical pills: Budget mismatch. |
 | `Tag` (`neutral`, `warn`; optional `icon`) | Labelling a thing, such as a channel and its monthly budget on the board | Not a status: use `Pill` for status. `warn` marks something that needs setting up in HubSpot. |
 | `Badge` | Counts waiting on someone (nav, tabs) | Coral. |
 | `KpiChip` | A KPI against its target | `good` sets the colour of the change; `alert` marks a breach. |

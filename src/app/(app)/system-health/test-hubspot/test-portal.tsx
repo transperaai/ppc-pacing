@@ -53,7 +53,7 @@ export function TestPortal({ companies, missingSeed, ams }: { companies: PortalC
 
   return (
     <div className={styles.stack}>
-      <Card title="How changes reach the app" description="HubSpot calls the app's webhook within seconds of a change. Drop it to see the 15-minute check catch the change instead. The nightly reconcile (2:00 am) compares every budget and status with HubSpot and changes nothing.">
+      <Card title="How changes reach the app" description="HubSpot calls the app's webhook within seconds of a change. Drop it to see the 15-minute check catch the change instead. The HubSpot reconcile (every night at 2:00 am, after every budget save, or on Force reconcile) compares every budget and status with HubSpot and changes nothing.">
         <div className={styles.row}>
           <Field label="When you change something here">
             {(id) => (
@@ -66,8 +66,8 @@ export function TestPortal({ companies, missingSeed, ams }: { companies: PortalC
           <Button icon={<RefreshCw size={14} />} loading={busy === "check"} disabled={busy !== null} onClick={() => void send("check", {}, "15-minute check ran", "/api/hubspot/check")}>
             Run the 15-minute check now
           </Button>
-          <Button icon={<RefreshCw size={14} />} loading={busy === "reconcile"} disabled={busy !== null} onClick={() => void send("reconcile", {}, "Nightly reconcile ran", "/api/hubspot/reconcile")}>
-            Run the nightly reconcile now
+          <Button icon={<RefreshCw size={14} />} loading={busy === "reconcile"} disabled={busy !== null} onClick={() => void send("reconcile", {}, "Reconcile finished", "/api/hubspot/reconcile")}>
+            Force reconcile
           </Button>
         </div>
         {webhook === "drop" && <Notice tone="info">Webhooks are being dropped. Changes stay in this portal until you run the 15-minute check (on production it also runs on its own every 15 minutes).</Notice>}
@@ -118,7 +118,7 @@ export function TestPortal({ companies, missingSeed, ams }: { companies: PortalC
           budgetFor?.mode === "hold"
             ? "Changes the Client Channel Budget in HubSpot and holds it as a big change, the way ticket #14's rule will: pacing stays on the old budget and the channel can't be edited in the app until it's decided."
             : budgetFor?.mode === "drift"
-              ? "Changes the value here without telling the app: no webhook, and the app keeps its own value (as it does after a save with write-back off). Only the nightly reconcile finds it."
+              ? "Changes the value here without telling the app: no webhook, and the app keeps its own value (as it does after a save with write-back off). Only the reconcile finds it (nightly, or Force reconcile)."
               : `Changes the ${budgetFor?.kind === "company" ? "Client Total Budget" : "Client Channel Budget"} here, as someone would in HubSpot. The webhook follows the choice at the top of the page.`
         }
         footer={

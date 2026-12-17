@@ -134,7 +134,7 @@ export function driftAlerts(drift: Drift[]) {
       clientId: f.clientId,
       channel: f.channel,
       title: `Out of sync with HubSpot: ${where}`,
-      detail: `${ds.map((d) => `${d.field}: the app has ${d.app}, HubSpot has ${d.hubspot}`).join(". ")}. Found by the nightly check; neither value was changed. Decide which is right and fix the other, in HubSpot or with Edit budget.`,
+      detail: `${ds.map((d) => `${d.field}: the app has ${d.app}, HubSpot has ${d.hubspot}`).join(". ")}. Found by the HubSpot reconcile; neither value was changed. Decide which is right and fix the other, in HubSpot or with Edit budget.`,
       drift: ds,
     };
   });

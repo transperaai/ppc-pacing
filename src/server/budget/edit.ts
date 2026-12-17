@@ -25,7 +25,8 @@ import { StaleBudget, type AppUser, type BudgetEdit, type Deps, type HeldChange,
 import { guarded, jsonResponse } from "../guard";
 import { linesOf } from "../pacing";
 import { loadToday } from "../windsor/daily-load";
-import { checkMismatches, RECONCILE_DRIFT } from "./mismatch";
+import { checkMismatches } from "./mismatch";
+import { checkAfterWrite } from "./reconcile";
 
 // Edit budget (ticket #13; F-06, F-09, F-10; AC-15). A save goes:
 // 1. A channel with a big HubSpot change waiting (F-07) can't be edited until it's decided.
@@ -222,8 +223,21 @@ type Outcome = { status: BudgetEdit["status"]; editId: number; message: string; 
  */
 async function commit(deps: Deps, o: Parameters<typeof commitSave>[1]): Promise<Outcome> {
   const out = await commitSave(deps, o);
-  // Ticket #15 (F-08): the client total and its channels may now add up, or stop adding up.
-  await checkMismatches(deps, { clientIds: [o.w.client.id] });
+  if (out.status === "written" || out.status === "failed") {
+    // Austin (PR 48): a reconcile after every HubSpot write, so a write can't fail silently.
+    // It compares all of this client's budgets and stages with HubSpot, opens an out-of-sync
+    // alert for anything that doesn't match and closes the ones that match again. It also
+    // runs the budget mismatch check (ticket #15, F-08).
+    const { run, drift } = await checkAfterWrite(deps, o.w.client.id, { actorId: o.actor.id });
+    if (!run || run.result === "failed") {
+      out.message += " The check against HubSpot after the save couldn't run; see Runs on System health.";
+    } else if (out.status === "written" && drift.length) {
+      out.message = "Saved and written to HubSpot, but the check after the save found the app and HubSpot still differ. See Things need attention.";
+    }
+  } else {
+    // Ticket #15 (F-08): the client total and its channels may now add up, or stop adding up.
+    await checkMismatches(deps, { clientIds: [o.w.client.id] });
+  }
   return out;
 }
 
@@ -310,8 +324,6 @@ async function commitSave(
     await replaceMarks(touched);
     await deps.alerts.close({ clientId: w.client.id, channel: null, type: OUT_OF_SYNC, reason: "Budget written to HubSpot" }).catch(() => null);
     for (const c of new Set(w.deals.map((d) => d.channel))) await deps.alerts.close({ clientId: w.client.id, channel: c, type: OUT_OF_SYNC, reason: "Budget written to HubSpot" }).catch(() => null);
-    // Ticket #15: what the nightly reconcile found for this client is settled by a write that read back.
-    for (const c of [null, ...new Set(w.deals.map((d) => d.channel))]) await deps.alerts.close({ clientId: w.client.id, channel: c, type: RECONCILE_DRIFT, reason: "Budget written to HubSpot" }).catch(() => null);
     return { status: "written", editId, message: "Saved and written to HubSpot. Both values read back." };
   } finally {
     await deps.budgetEdits.removeMarks(markIds);

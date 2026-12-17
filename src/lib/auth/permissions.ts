@@ -24,6 +24,7 @@ const ADMIN_ONLY_ACTIONS = [
   "systemHealth.view",
   "team.view",
   "jobs.runTest",
+  "hubspot.reconcile",
 ] as const;
 
 const EVERYONE_ACTIONS = ["board.view", "changeLog.view"] as const;

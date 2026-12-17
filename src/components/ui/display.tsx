@@ -15,10 +15,14 @@ const STATUS_CLASS: Record<Status, string> = {
   brand: styles.brand,
 };
 
-/** A short status word on a tint. The dot plus the word mean it never relies on colour alone. */
-export function Pill({ status = "neutral", dot = true, children }: { status?: Status; dot?: boolean; children: ReactNode }) {
+/**
+ * A short status word on a tint. The dot plus the word mean it never relies on colour alone.
+ * `strong` (critical only) fills it with the darker danger red, for the one alert that must
+ * stand out among other critical pills (Budget mismatch).
+ */
+export function Pill({ status = "neutral", dot = true, strong = false, children }: { status?: Status; dot?: boolean; strong?: boolean; children: ReactNode }) {
   return (
-    <span className={cx(styles.pill, STATUS_CLASS[status])}>
+    <span className={cx(styles.pill, STATUS_CLASS[status], strong && status === "critical" && styles.criticalStrong)}>
       {dot && <span className={styles.dot} aria-hidden="true" />}
       {children}
     </span>

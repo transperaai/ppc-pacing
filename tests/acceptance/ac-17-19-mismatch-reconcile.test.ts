@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { BUDGET_MISMATCH, RECONCILE_DRIFT, budgetMismatch, findDrift } from "@/lib/budget-check";
 import { SEED } from "@/lib/test-mode/seed";
 import { editWorld, retryBudgetEdit, saveBudgetEdit } from "@/server/budget/edit";
-import { reconcileNow, runReconcile, scheduledReconcile, RECONCILE_JOB } from "@/server/budget/reconcile";
+import { FORCED_RECONCILE_JOB, reconcileNow, runReconcile, scheduledReconcile, WRITE_CHECK_JOB } from "@/server/budget/reconcile";
 import { checkNow, portalAction } from "@/server/hubspot/handlers";
 import { pacingWorld } from "@/server/pacing";
 import { loadSeed } from "@/server/test-mode/handlers";
@@ -134,18 +134,18 @@ describe("Story 2 · the nightly reconcile finds drift and never fixes it (F-09,
     // The 15-minute check doesn't pull the drift in: the app keeps its value.
     await checkNow(post("/api/hubspot/check"), deps);
     expect((await deps.deals.list()).find((d) => d.id === meta.id)!.monthlyBudget).toBe(5000);
-    expect(await open(deps, RECONCILE_DRIFT)).toHaveLength(0); // only the nightly run reports drift
+    expect(await open(deps, RECONCILE_DRIFT)).toHaveLength(0); // only a reconcile reports drift
 
     const before = { clients: await deps.clients.list(), deals: await deps.deals.list(), portal: await deps.testPortal.list() };
     const patches = deps.records.calls.filter((c) => c.method === "PATCH").length;
     const res = await reconcileNow(post("/api/hubspot/reconcile"), deps);
     expect(res.status).toBe(201);
-    expect(await res.json()).toMatchObject({ job: RECONCILE_JOB, result: "succeeded" });
+    expect(await res.json()).toMatchObject({ job: FORCED_RECONCILE_JOB, result: "succeeded" });
 
     const alerts = await open(deps, RECONCILE_DRIFT);
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({ clientId: mu.id, channel: "meta", accountManager: "Wendlley", title: "Out of sync with HubSpot: MUJI, Meta" });
-    expect(alerts[0].detail).toMatch(/^Client Channel Budget: the app has \$5,000, HubSpot has \$5,200\. Found by the nightly check; neither value was changed\./);
+    expect(alerts[0].detail).toMatch(/^Client Channel Budget: the app has \$5,000, HubSpot has \$5,200\. Found by the HubSpot reconcile; neither value was changed\./);
     // Reconcile changes nothing, on either side.
     expect(await deps.clients.list()).toEqual(before.clients);
     expect(await deps.deals.list()).toEqual(before.deals);
@@ -224,11 +224,13 @@ describe("Story 2 · the nightly reconcile finds drift and never fixes it (F-09,
     const fails = await open(deps, "out_of_sync", bcr.id);
     expect(fails).toHaveLength(1);
     expect((await deps.deals.list()).find((x) => x.id === meta.id)!.monthlyBudget).toBe(6000);
+    // HubSpot took the company total but refused the deal: the check straight after the write names that half (PR 48).
+    expect((await open(deps, RECONCILE_DRIFT, bcr.id)).map((a) => a.detail)).toEqual([expect.stringMatching(/^Client Total Budget: the app has \$24,000, HubSpot has \$24,500\./)]);
+    expect((await deps.runs.list(5))[0]).toMatchObject({ job: WRITE_CHECK_JOB, result: "succeeded" });
     deps.signInAs(joe);
     await runReconcile(deps);
     expect(await open(deps, "out_of_sync", bcr.id)).toHaveLength(1);
-    // HubSpot took the company total but refused the deal: the reconcile names that half.
-    expect((await open(deps, RECONCILE_DRIFT, bcr.id)).map((a) => a.detail)).toEqual([expect.stringMatching(/^Client Total Budget: the app has \$24,000, HubSpot has \$24,500\./)]);
+    expect(await open(deps, RECONCILE_DRIFT, bcr.id)).toHaveLength(1); // the nightly run finds the same, still one alert
     // HubSpot takes writes again; Retry writes both, and both alerts close.
     await portalAction(post("/api/test-mode/hubspot", { action: "reject_writes", objectType: "deal", id: meta.hubspotDealId, reject: false }), deps);
     deps.signInAs((await deps.users.findById(wendlley.id))!);
@@ -236,6 +238,61 @@ describe("Story 2 · the nightly reconcile finds drift and never fixes it (F-09,
     expect((await retryBudgetEdit(post("/api/budget/retry", { editId: failed.id }), deps)).status).toBe(201);
     expect(await open(deps, "out_of_sync", bcr.id)).toHaveLength(0);
     expect(await open(deps, RECONCILE_DRIFT, bcr.id)).toHaveLength(0);
+  });
+
+  it("a save that HubSpot takes is checked straight after: other drift on the client stays open, only what matches again closes", async () => {
+    const { deps, wendlley } = await world();
+    const mu = seed("MUJI");
+    const meta = mu.deals.find((d) => d.channel === "meta")!;
+    const google = mu.deals.find((d) => d.channel === "google_ads")!;
+    await portal(deps, { action: "make_drift", objectType: "deal", id: meta.hubspotDealId, budget: 5200 });
+    await portal(deps, { action: "make_drift", objectType: "deal", id: google.hubspotDealId, budget: (google.monthlyBudget ?? 0) + 100 });
+    await runReconcile(deps);
+    expect(await open(deps, RECONCILE_DRIFT, mu.id)).toHaveLength(2);
+    // Wendlley sets Meta to HubSpot's $5,200 in the app; HubSpot's Google drift is untouched.
+    deps.signInAs((await deps.users.findById(wendlley.id))!);
+    const c = await client(deps, "MUJI");
+    const w = await editWorld(deps, c);
+    const d = w.ctx.deals.find((x) => x.id === meta.id)!;
+    const res = await saveBudgetEdit(
+      post("/api/budget/edit", { clientId: c.id, mode: "channel", dealId: d.id, lines: [{ ...d.lines[0], amount: 5200 }], reason: "match HubSpot", retype: "5200", clientApproved: false, base: { total: c.totalBudget, deals: w.deals.map((x) => ({ dealId: x.id, budget: x.monthlyBudget })) } }),
+      deps,
+    );
+    const body = await res.json();
+    expect(body.status).toBe("written");
+    expect(body.message).toMatch(/the check after the save found the app and HubSpot still differ/);
+    const left = await open(deps, RECONCILE_DRIFT, mu.id);
+    expect(left.map((a) => a.channel)).toEqual(["google_ads"]);
+    expect((await deps.alerts.list({ status: "closed", clientId: mu.id })).filter((a) => a.type === RECONCILE_DRIFT && a.channel === "meta")).toHaveLength(1);
+    expect((await deps.runs.list(5))[0]).toMatchObject({ job: WRITE_CHECK_JOB, result: "succeeded" });
+  });
+
+  it("if the check after a write can't reach HubSpot, the save still stands and its run is marked failed", async () => {
+    const { deps, wendlley } = await world();
+    deps.signInAs((await deps.users.findById(wendlley.id))!);
+    const c = await client(deps, "MUJI");
+    const w = await editWorld(deps, c);
+    const d = w.ctx.deals[0];
+    // The write and its read-back go through; the whole-portal read after it fails.
+    const real = deps.outbound.call.bind(deps.outbound);
+    deps.outbound.call = (async (req, opts) => {
+      if (/\/search/.test(req.url)) throw new Error("HubSpot is down");
+      return real(req, opts);
+    }) as typeof deps.outbound.call;
+    const res = await saveBudgetEdit(
+      post("/api/budget/edit", { clientId: c.id, mode: "channel", dealId: d.id, lines: [{ ...d.lines[0], amount: (d.budget ?? 0) + 100 }], reason: "x", retype: String((d.budget ?? 0) + 100), clientApproved: false, base: { total: c.totalBudget, deals: w.deals.map((x) => ({ dealId: x.id, budget: x.monthlyBudget })) } }),
+      deps,
+    );
+    const body = await res.json();
+    expect(body.status).toBe("written");
+    expect(body.message).toMatch(/The check against HubSpot after the save couldn't run/);
+    expect((await deps.runs.list(5))[0]).toMatchObject({ job: WRITE_CHECK_JOB, result: "failed" });
+  });
+
+  it("Force reconcile is for admins; editors and viewers can't run it", async () => {
+    const { deps, wendlley } = await world();
+    deps.signInAs((await deps.users.findById(wendlley.id))!);
+    expect((await reconcileNow(post("/api/hubspot/reconcile"), deps)).status).toBe(403);
   });
 
   it("the 02:00 schedule needs the cron secret", async () => {
