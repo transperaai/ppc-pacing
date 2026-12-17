@@ -8,8 +8,10 @@ import { guarded, jsonResponse } from "./guard";
 // The emergency cut-off (F-28, A17, AC-13; ticket #23). An Admin types CUT OFF: the keys a
 // program can disable are disabled, the alerts channel is told, the app is paused (the
 // proxy checks the flag on every request) and everyone is signed out. Only the named
-// approver switches it back on. In test mode every outside step is answered by a fake,
-// so nothing real is disabled, but the pause and the sign-out are real.
+// approver switches it back on. In test mode it is a drill (17 Dec 2026): previews and
+// production share one database, so a test-mode cut-off pauses nothing and signs nobody
+// out. It runs the key step against fakes, posts a drill alert to the test channel,
+// records a "cutoff_drill" health check, and the person who pressed it sees the paused page.
 
 const OPENROUTER = "https://openrouter.ai/api/v1/keys";
 
@@ -70,12 +72,37 @@ export async function runCutOff(deps: Deps, o: { by: { id: string | null; name: 
   return { at, keys, sessions };
 }
 
+/**
+ * A test-mode cut-off is a drill: nothing is paused and nobody is signed out, because the
+ * preview shares production's database. The keys are handled by fakes, the test channel
+ * gets a drill alert, and a "cutoff_drill" health check records what happened, which the
+ * paused page shows to the person who pressed it.
+ */
+async function cutOffDrill(deps: Deps, o: { user: { id: string; name: string }; now: Date }) {
+  const keys = [await openRouterKey(deps, true, o.user.id), ...manualKeys()];
+  const ref = cutOffRef("CUT", o.now);
+  await announce(deps, {
+    ref,
+    title: `Drill: emergency cut-off pressed by ${o.user.name} in test mode. Live, PPC Pacing would now be paused and everyone signed out; only ${env.cutOffApprovers().join(", ")} could switch it back on. Nothing was paused.`,
+    actorId: o.user.id,
+  });
+  await deps.healthChecks.record({
+    checkName: "cutoff_drill",
+    status: "green",
+    detail: `Cut-off drill by ${o.user.name}: nothing was paused and nobody was signed out.`,
+    data: { ref, by: o.user.name, at: o.now.toISOString(), keys },
+    checkedAt: o.now.toISOString(),
+  });
+  return jsonResponse({ paused: false, drill: true, ref, keys, message: "Drill done. Nothing was paused and nobody was signed out." }, 200);
+}
+
 export const cutOff = guarded("system.cutOff", async (req, { user, deps }) => {
   const body = (await req.json().catch(() => ({}))) as { phrase?: unknown };
   if (!isCutOffPhrase(body.phrase)) return jsonResponse({ error: `Type ${CUT_OFF_PHRASE} in capitals to cut off the app.` }, 400);
   const state = await deps.systemState.get();
   if (state.paused) return jsonResponse({ error: "The app is already cut off." }, 409);
   const name = user.name ?? user.email;
+  if (await deps.testMode()) return cutOffDrill(deps, { user: { id: user.id, name }, now: deps.now() });
   const { keys, sessions } = await runCutOff(deps, {
     by: { id: user.id, name },
     announce: true,
