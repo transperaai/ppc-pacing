@@ -23,6 +23,7 @@ import {
   budgetEditStore,
   extraStore,
   testClockStore,
+  slackPostStore,
   windsorAccountStore,
   kpiStore,
 } from "./records-supabase";
@@ -188,5 +189,6 @@ export async function supabaseDeps(): Promise<Deps> {
     budgetEdits: budgetEditStore(db, testMode),
     extras: extraStore(db, testMode),
     testClock: testClockStore(db),
+    slackPosts: slackPostStore(db, testMode),
   };
 }

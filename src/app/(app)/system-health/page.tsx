@@ -18,6 +18,7 @@ import { CHANNEL_LABELS } from "@/lib/clients";
 import { MONTH_END, TIME_TRAVEL } from "@/server/test-mode/flights";
 import { loadToday } from "@/server/windsor/daily-load";
 import { CalendarClock } from "lucide-react";
+import { SlackText } from "./slack-text";
 import { TestModeButtons } from "./test-mode-actions";
 
 const RESULT = {
@@ -64,7 +65,7 @@ export default async function SystemHealthPage() {
   const [runs, calls, slackCalls, routerCalls, clients, deals] = await Promise.all([
     deps.runs.list(50),
     deps.outboundLog.list({ limit: 25, testMode }),
-    deps.outboundLog.list({ service: "slack", limit: 10, testMode: true }),
+    deps.outboundLog.list({ service: "slack", limit: 20, testMode: true }),
     deps.outboundLog.list({ service: "router", limit: 25, testMode }),
     deps.clients.list(),
     deps.deals.list(),
@@ -86,7 +87,7 @@ export default async function SystemHealthPage() {
       .map((m) => ({ id: m.id, at: m.at, to: "through the alert router", text: (m.responseBody as { text?: string }).text })),
   ]
     .sort((a, b) => b.id - a.id)
-    .slice(0, 10);
+    .slice(0, 20);
   const lastRouterCall = routerCalls.find((c) => !c.url.endsWith("/close"));
   const routerReady = env.alertRouterConfigured();
 
@@ -159,20 +160,14 @@ export default async function SystemHealthPage() {
             <div className={styles.section}>
               <h3 className={styles.sectionTitle}>Try what would leave the app</h3>
               <p className={styles.muted}>
-                Each one runs the real code path. In test mode the answer comes from a saved fake response and shows in the log below. Monday&apos;s summary is sent as if
-                today were Monday 14 Dec, so each AM&apos;s thread ends with their winners from that morning&apos;s scan.
+                Each one runs the real code path. In test mode the answer comes from a saved fake response and shows in the log below. The 9:00 summary is sent for test
+                mode&apos;s today, exactly as 9:00 would send it: once a day, weekdays only. On a Monday (time travel below) it ends each AM&apos;s thread with their winners
+                and, with the weekend recap on (Settings → Slack and alerts), covers Saturday and Sunday. Resetting the seed lets a day be sent again.
               </p>
               <TestModeButtons
                 actions={[
                   { label: "Save a budget to HubSpot", url: "/api/test-mode/try", body: { action: "budget_save" }, icon: <Upload size={14} />, done: "Budget save tried. See the HTTP log." },
-                  { label: "Send the Slack summary", url: "/api/test-mode/try", body: { action: "slack_summary" }, icon: <Send size={14} />, done: "Slack summary sent to the test log" },
-                  {
-                    label: "Send Monday's Slack summary (14 Dec)",
-                    url: "/api/test-mode/try",
-                    body: { action: "slack_summary_monday" },
-                    icon: <Send size={14} />,
-                    done: "Monday's summary sent to the test log, with each AM's winners",
-                  },
+                  { label: "Send the 9:00 summary", url: "/api/test-mode/try", body: { action: "slack_summary" }, icon: <Send size={14} />, done: "Summary sent to the Slack test log" },
                 ]}
               />
             </div>
@@ -320,7 +315,7 @@ export default async function SystemHealthPage() {
                   <div className={styles.slackMeta}>
                     {formatWhen(m.at)} · {m.to} · call #{m.id}
                   </div>
-                  <pre className={styles.slack}>{m.text}</pre>
+                  <pre className={styles.slack}><SlackText text={m.text ?? ""} /></pre>
                 </div>
               ))}
             </div>

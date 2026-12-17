@@ -98,9 +98,9 @@ describe("scenario 2: nothing leaves the building", () => {
     expect(new Set(calls.map((c) => c.service))).toEqual(new Set(["hubspot", "slack", "windsor"]));
     expect(calls.every((c) => c.fake && c.testMode)).toBe(true);
 
-    // Ticket #4: the summary is a main message plus one thread per AM; Aussie Buckets is in Shrishti's.
+    // Ticket #4: the summary is a main message plus one thread per AM; Aussie Buckets is in Shrishti's (ticket #12's wording).
     const slackTexts = calls.filter((c) => c.service === "slack").map((c) => (c.requestBody as { text: string }).text);
-    expect(slackTexts.find((t) => t.startsWith("Shrishti"))).toContain("Aussie Buckets (AM Shrishti): $10,000/month");
+    expect(slackTexts.find((t) => t.startsWith("@Shrishti"))).toContain("Aussie Buckets");
     const save = calls.find((c) => c.service === "hubspot")!;
     expect(save.purpose).toBe("Budget save: Aussie Buckets - Google Ads to $6,000");
     expect((await deps.runs.list())[0]).toMatchObject({ result: "succeeded", recordCount: 22, isTest: true });

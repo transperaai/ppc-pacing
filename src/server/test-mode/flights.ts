@@ -14,7 +14,10 @@ import { loadToday, runDailyLoad } from "../windsor/daily-load";
 // today back to 15 Dec.
 
 export const TIME_TRAVEL = {
+  // Ticket #12: a Saturday (no summary, immediate alerts still post) and the Monday after (weekend recap).
+  "2026-12-19": "Go to Sat 19 Dec",
   "2026-12-20": "Go to 20 Dec",
+  "2026-12-21": "Go to Mon 21 Dec",
   "2026-12-31": "Go to 31 Dec",
   "2027-01-01": "Go to 1 Jan (month rollover)",
 } as const;

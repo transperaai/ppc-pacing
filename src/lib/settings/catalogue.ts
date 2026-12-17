@@ -7,7 +7,7 @@ import { z } from "zod";
 export const SCOPES = ["global", "size_band", "client", "client_channel"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-type Kind = "percent" | "count" | "dollars" | "domains" | "words" | "onOff";
+type Kind = "percent" | "count" | "dollars" | "domains" | "words" | "onOff" | "time";
 
 /**
  * The prototype's six Settings groups, in its order (inventory §18a). Each answers one question.
@@ -241,6 +241,26 @@ export const CATALOGUE: readonly SettingDef[] = [
     scopes: ["global"],
   },
   {
+    key: "slack.summaryTime",
+    label: "Summary time",
+    help: "When the daily summary and each AM's thread post, Melbourne time, on weekdays. Immediate alerts don't wait for it.",
+    group: "slack",
+    section: "Slack",
+    kind: "time",
+    default: 540,
+    scopes: ["global"],
+  },
+  {
+    key: "slack.mondayRecap",
+    label: "Monday weekend recap",
+    help: "On: Monday's summary covers Saturday and Sunday. Off: it covers Sunday only. There's no summary at the weekend either way; immediate alerts still post.",
+    group: "slack",
+    section: "Slack",
+    kind: "onOff",
+    default: true,
+    scopes: ["global"],
+  },
+  {
     key: "hubspot.amFromCompanyOwner",
     label: "Account manager comes from",
     help: "Off: each channel deal's Account Manager field in HubSpot. On: the company owner in HubSpot. A change in HubSpot moves the client to the new AM from the next summary.",
@@ -306,6 +326,8 @@ export const WINNER_KEYS = {
 export const WINDSOR_WRITE_ACTIONS_KEY = "system.windsorWriteActions";
 
 export const TEST_MODE_KEY = "system.testMode";
+/** Ticket #12: the 9:00 summary. */
+export const SLACK_KEYS = { summaryTime: "slack.summaryTime", mondayRecap: "slack.mondayRecap" } as const;
 export const AM_FROM_OWNER_KEY = "hubspot.amFromCompanyOwner";
 export const WRITE_BACK_OFF_KEY = "hubspot.writeBackOff";
 export const SPLIT_LOCKED_KEY = "budget.splitLocked";
@@ -334,7 +356,34 @@ const valueSchemas: Record<Kind, z.ZodType<SettingValue>> = {
     .min(1, "Keep at least one word")
     .max(30, "Use 30 words or fewer."),
   onOff: z.boolean({ error: "Choose On or Off." }),
+  // Minutes after midnight, Melbourne, on the quarter hour (the summary job runs every 15 minutes).
+  time: z
+    .number({ error: "Enter a time, like 9:00." })
+    .int("Enter a time, like 9:00.")
+    .min(0, "Enter a time, like 9:00.")
+    .max(23 * 60 + 45, "Enter a time, like 9:00.")
+    .refine((m) => m % 15 === 0, "Use a quarter hour, like 9:00 or 9:15."),
 };
+
+/** 540 → "9:00 am". */
+export function formatTime(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+}
+
+/** "9:00", "9.15am", "14:30", "2:30 pm" → minutes after midnight; NaN when it isn't a time. */
+export function parseTime(raw: string): number {
+  const t = raw.trim().toLowerCase().replace(/\s+/g, "");
+  const m = /^(\d{1,2})(?:[:.](\d{2}))?(am|pm)?$/.exec(t);
+  if (!m) return NaN;
+  let h = Number(m[1]);
+  const min = Number(m[2] ?? 0);
+  if (min > 59 || h > 23 || (m[3] && (h < 1 || h > 12))) return NaN;
+  if (m[3] === "pm" && h < 12) h += 12;
+  if (m[3] === "am" && h === 12) h = 0;
+  return h * 60 + min;
+}
 
 /** Check a value for a setting. Returns the cleaned value or a plain error. */
 export function parseValue(def: SettingDef, raw: unknown): { ok: true; value: SettingValue } | { ok: false; error: string } {
@@ -359,5 +408,6 @@ export function formatValue(def: SettingDef | undefined, value: unknown): string
   if (def.kind === "dollars" && typeof value === "number") return `$${value.toLocaleString("en-AU")}`;
   if ((def.kind === "domains" || def.kind === "words") && Array.isArray(value)) return value.join(", ");
   if (def.kind === "onOff" && typeof value === "boolean") return value ? "On" : "Off";
+  if (def.kind === "time" && typeof value === "number") return formatTime(value);
   return String(value);
 }

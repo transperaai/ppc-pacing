@@ -531,6 +531,24 @@ export interface ExtraStore {
   markReported(ids: string[], at: string): Promise<void>;
 }
 
+// ---------- Ticket #12: the 9:00 summary ----------
+
+export type SlackPost = { kind: "summary"; day: string; testMode: boolean; channel: string | null; ts: string | null; claimedAt: string; postedAt: string | null };
+
+/** The date keys of what was posted to Slack once a day, so a re-run never posts twice. */
+export interface SlackPostStore {
+  /** Claim the day's key. False when it's already claimed (posted, or being posted). */
+  claim(q: { kind: "summary"; day: string; channel: string }): Promise<boolean>;
+  /** Record that the claimed post went out, with its Slack ts. */
+  posted(q: { kind: "summary"; day: string; ts: string | null }): Promise<void>;
+  /** Give the key back after a failed post, so the next run tries again. */
+  release(q: { kind: "summary"; day: string }): Promise<void>;
+  /** The newest post of this kind in the current world (test or live). */
+  last(kind: "summary"): Promise<SlackPost | null>;
+  /** Test mode: forget the test posts (a seed reset). */
+  clearTest(): Promise<void>;
+}
+
 /** Test mode's clock (ticket #16 time travel): null means the seed's today, 15 Dec 2026. */
 export interface TestClockStore {
   get(): Promise<string | null>;
@@ -580,4 +598,5 @@ export type Deps = {
   budgetEdits: BudgetEditStore;
   extras: ExtraStore;
   testClock: TestClockStore;
+  slackPosts: SlackPostStore;
 };
