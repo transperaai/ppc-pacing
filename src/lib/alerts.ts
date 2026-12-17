@@ -62,6 +62,15 @@ export const CHANNEL_TYPES: AlertType[] = ["critical_overspend", "critical_under
 /** The types that repeat in the AM's thread each morning while open (not Known): the immediate ones and critical underpacing. No escalation. */
 export const REPEATING_TYPES: ReadonlySet<string> = new Set(["critical_overspend", "spend_stopped", "no_data", "no_budget", "critical_underpacing"]);
 
+/** Mark known asks when to remind again: in 1, 3 or 7 days (Austin's QA of PR 44, 17 Dec). Known never silences an alert for good. */
+export const REMIND_DAYS = [1, 3, 7] as const;
+export type RemindDays = (typeof REMIND_DAYS)[number];
+/** From this reminder on, the escalation contacts (Team) are tagged as well as the AM. */
+export const ESCALATE_FROM_REMINDER = 2;
+
+/** "1st", "2nd", "3rd", "4th". */
+export const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+
 /** Whether an alert is repeated in the AM's thread tomorrow morning: open (not Known, not closed) and critical. */
 export const repeatsEachMorning = (a: { status: string; type: string }) => a.status === "open" && REPEATING_TYPES.has(a.type);
 
@@ -170,3 +179,21 @@ export function ageOf(fromIso: string, now: Date): string {
   const h = Math.floor((mins % 1440) / 60);
   return d ? `${d}d ${h}h` : h ? `${h}h` : `${mins}m`;
 }
+
+/**
+ * Whether an alert is one of mine to action ("Mine" on the Alerts log and the count beside
+ * it in the menu): I'm the client's AM (by full or first name, as HubSpot names AMs), or I'm
+ * an escalation contact and it has been escalated to me.
+ */
+export function isMineAlert(
+  a: { accountManager: string | null; escalatedAt: string | null },
+  me: { name: string | null; isEscalationContact: boolean },
+): boolean {
+  const name = (me.name ?? "").trim().toLowerCase();
+  const am = (a.accountManager ?? "").trim().toLowerCase();
+  if (name && am && (am === name || am === name.split(" ")[0])) return true;
+  return me.isEscalationContact && !!a.escalatedAt;
+}
+
+/** Whose alerts the log opens on: Mine for AMs and escalation contacts, All AMs for everyone else. */
+export const defaultWho = (me: { isAccountManager: boolean; isEscalationContact: boolean }) => (me.isAccountManager || me.isEscalationContact ? "mine" : "all");

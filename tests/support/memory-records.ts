@@ -433,6 +433,10 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
         knownAt: null,
         knownBy: null,
         knownNote: null,
+        remindOn: null,
+        reminders: 0,
+        lastRemindedAt: null,
+        escalatedAt: null,
         closedAt: null,
         closedReason: null,
         closedBy: null,
@@ -460,7 +464,15 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       const a = alerts.find((x) => x.isTest === t && x.id === id && x.status === "open");
       if (!a) return null;
       if (!q.note.trim()) throw new Error("note required");
-      Object.assign(a, { status: "known", knownAt: clock.now.toISOString(), knownBy: q.by, knownNote: q.note });
+      Object.assign(a, { status: "known", knownAt: clock.now.toISOString(), knownBy: q.by, knownNote: q.note, remindOn: q.remindOn });
+      return strip(a);
+    },
+    remind: async (id, q) => {
+      const t = await testMode();
+      const a = alerts.find((x) => x.isTest === t && x.id === id && x.status === "known");
+      if (!a) return null;
+      const now = clock.now.toISOString();
+      Object.assign(a, { status: "open", remindOn: null, reminders: a.reminders + 1, lastRemindedAt: now, escalatedAt: a.escalatedAt ?? (q.escalated ? now : null) });
       return strip(a);
     },
     get: async (id) => {

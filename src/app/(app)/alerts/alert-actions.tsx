@@ -1,21 +1,23 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Dialog, DialogClose, Field, Notice, Textarea, useToast } from "@/components/ui";
+import { Button, Dialog, DialogClose, Field, Notice, Segmented, Textarea, useToast } from "@/components/ui";
+import { REMIND_DAYS, type RemindDays } from "@/lib/alerts";
 import styles from "./alerts.module.css";
 
 const NOT_ALLOWED = "Editors and Admins can mark alerts known or resolve them";
 
 /**
  * An alert's two actions, as in the prototype (Alerts log and the client's Activity tab):
- * Mark known (open alerts only; needs a note; stays open but stops repeating each morning)
- * and Resolve (closes it now).
+ * Mark known (open alerts only; needs a note and when to remind again: it stays open and
+ * quiet until then, then comes back to Open and the AM is reminded) and Resolve (closes it now).
  */
 export function AlertActions({ id, alertRef, status, canEdit }: { id: number; alertRef: string; status: "open" | "known"; canEdit: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
+  const [days, setDays] = useState<RemindDays>(1);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"known" | "resolve" | null>(null);
 
@@ -25,7 +27,7 @@ export function AlertActions({ id, alertRef, status, canEdit }: { id: number; al
     const res = await fetch(`/api/alerts/${what}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(what === "known" ? { id, note } : { id }),
+      body: JSON.stringify(what === "known" ? { id, note, days } : { id }),
     });
     setBusy(null);
     const msg = !res.ok ? (((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't save. Try again.") : null;
@@ -36,7 +38,8 @@ export function AlertActions({ id, alertRef, status, canEdit }: { id: number; al
     }
     setOpen(false);
     setNote("");
-    toast(what === "known" ? `${alertRef} marked known` : `${alertRef} resolved`);
+    setDays(1);
+    toast(what === "known" ? `${alertRef} marked known. You'll be reminded in ${days === 1 ? "1 day" : `${days} days`} if it's still there.` : `${alertRef} resolved`);
     router.refresh();
   };
 
@@ -47,12 +50,12 @@ export function AlertActions({ id, alertRef, status, canEdit }: { id: number; al
           open={open}
           onOpenChange={setOpen}
           trigger={
-            <Button variant="ghost" size="sm" disabled={!canEdit} title={canEdit ? "Stays open, but stops repeating each morning until its status changes" : NOT_ALLOWED}>
+            <Button variant="ghost" size="sm" disabled={!canEdit} title={canEdit ? "Stays open and quiet until the day you choose, then reminds you again if it's still there" : NOT_ALLOWED}>
               Mark known
             </Button>
           }
           title={`Mark ${alertRef} known`}
-          description="It stays open with your note, but stops repeating each morning and leaves the 9:00 summary. If its status changes, a new alert speaks up."
+          description="It stays open with your note and goes quiet until the day you choose. If it's still there then, it comes back to Open and the AM is reminded. From the 2nd reminder the escalation contacts are tagged too."
           footer={
             <>
               <DialogClose asChild>
@@ -66,6 +69,14 @@ export function AlertActions({ id, alertRef, status, canEdit }: { id: number; al
         >
           <Field label="Note" hint="Shown on the alert with your name.">
             {(fid, d) => <Textarea id={fid} aria-describedby={d} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Client approved a push week" />}
+          </Field>
+          <Field label="Remind me again in" hint="Checked on the morning load that day.">
+            {() => (
+              <Segmented
+                label="Remind me again in"
+                items={REMIND_DAYS.map((d) => ({ label: d === 1 ? "1 day" : `${d} days`, current: days === d, onSelect: () => setDays(d) }))}
+              />
+            )}
           </Field>
           {error && <Notice tone="critical" role="alert">{error}</Notice>}
         </Dialog>

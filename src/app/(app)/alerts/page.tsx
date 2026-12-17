@@ -22,7 +22,7 @@ import {
   type Status,
 } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
-import { ROUTE_LABELS, SEVERITY_LABELS, ageOf, alertTypeName, type AlertRouteKey } from "@/lib/alerts";
+import { ROUTE_LABELS, SEVERITY_LABELS, ageOf, alertTypeName, defaultWho, isMineAlert, ordinal, type AlertRouteKey } from "@/lib/alerts";
 import { can } from "@/lib/auth/permissions";
 import { CHANNEL_LABELS, type Channel } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
@@ -44,6 +44,10 @@ const TABS: { key: Tab; label: string }[] = [
 const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
 const DOT: Record<Alert["severity"], Status> = { critical: "critical", high: "critical", warn: "over", info: "neutral" };
 
+const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
+/** Under "how it was sent": how long it's been open, or for a Known alert when it reminds again. */
+const sentLine = (a: Alert, now: Date) => (a.status === "known" ? `Known ${ageOf(a.knownAt ?? a.openedAt, now)} ago · reminds ${a.remindOn ? shortDay(a.remindOn) : "on the next load"}` : `${ageOf(a.openedAt, now)} open`);
+
 /** Where a row goes: the client's Activity tab at this alert, or Clients & accounts for an unmapped account. */
 const hrefFor = (a: Alert) => (a.clientId ? `/clients/${a.clientId}?tab=activity&alert=${a.ref}#alert-${a.ref}` : "/clients/accounts");
 
@@ -62,12 +66,11 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
   const now = deps.now();
   const canEdit = can(user.role, "alerts.write");
   const tab: Tab = TABS.some((t) => t.key === p.tab) ? (p.tab as Tab) : "open";
-  const who = p.who === "mine" ? "mine" : "all";
+  // Staff's to-do list (Austin, 17 Dec): AMs and escalation contacts open on their own open alerts.
+  const who = p.who === "mine" || p.who === "all" ? p.who : defaultWho(user);
   const clientName = new Map(clients.map((c) => [c.id, c.name]));
 
-  // Mine: alerts for clients whose AM is me (by name, or first name, as HubSpot names AMs).
-  const me = (user.name ?? "").trim().toLowerCase();
-  const isMine = (a: Alert) => !!me && !!a.accountManager && [me, me.split(" ")[0]].includes(a.accountManager.trim().toLowerCase());
+  const isMine = (a: Alert) => isMineAlert(a, user);
   const q = (p.q ?? "").trim().toLowerCase();
   const narrowed = all.filter(
     (a) =>
@@ -86,7 +89,7 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
 
   const types = [...new Set(all.map((a) => a.type))].sort((a, b) => alertTypeName(a).localeCompare(alertTypeName(b)));
   const channels = [...new Set(all.map((a) => a.channel).filter((c): c is string => !!c))] as Channel[];
-  const keep = { who: who === "mine" ? "mine" : undefined, type: p.type, ch: p.ch, route: p.route, q: p.q };
+  const keep = { who: who === defaultWho(user) ? undefined : who, type: p.type, ch: p.ch, route: p.route, q: p.q };
   const href = (over: Record<string, string | undefined>) => {
     const s = new URLSearchParams(Object.entries({ tab: tab === "open" ? undefined : tab, ...keep, ...over }).filter(([, v]) => v) as [string, string][]);
     return `/alerts${s.size ? `?${s}` : ""}`;
@@ -94,7 +97,10 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader title="Alerts log" description="Every alert with its reference ID. Open, known and closed." />
+      <PageHeader
+        title="Alerts log"
+        description={who === "mine" ? "Your alerts to action: the clients you look after, and anything escalated to you. Every alert has its reference ID." : "Every alert with its reference ID. Open, known and closed."}
+      />
       <div className={styles.bar}>
         <LinkTabs
           label="Alerts"
@@ -107,8 +113,8 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
         <Segmented
           label="Whose alerts"
           items={[
-            { label: "Mine", current: who === "mine", href: href({ who: "mine" }) },
-            { label: "All AMs", current: who === "all", href: href({ who: undefined }) },
+            { label: "Mine", current: who === "mine", href: href({ who: defaultWho(user) === "mine" ? undefined : "mine" }) },
+            { label: "All AMs", current: who === "all", href: href({ who: defaultWho(user) === "all" ? undefined : "all" }) },
           ]}
         />
       </div>
@@ -143,11 +149,15 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
       </FilterForm>
       <Card padded={false}>
         {list.length === 0 ? (
-          <EmptyState icon={<BellRing size={22} />} title={tab === "open" ? "No open alerts match" : tab === "known" ? "Nothing marked as known" : "No closed alerts match"}>
+          <EmptyState
+            icon={<BellRing size={22} />}
+            title={tab === "open" ? (who === "mine" && !(p.type || p.ch || p.route || q) ? "Nothing needs you right now" : "No open alerts match") : tab === "known" ? "Nothing marked as known" : "No closed alerts match"}
+            action={who === "mine" ? <Link href={href({ who: defaultWho(user) === "all" ? undefined : "all" })} className={buttonClass("secondary", "sm")}>See all AMs</Link> : undefined}
+          >
             {tab === "open"
               ? "Alerts open here after the morning load, one per problem, and close themselves when it's fixed."
               : tab === "known"
-                ? "An alert marked known stays open with its note, but stops repeating each morning."
+                ? "An alert marked known stays open with its note and goes quiet until the day you chose. Then, if it's still there, it comes back to Open and the AM is reminded."
                 : "Alerts close here when a load finds the problem fixed, or when someone resolves them."}
           </EmptyState>
         ) : (
@@ -203,7 +213,12 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
                       <>
                         <td className={styles.sent}>
                           {ROUTE_LABELS[a.route]}
-                          <SubText>{a.status === "known" ? `Known ${ageOf(a.knownAt ?? a.openedAt, now)} ago · not repeated` : `${ageOf(a.openedAt, now)} open`}</SubText>
+                          <SubText>{sentLine(a, now)}</SubText>
+                          {a.reminders > 0 && (
+                            <Pill status={a.escalatedAt ? "critical" : "over"} dot={false}>
+                              {ordinal(a.reminders)} reminder{a.escalatedAt ? " · escalated" : ""}
+                            </Pill>
+                          )}
                         </td>
                         <td className={styles.actions}>
                           {a.type === "unmapped" ? (

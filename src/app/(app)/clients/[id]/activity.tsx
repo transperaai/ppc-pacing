@@ -1,6 +1,6 @@
 import { ArrowRight, Bell, Building2, History, Settings2, User } from "lucide-react";
 import { Card, EmptyState, Pill, Tag, TabCount, type Status } from "@/components/ui";
-import { SEVERITY_LABELS, ageOf } from "@/lib/alerts";
+import { SEVERITY_LABELS, ageOf, ordinal } from "@/lib/alerts";
 import { describeChange } from "@/lib/settings/describe";
 import type { Alert, ChangeEntry, ChangeSource } from "@/server/deps";
 import { AlertActions } from "../../alerts/alert-actions";
@@ -18,6 +18,7 @@ const SOURCE: Record<ChangeSource, { label: string; icon: typeof User }> = {
 const VERB: Record<ChangeEntry["action"], string> = { changed: "changed", removed: "set back to normal", restored: "restored" };
 const SEVERITY_TONE: Record<Alert["severity"], Status> = { critical: "critical", high: "critical", warn: "over", info: "neutral" };
 const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
+const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /**
  * The prototype's Activity tab: what is still open for the client (its open alerts), then
@@ -51,11 +52,17 @@ export function Activity({ name, alerts: all, history, now, today, canEdit, focu
                   <p className={styles.attentionDetail}>{a.detail}</p>
                   {a.knownNote && (
                     <p className={styles.attentionDetail}>
-                      Known: &ldquo;{a.knownNote}&rdquo; · {a.knownBy}. It stays open but isn&apos;t repeated each morning.
+                      Known: &ldquo;{a.knownNote}&rdquo; · {a.knownBy}.{" "}
+                      {a.status === "known" ? `It stays open and quiet until ${a.remindOn ? shortDay(a.remindOn) : "the next load"}, then reminds the AM if it's still there.` : "It came back after its reminder day because it's still there."}
                     </p>
                   )}
                   <span className={styles.tags}>
                     {a.status === "known" ? <Pill status="neutral">Known</Pill> : <Pill status={SEVERITY_TONE[a.severity]}>{SEVERITY_LABELS[a.severity]}</Pill>}
+                    {a.reminders > 0 && (
+                      <Pill status={a.escalatedAt ? "critical" : "over"} dot={false}>
+                        {ordinal(a.reminders)} reminder{a.escalatedAt ? " · escalated" : ""}
+                      </Pill>
+                    )}
                     <Tag>Open {ageOf(a.openedAt, now)}</Tag>
                     <Tag>{a.ref}</Tag>
                     {a.accountManager && <Tag icon={<Bell size={14} />}>{a.accountManager}</Tag>}

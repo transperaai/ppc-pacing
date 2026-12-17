@@ -1,11 +1,11 @@
-import { ALERT_TYPES, CHANNEL_TYPES, alertTypeName, channelAlerts, closeReason, type AlertType, type ChannelVerdict } from "@/lib/alerts";
+import { ALERT_TYPES, CHANNEL_TYPES, ESCALATE_FROM_REMINDER, alertTypeName, channelAlerts, closeReason, type AlertType, type ChannelVerdict } from "@/lib/alerts";
 import { agencyToday, isMuted, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, type Channel, type Client } from "@/lib/clients";
 import { accountLabel, channelOfConnector, unmappedAccounts } from "@/lib/linking";
 import { addDays, feedLabel } from "@/lib/windsor-load";
 import type { Alert, Deps } from "./deps";
 import { pacingWorld } from "./pacing";
-import { postImmediateAlert } from "./windsor/no-data-alert";
+import { postAlertReminder, postImmediateAlert } from "./windsor/no-data-alert";
 
 // The alerts engine's server side (ticket #10; F-15, F-04; AC-06, AC-18). Runs straight
 // after the morning load's figures are stored, on the same figures the board shows:
@@ -18,8 +18,11 @@ import { postImmediateAlert } from "./windsor/no-data-alert";
 // - Unmapped Windsor accounts get one alert each until linked or ignored.
 // - New immediate alerts are posted to Slack once, tagging the AM (ticket #12 adds the
 //   9:00 summary, the AM threads and the morning repeats).
+// - Known never silences an alert for good: once its "remind me again" day comes, an alert
+//   that is still there goes back to Open and the AM is reminded in Slack; from the 2nd
+//   reminder the escalation contacts are tagged too (Austin's QA of PR 44).
 
-export type AlertsRun = { opened: Alert[]; updated: Alert[]; closed: Alert[] };
+export type AlertsRun = { opened: Alert[]; updated: Alert[]; closed: Alert[]; reminded: Alert[] };
 
 const key = (clientId: string | null, channel: string | null) => `${clientId ?? ""}|${channel ?? ""}`;
 
@@ -34,7 +37,7 @@ export async function runAlerts(deps: Deps, o: { runId: number | null; actorId: 
     deps.windsorAccounts.list(),
     deps.linkedAccounts.list(),
   ]);
-  const out: AlertsRun = { opened: [], updated: [], closed: [] };
+  const out: AlertsRun = { opened: [], updated: [], closed: [], reminded: [] };
   const clients = new Map<string, Client>(world.clients.map((c) => [c.client.id, c.client]));
 
   const raise = async (
@@ -137,6 +140,17 @@ export async function runAlerts(deps: Deps, o: { runId: number | null; actorId: 
     if (a.type !== "unmapped" || (a.accountId && stillUnmapped.has(a.accountId))) continue;
     const linked = links.some((l) => l.accountId === a.accountId);
     await close(a, linked ? "Cleared: the account is linked to a channel deal." : "Cleared: the account is ignored or no longer in Windsor.");
+  }
+
+  // Known alerts whose "remind me again" day has come and that are still there.
+  const closedNow = new Set(out.closed.map((a) => a.id));
+  for (const a of active) {
+    if (a.status !== "known" || closedNow.has(a.id) || !a.remindOn || a.remindOn > agency) continue;
+    const escalate = a.reminders + 1 >= ESCALATE_FROM_REMINDER;
+    const back = await deps.alerts.remind(a.id, { escalated: escalate });
+    if (!back) continue;
+    out.reminded.push(back);
+    await postAlertReminder(deps, { alert: back, client: (a.clientId && clients.get(a.clientId)) || null, typeName: alertTypeName(a.type), escalate, actorId: o.actorId });
   }
 
   return out;
