@@ -162,6 +162,7 @@ export function DesignKit() {
         <div className={styles.col}>
           <div className={styles.row}>
             <Pill status="critical">Critical −32%</Pill>
+            <Pill status="critical" strong>Budget mismatch</Pill>
             <Pill status="over">Over +14%</Pill>
             <Pill status="under">Under −18%</Pill>
             <Pill status="on-track">On track</Pill>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Bell, Building2, History, Settings2, User } from "lucide-react";
 import { Card, EmptyState, Pill, Tag, TabCount, type Status } from "@/components/ui";
 import { SEVERITY_LABELS, ageOf, ordinal } from "@/lib/alerts";
+import { BUDGET_MISMATCH } from "@/lib/budget-check";
 import { describeChange } from "@/lib/settings/describe";
 import type { Alert, ChangeEntry, ChangeSource } from "@/server/deps";
 import { AlertActions } from "../../alerts/alert-actions";
@@ -47,7 +48,7 @@ export function ClientAlerts({ name, alerts: all, now, canEdit, focusRef }: { na
                     </p>
                   )}
                   <span className={styles.tags}>
-                    {a.status === "known" ? <Pill status="neutral">Known</Pill> : <Pill status={SEVERITY_TONE[a.severity]}>{SEVERITY_LABELS[a.severity]}</Pill>}
+                    {a.status === "known" ? <Pill status="neutral">Known</Pill> : <Pill status={SEVERITY_TONE[a.severity]} strong={a.type === BUDGET_MISMATCH}>{SEVERITY_LABELS[a.severity]}</Pill>}
                     {a.reminders > 0 && (
                       <Pill status={a.escalatedAt ? "critical" : "over"} dot={false}>
                         {ordinal(a.reminders)} reminder{a.escalatedAt ? " · escalated" : ""}

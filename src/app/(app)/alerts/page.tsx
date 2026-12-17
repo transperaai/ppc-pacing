@@ -1,3 +1,4 @@
+import { BUDGET_MISMATCH } from "@/lib/budget-check";
 import Link from "next/link";
 import { BellRing } from "lucide-react";
 import {
@@ -188,7 +189,7 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
                         {ch && CHANNEL_ICON[ch] && <ChannelIcon channel={CHANNEL_ICON[ch]} size={18} label={CHANNEL_LABELS[ch]} />}
                         <strong>{alertTypeName(a.type)}</strong>
                         <Tag>{a.ref}</Tag>
-                        {a.severity === "critical" && <Pill status="critical" dot={false}>Critical</Pill>}
+                        {a.severity === "critical" && <Pill status="critical" dot={false} strong={a.type === BUDGET_MISMATCH}>Critical</Pill>}
                       </span>
                       <SubText className={styles.detail}>{a.detail}</SubText>
                       {a.knownNote && (
