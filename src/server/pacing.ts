@@ -1,10 +1,10 @@
 import { agencyToday, clientView, lineState } from "@/lib/client-state";
 import type { ChannelDeal, Client } from "@/lib/clients";
 import { monthOf, thresholdsFrom, type Thresholds } from "@/lib/pacing";
-import { channelPace, clientPace, type ChannelPace, type ClientPace } from "@/lib/pacing-view";
+import { channelPace, clientPace, type ChannelLines, type ChannelPace, type ClientPace } from "@/lib/pacing-view";
 import { resolveSetting } from "@/lib/settings/resolve";
 import { addDays, feedLabel } from "@/lib/windsor-load";
-import type { BudgetChange, ChannelFeed, Deps } from "./deps";
+import type { BudgetChange, ChannelFeed, Deps, StoredBudgetLine } from "./deps";
 import { DAILY_LOAD_JOB, loadToday } from "./windsor/daily-load";
 
 // Ticket #9: pacing for every live client channel, worked out in code from what's stored
@@ -12,7 +12,7 @@ import { DAILY_LOAD_JOB, loadToday } from "./windsor/daily-load";
 // thresholds in Settings). The board and the client page both read it from here, so they
 // always agree.
 
-export type DealPace = { deal: ChannelDeal; pace: ChannelPace };
+export type DealPace = { deal: ChannelDeal; pace: ChannelPace; /** Dated lines this month (ticket #13), when the channel has them. */ lines?: ChannelLines | null };
 export type ClientPacing = { client: Client; channels: DealPace[]; overall: ClientPace; /** The thresholds each deal is judged by (Settings, most specific wins). */ thresholds: Record<string, Thresholds>; /** Every live deal, including those that need setup (no channel). */ liveLines: ChannelDeal[] };
 
 export type PacingWorld = {
@@ -26,10 +26,17 @@ export type PacingWorld = {
   changes: BudgetChange[];
 };
 
+/** A deal's dated lines this month (ticket #13), or null. */
+export function linesOf(rows: StoredBudgetLine[], dealId: string): ChannelLines | null {
+  const mine = rows.filter((l) => l.dealId === dealId);
+  if (!mine.length) return null;
+  return { lines: mine.map(({ start, end, amount, lockedAmount, lockedThrough, name }) => ({ start, end, amount, lockedAmount, lockedThrough, name })), savedAt: mine.map((l) => l.savedAt).sort().at(-1)! };
+}
+
 export async function pacingWorld(deps: Deps, only?: { clientId: string }): Promise<PacingWorld> {
   const today = await loadToday(deps);
   const m = monthOf(today);
-  const [allClients, deals, feeds, links, stored, changes, spendRows, runs] = await Promise.all([
+  const [allClients, deals, feeds, links, stored, changes, spendRows, runs, monthLines] = await Promise.all([
     deps.clients.list(),
     deps.deals.list(),
     deps.feeds.list(),
@@ -38,6 +45,7 @@ export async function pacingWorld(deps: Deps, only?: { clientId: string }): Prom
     deps.budgetChanges.list(m.start),
     deps.metrics.dailySpend(addDays(m.start, -7)),
     deps.runs.list(50),
+    deps.budgetEdits.lines(m.start),
   ]);
   const now = deps.now();
   const linked = new Set(links.map((l) => l.dealId));
@@ -56,12 +64,15 @@ export async function pacingWorld(deps: Deps, only?: { clientId: string }): Prom
       for (const r of spendRows) if (r.clientId === c.id && r.channel === d.channel && r.date < today) spend[r.date] = r.spend;
       const num = (key: string) => resolveSetting(key, stored, { clientId: c.id, sizeBand: c.sizeBand, channel: d.channel }).value as number;
       thresholds[d.id] = thresholdsFrom(num);
+      const dealLines = linesOf(monthLines, d.id);
       return {
         deal: d,
+        lines: dealLines,
         pace: channelPace({
           today,
           budget: d.monthlyBudget ?? null,
           changes: changes.filter((x) => x.dealId === d.id),
+          lines: dealLines,
           spend,
           feed: feedLabel(feedRow, now),
           lastGoodDate: feedRow?.lastGoodDate ?? null,

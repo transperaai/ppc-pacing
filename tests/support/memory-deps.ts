@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { Role } from "@/lib/auth/permissions";
 import type { AppUser, Deps, NewAppUser, SignInLogEntry, UserPatch } from "@/server/deps";
 import { createOutbound } from "@/server/outbound/http";
-import { fakeResponse } from "@/server/outbound/fakes";
+import { answerFake } from "@/server/outbound/fakes";
 import { memoryRecords } from "./memory-records";
 
 export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean } = {}) {
@@ -81,7 +81,7 @@ export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean
     outbound: createOutbound({
       testMode: records.stores.testMode,
       fetch: spyFetch,
-      fakes: async (req) => fakeResponse(req, req.service === "hubspot" ? await records.stores.testPortal.list() : [], req.url.includes("/ds-accounts") ? await records.stores.testWindsor.list() : []),
+      fakes: (req) => answerFake(req, { portal: records.stores.testPortal, windsorConnected: () => records.stores.testWindsor.list() }),
       log: records.stores.outboundLog,
       credentials: () => ({ hubspot: "test-hubspot-token", windsor: "test-windsor-key", slack: "test-slack-token" }),
     }),

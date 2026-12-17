@@ -23,6 +23,25 @@
 .dialogWide .dialogBody { margin-top: var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); }
 .dialogWide .dialogFoot { margin-top: var(--space-6); padding-top: var(--space-5); border-top: 1px solid var(--border); }
 .dialogClose { position: absolute; top: var(--space-3); right: var(--space-3); }
+/* A longer form: wide with room to breathe, the body scrolls and the footer stays in view. */
+.dialogLg { width: min(800px, calc(100vw - 32px)); display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.dialogLg > .dialogEyebrow, .dialogLg > .dialogTitle, .dialogLg > .dialogText { padding: 0 var(--space-6); }
+.dialogLg > .dialogEyebrow { padding-top: var(--space-6); }
+.dialogLg > .dialogTitle:first-child { padding-top: var(--space-6); }
+.dialogLg > .dialogBody { flex: 1; min-height: 0; overflow: auto; margin-top: var(--space-5); padding: 0 var(--space-6) var(--space-6); }
+.dialogLg > .dialogFoot { margin-top: 0; padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border); background: var(--surface-raised); }
+.dialogLg > .dialogClose { top: var(--space-5); right: var(--space-5); }
+@media (max-width: 560px) {
+  .dialogLg > .dialogEyebrow, .dialogLg > .dialogTitle, .dialogLg > .dialogText { padding-left: var(--space-4); padding-right: var(--space-4); }
+  .dialogLg > .dialogEyebrow, .dialogLg > .dialogTitle:first-child { padding-top: var(--space-5); }
+  .dialogLg > .dialogBody { padding: 0 var(--space-4) var(--space-5); }
+  .dialogLg > .dialogFoot { padding: var(--space-3) var(--space-4); }
+  .dialogLg > .dialogClose { top: var(--space-3); right: var(--space-3); }
+}
+.dialogEyebrow { font: 600 11px/16px var(--font-sans); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-muted); margin-bottom: var(--space-1); }
+.dialogEyebrow { font: 600 11px/16px var(--font-sans); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-muted); margin-bottom: var(--space-1); }
+.dialogFootSplit { align-items: center; }
+.dialogFootStart { margin-right: auto; font: var(--text-small); color: var(--ink-muted); }
 
 .tooltip { max-width: 280px; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--ink); color: var(--canvas); font: var(--text-small); box-shadow: var(--shadow-md); z-index: 70; animation: fade var(--duration-fast) var(--ease-out); }
 

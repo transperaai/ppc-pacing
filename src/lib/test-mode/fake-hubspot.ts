@@ -173,13 +173,38 @@ export function fakeHubspotAnswer(portal: PortalObject[], req: { method: string;
     return o ? { status: 200, body: { id: o.id, firstName: o.properties.firstName, lastName: o.properties.lastName ?? "", email: o.properties.email } } : NOT_FOUND;
   }
 
-  const patch = path.match(/^\/crm\/v3\/objects\/deals\/(\d+)$/);
-  if (patch && req.method === "PATCH") {
-    const d = live(portal, "deal", patch[1]) ?? seedPortal().find((x) => x.type === "deal" && x.id === patch[1]) ?? null;
-    if (!d) return NOT_FOUND;
-    const props = ((req.body as { properties?: Record<string, string> } | undefined)?.properties ?? {}) as Record<string, string>;
-    return { status: 200, body: { ...shape(d, null), properties: { ...d.properties, ...props, hs_lastmodifieddate: new Date().toISOString() } } };
-  }
+  const patch = path.match(/^\/crm\/v3\/objects\/(companies|deals)\/(\d+)$/);
+  if (patch && req.method === "PATCH") return fakeHubspotWrite(portal, req).answer;
 
   return null;
+}
+
+/** Test HubSpot's "Refuse the app's writes" switch on a company or deal: the fake answers a write to it with an error. */
+export const REJECT_WRITES = "test_reject_app_writes";
+
+/** The only properties the app may write (F-06, F-09): Client Channel Budget on a deal, Client Total Budget on a company. */
+const WRITABLE: Record<"company" | "deal", string[]> = { deal: [DEAL_PROPS.budget], company: [COMPANY_PROPS.totalBudget] };
+
+/**
+ * A write (PATCH) to the fake portal, the way HubSpot answers it: 200 with the object as
+ * it now is, 404 when it's gone, 400 when Test HubSpot is set to refuse the app's writes
+ * or the app tries to write a property it mustn't. `saved` is the object to store.
+ */
+export function fakeHubspotWrite(portal: PortalObject[], req: { method: string; url: string; body?: unknown }): { answer: Answer; saved: PortalObject | null } {
+  const m = new URL(req.url).pathname.match(/^\/crm\/v3\/objects\/(companies|deals)\/(\d+)$/);
+  if (!m || req.method !== "PATCH") return { answer: NOT_FOUND, saved: null };
+  const type = m[1] === "companies" ? "company" : "deal";
+  const o = live(portal, type, m[2]) ?? (type === "deal" ? seedPortal().find((x) => x.type === "deal" && x.id === m[2]) ?? null : null);
+  if (!o) return { answer: NOT_FOUND, saved: null };
+  const props = ((req.body as { properties?: Record<string, string> } | undefined)?.properties ?? {}) as Record<string, string>;
+  const bad = Object.keys(props).find((k) => !WRITABLE[type].includes(k));
+  if (bad) return { answer: { status: 400, body: { status: "error", message: `Property "${bad}" can't be written by this app.`, category: "VALIDATION_ERROR" } }, saved: null };
+  if (o.properties[REJECT_WRITES] === "true") {
+    return {
+      answer: { status: 403, body: { status: "error", message: "This app's token doesn't have permission to change this property. A HubSpot admin needs to give the app access.", category: "MISSING_SCOPES" } },
+      saved: null,
+    };
+  }
+  const saved: PortalObject = { ...o, properties: { ...o.properties, ...props } };
+  return { answer: { status: 200, body: { ...shape(saved, null), updatedAt: new Date().toISOString() } }, saved };
 }

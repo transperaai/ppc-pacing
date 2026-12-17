@@ -1,6 +1,7 @@
 import type { Status } from "@/components/ui";
 import type { Channel } from "./clients";
-import { formatVariance, monthInput, pace, PACE_LABELS, statusFor, tabOf, worse, type Pacing, type PaceStatus, type PaceTab, type Thresholds } from "./pacing";
+import { formatVariance, monthInput, monthOf, pace, PACE_LABELS, statusFor, tabOf, worse, type Pacing, type PacingInput, type PaceStatus, type PaceTab, type Thresholds } from "./pacing";
+import { engineLines, type StoredLine } from "./budget-edit";
 import type { FeedLabel } from "./windsor-load";
 
 // How one client channel's pacing reads on the board and the client page (ticket #9).
@@ -49,10 +50,32 @@ export function paceWords(p: Pick<Pacing, "status" | "variance" | "criticalBecau
 /** "forecast 116%": the month-end forecast as a share of budget. */
 const forecastShare = (p: Pick<Pacing, "forecast" | "budget">) => `forecast ${p.budget > 0 ? Math.round((p.forecast / p.budget) * 100) : 0}%`;
 
+/** A channel's dated lines this month (ticket #13, F-10), and when they were saved. */
+export type ChannelLines = { lines: StoredLine[]; savedAt: string };
+
+type ShapeChange = { effectiveFrom: string; monthlyBudget: number | null; previousBudget: number | null; recordedAt?: string };
+
+/**
+ * The month a channel is paced on. Normally one line over the month at the budget it
+ * started on, then each budget change from its date. With dated lines (ticket #13), the
+ * lines are the plan, and only changes recorded after they were saved apply on top
+ * (the lines already include the ones before).
+ */
+export function channelShape(today: string, budget: number | null, changes: ShapeChange[], lines?: ChannelLines | null): Pick<PacingInput, "periodStart" | "periodEnd" | "lines" | "changes"> {
+  if (!lines || !lines.lines.length) return monthInput(today, budget ?? 0, changes.map((c) => ({ ...c, monthlyBudget: c.monthlyBudget ?? 0 })));
+  const m = monthOf(today);
+  const after = changes
+    .filter((c) => c.recordedAt && c.recordedAt > lines.savedAt && c.effectiveFrom > m.start && c.effectiveFrom <= m.end)
+    .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  return { periodStart: m.start, periodEnd: m.end, lines: engineLines(lines.lines), changes: after.map((c) => ({ from: c.effectiveFrom, total: c.monthlyBudget ?? 0 })) };
+}
+
 export type ChannelPaceInput = {
   today: string;
   budget: number | null;
-  changes: { effectiveFrom: string; monthlyBudget: number | null; previousBudget: number | null }[];
+  changes: ShapeChange[];
+  /** Dated lines this month, when the channel has them. */
+  lines?: ChannelLines | null;
   /** Daily spend for this client channel, all linked accounts added together. */
   spend: Record<string, number>;
   feed: FeedLabel;
@@ -71,7 +94,7 @@ export function channelPace(i: ChannelPaceInput): ChannelPace {
     return { kind: "not_paced", pacing: null, status: null, label: i.feed.label === "Up to date" ? "Waiting for data" : i.feed.label, tone: i.feed.tone === "on-track" ? "neutral" : i.feed.tone };
   }
   const through = i.lastGoodDate < i.today ? i.lastGoodDate : null;
-  const shape = monthInput(i.today, i.budget ?? 0, i.changes.map((c) => ({ ...c, monthlyBudget: c.monthlyBudget ?? 0 })));
+  const shape = channelShape(i.today, i.budget, i.changes, i.lines);
   const p = pace({ ...shape, spend: i.spend, through: through && through >= shape.periodStart ? through : null, thresholds: i.thresholds });
   if (i.paused) return { kind: "not_paced", pacing: p, status: null, label: "Paused", tone: "under" };
   if (!i.budget) {
