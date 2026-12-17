@@ -8,6 +8,8 @@
 .channel > span:last-child { margin: 0; }
 .name { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .name strong { font: var(--text-label); }
+.nameLink { color: var(--ink); text-decoration: none; }
+.nameLink:hover strong, .nameLink:focus-visible strong { text-decoration: underline; }
 .mark { color: var(--gold); flex: none; }
 .nearMark { color: var(--ink-muted); flex: none; }
 .path { display: block; margin-top: var(--space-1); }

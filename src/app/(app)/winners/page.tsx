@@ -48,7 +48,9 @@ function Row({ w, near }: { w: WinnerItem; near?: boolean }) {
       <td>
         <span className={styles.name}>
           <Trophy size={16} className={near ? styles.nearMark : styles.mark} aria-hidden="true" />
-          <strong>{w.name}</strong>
+          <Link href={show} className={styles.nameLink}>
+            <strong>{w.name}</strong>
+          </Link>
           <Tag>{levelName(w.channel, w.level)}</Tag>
         </span>
         {w.path.length > 0 && <SubText className={styles.path}>{w.path.join(" › ")}</SubText>}
