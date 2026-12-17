@@ -19,3 +19,4 @@
 .tree thead th:first-child, .tree tbody .name { position: sticky; left: 0; z-index: 1; background: var(--surface); }
 .tree tbody tr:hover > .name { background: var(--surface-sunken); }
 @media (max-width: 700px) { .tree tbody .name { min-width: 180px; } }
+.tree tbody .focused > .name { background: color-mix(in srgb, var(--gold) 12%, var(--surface)); }
