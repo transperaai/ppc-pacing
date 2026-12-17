@@ -3,6 +3,7 @@ import { REMIND_DAYS, type RemindDays } from "@/lib/alerts";
 import { agencyToday } from "@/lib/client-state";
 import { addDays } from "@/lib/windsor-load";
 import { guarded, jsonResponse } from "./guard";
+import { routerClose } from "./windsor/no-data-alert";
 
 // Mark known and Resolve (ticket #10, F-15). Editors and Admins, checked on the server.
 // - Mark known needs a note and when to remind again (1, 3 or 7 days). The alert stays
@@ -41,5 +42,6 @@ export const resolveAlert = guarded("alerts.write", async (req, { user, deps }) 
   const by = user.name ?? user.email;
   const done = await deps.alerts.closeById(alert.id, { reason: `Resolved by ${by}.`, by });
   if (!done) return jsonResponse({ error: "It changed while you were looking. Refresh and try again." }, 409);
+  await routerClose(deps, done, user.id);
   return jsonResponse(done, 200);
 });

@@ -168,9 +168,10 @@ describe("AC-03 · scenario 2: missing data is never silent", () => {
     const alerts = await noDataAlerts(deps, { status: "open" });
     expect(alerts.map((a) => [a.type, a.clientId, a.channel, a.accountManager])).toEqual([["no_data", BARGAIN.id, "google_ads", "Wendlley"]]);
     expect(alerts[0].ref).toMatch(/^ND-\d+$/);
-    const slack = await deps.outboundLog.list({ service: "slack" });
+    // Sent through the alert router (ticket #11), which posts it to Slack in the four lines.
+    const slack = await deps.outboundLog.list({ service: "router" });
     expect(slack).toHaveLength(1);
-    const text = (slack[0].requestBody as { text: string }).text;
+    const text = (slack[0].responseBody as { text: string }).text;
     expect(text).toContain(alerts[0].ref);
     expect(text).toContain("@Wendlley");
     expect(text).toContain("out of date");
@@ -180,7 +181,7 @@ describe("AC-03 · scenario 2: missing data is never silent", () => {
     // A second failed load doesn't open a duplicate or post again.
     await runDailyLoad(deps, { userId: null, fakeVariant: `missing:${googleAccount("Bargain Car Rentals")}` });
     expect(await noDataAlerts(deps, { status: "open" })).toHaveLength(1);
-    expect(await deps.outboundLog.list({ service: "slack" })).toHaveLength(1);
+    expect(await deps.outboundLog.list({ service: "router" })).toHaveLength(1);
 
     // When the data is back, the alert closes and the label goes.
     await runDailyLoad(deps, { userId: null });

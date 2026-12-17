@@ -1,14 +1,14 @@
-// The one door out of the app to HubSpot, Windsor and Slack (F-29, maintenance kit A8).
+// The one door out of the app to HubSpot, Windsor, Slack and Aperitif's alert router (F-29, maintenance kit A8).
 // Every connector calls these services through here and nowhere else. In test mode
 // the real network is never touched: each call is answered from the saved fake
 // responses and logged as fake. A call with no saved fake fails loudly rather than
 // fall through to the real service. Live calls get their credentials added here, so
 // no connector handles a key and no key reaches the log.
 
-export const SERVICES = ["hubspot", "windsor", "slack"] as const;
+export const SERVICES = ["hubspot", "windsor", "slack", "router"] as const;
 export type Service = (typeof SERVICES)[number];
 
-export const SERVICE_LABELS: Record<Service, string> = { hubspot: "HubSpot", windsor: "Windsor", slack: "Slack" };
+export const SERVICE_LABELS: Record<Service, string> = { hubspot: "HubSpot", windsor: "Windsor", slack: "Slack", router: "Alert router" };
 
 export type OutboundRequest = {
   service: Service;
@@ -75,10 +75,32 @@ export function loggableUrl(url: string): string {
 
 export type LiveCredentials = Partial<Record<Service, string | undefined>>;
 
-function withCredentials(req: OutboundRequest, creds: LiveCredentials): { url: string; headers: Record<string, string> } {
+const enc = new TextEncoder();
+
+/**
+ * The alert router's signature (aperitif-shared-services/src/auth.ts): HMAC-SHA256 of
+ * "<timestamp>.<METHOD>.<path and query>.<body>" with this build's router secret.
+ */
+export async function routerSignature(secret: string, timestamp: string, method: string, url: string, body: string): Promise<string> {
+  const u = new URL(url);
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(`${timestamp}.${method}.${u.pathname}${u.search}.${body}`));
+  return `v1=${[...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+export const ROUTER_BUILD_HEADER = "ppc-pacing";
+
+async function withCredentials(req: OutboundRequest, creds: LiveCredentials, body: string): Promise<{ url: string; headers: Record<string, string> }> {
   const key = creds[req.service];
   if (!key) throw new Error(`${SERVICE_LABELS[req.service]} is not connected yet (no credentials set).`);
   const headers: Record<string, string> = { "content-type": "application/json" };
+  if (req.service === "router") {
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    headers["x-aperitif-build"] = ROUTER_BUILD_HEADER;
+    headers["x-aperitif-timestamp"] = timestamp;
+    headers["x-aperitif-signature"] = await routerSignature(key, timestamp, req.method, req.url, body);
+    return { url: req.url, headers };
+  }
   if (req.service === "windsor") {
     const u = new URL(req.url);
     u.searchParams.set("api_key", key);
@@ -126,12 +148,9 @@ export function createOutbound(o: {
 
       if (opts.replay) throw new Error("Replays only run in test mode.");
       try {
-        const { url, headers } = withCredentials(req, o.credentials());
-        const res = await o.fetch(url, {
-          method: req.method,
-          headers,
-          body: req.body === undefined ? undefined : JSON.stringify(req.body),
-        });
+        const sent = req.body === undefined ? undefined : JSON.stringify(req.body);
+        const { url, headers } = await withCredentials(req, o.credentials(), sent ?? "");
+        const res = await o.fetch(url, { method: req.method, headers, body: sent });
         const text = await res.text();
         let body: unknown = text;
         try {

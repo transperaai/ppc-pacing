@@ -30,10 +30,17 @@ export const env = {
   appUrl: () => process.env.APP_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000"),
   /** Vercel Cron sends this as a bearer token with its scheduled calls (the 15-minute HubSpot check, the 6:00 Windsor load). */
   cronSecret: () => process.env.CRON_SECRET || undefined,
+  /**
+   * Aperitif's shared alert router (ticket #11), on Cloudflare: its address, e.g.
+   * https://aperitif-alert-router.<account>.workers.dev. Its secret is ALERT_ROUTER_SECRET.
+   */
+  alertRouterUrl: () => (process.env.ALERT_ROUTER_URL || "https://alert-router.not-set.invalid").replace(/\/$/, ""),
+  alertRouterConfigured: () => Boolean(process.env.ALERT_ROUTER_URL && process.env.ALERT_ROUTER_SECRET),
   /** Live credentials for the connected tools. Only the HTTP layer reads them, and never in test mode. */
   connectorCredentials: () => ({
     hubspot: process.env.HUBSPOT_ACCESS_TOKEN || undefined,
     windsor: process.env.WINDSOR_API_KEY || undefined,
     slack: process.env.SLACK_BOT_TOKEN || undefined,
+    router: process.env.ALERT_ROUTER_SECRET || undefined,
   }),
 };

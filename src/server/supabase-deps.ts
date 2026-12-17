@@ -169,7 +169,7 @@ export async function supabaseDeps(): Promise<Deps> {
     errors: sentryReporter,
     testMode,
     outboundLog: log,
-    outbound: createOutbound({ testMode, fetch: (...a) => fetch(...a), fakes: (req) => answerFake(req, { portal, windsorConnected: () => testWindsor.list() }), log, credentials: env.connectorCredentials }),
+    outbound: createOutbound({ testMode, fetch: (...a) => fetch(...a), fakes: (req) => answerFake(req, { portal, windsorConnected: () => testWindsor.list(), routerCalls: () => log.list({ service: "router", testMode: true, limit: 200 }) }), log, credentials: env.connectorCredentials }),
     testSeed: testSeedStore(db),
     linkedAccounts: linkedAccountStore(db, testMode),
     metrics: metricStore(db, testMode),

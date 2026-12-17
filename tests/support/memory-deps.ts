@@ -81,9 +81,15 @@ export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean
     outbound: createOutbound({
       testMode: records.stores.testMode,
       fetch: spyFetch,
-      fakes: (req) => answerFake(req, { portal: records.stores.testPortal, windsorConnected: () => records.stores.testWindsor.list() }),
+      fakes: (req) =>
+        answerFake(req, {
+          portal: records.stores.testPortal,
+          windsorConnected: () => records.stores.testWindsor.list(),
+          routerCalls: () => records.stores.outboundLog.list({ service: "router", testMode: true, limit: 200 }),
+          now: () => records.stores.now().toISOString(),
+        }),
       log: records.stores.outboundLog,
-      credentials: () => ({ hubspot: "test-hubspot-token", windsor: "test-windsor-key", slack: "test-slack-token" }),
+      credentials: () => ({ hubspot: "test-hubspot-token", windsor: "test-windsor-key", slack: "test-slack-token", router: "test-router-secret" }),
     }),
   };
 

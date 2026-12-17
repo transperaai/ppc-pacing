@@ -33,6 +33,7 @@ import { resolveSetting, type StoredSetting } from "@/lib/settings/resolve";
 import { addDays, feedLabel } from "@/lib/windsor-load";
 import type { Alert, Deps } from "./deps";
 import { pacingWorld, type PacingWorld } from "./pacing";
+import { routerClose } from "./windsor/no-data-alert";
 
 // Ticket #17: KPI readings for every live client channel, worked out from the stored
 // campaign figures and each client's KPI setup. The board, the client page, KPI targets and
@@ -195,14 +196,20 @@ export async function runKpiAlerts(deps: Deps, o: { runId: number | null; client
         const r = ch.readings.find((x) => x.kpi === k);
         const reason = ch.quiet ? `Closed: ${label} is Paused or the client's alerts are muted.` : clearedReason(r, ch.rules, ch.dataTo, label);
         const done = await deps.alerts.closeById(a.id, { reason, by: null });
-        if (done) out.closed.push(done);
+        if (done) {
+          out.closed.push(done);
+          await routerClose(deps, done);
+        }
       }
     }
     // A KPI alert on a channel the client no longer runs.
     for (const a of c.alerts) {
       if (wanted.has(a.id) || c.channels.some((ch) => ch.channel === a.channel)) continue;
       const done = await deps.alerts.closeById(a.id, { reason: "Closed: the channel isn't paced any more.", by: null });
-      if (done) out.closed.push(done);
+      if (done) {
+        out.closed.push(done);
+        await routerClose(deps, done);
+      }
     }
   }
   if (!o.clientId) {
@@ -210,7 +217,10 @@ export async function runKpiAlerts(deps: Deps, o: { runId: number | null; client
     const rest = (await deps.alerts.list({ status: ["open", "known"] })).filter((a) => isKpiAlertType(a.type) && a.clientId && !live.has(a.clientId));
     for (const a of rest) {
       const done = await deps.alerts.closeById(a.id, { reason: "Closed: the client isn't active any more.", by: null });
-      if (done) out.closed.push(done);
+      if (done) {
+        out.closed.push(done);
+        await routerClose(deps, done);
+      }
     }
   }
   return out;

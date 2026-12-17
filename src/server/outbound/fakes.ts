@@ -1,6 +1,7 @@
 import { fakeHubspotAnswer, fakeHubspotWrite, type PortalObject } from "@/lib/test-mode/fake-hubspot";
 import { fakeWindsorAccountList, fakeWindsorResponse, type FakeWindsorVariant } from "@/lib/test-mode/fake-windsor";
-import type { FakeAnswer, OutboundRequest } from "./http";
+import { fakeRouterAnswer, type EarlierRouterCall, type RouterAlert } from "@/lib/alert-router";
+import type { FakeAnswer, OutboundCall, OutboundRequest } from "./http";
 
 // The saved fake responses per connected tool (A8). Each request the connectors
 // can make has an answer here; anything else gets none, and the HTTP layer refuses it.
@@ -58,10 +59,44 @@ export function fakeResponse(req: OutboundRequest, portal: PortalObject[] = [], 
  * test mode (an Edit budget save) is stored in the portal, so reading it back shows it,
  * exactly as HubSpot would.
  */
+/**
+ * The alert router in test mode (ticket #11): answers as the real router would, from the
+ * app's own log of earlier test-mode router calls. A repeat inside the dedupe window is
+ * counted ("duplicate"), not posted; the answer carries the four lines it would post.
+ */
+export function fakeRouter(req: OutboundRequest, earlierCalls: OutboundCall[], now: string): FakeAnswer | null {
+  const path = new URL(req.url).pathname;
+  const body = (req.body ?? {}) as Partial<RouterAlert> & { reason?: string | null };
+  const ref = body.ref ?? "";
+  const mine = earlierCalls.filter((c) => c.service === "router" && c.status !== null && (c.requestBody as { ref?: string } | null)?.ref === ref);
+  if (req.method === "POST" && path === "/v1/alerts") {
+    const earlier: EarlierRouterCall[] = mine.map((c) => ({
+      at: c.at,
+      ref,
+      closed: c.url.endsWith("/close"),
+      posted: (c.responseBody as { status?: string } | null)?.status === "posted",
+    }));
+    return { status: 201, body: fakeRouterAnswer(body as RouterAlert, earlier, now) };
+  }
+  if (req.method === "POST" && path === "/v1/alerts/close") {
+    const sent = mine.find((c) => !c.url.endsWith("/close"));
+    if (!sent) return { status: 404, body: { error: `No alert ${ref}.` } };
+    return { status: 200, body: { ref, status: "closed", closedAt: now } };
+  }
+  return null;
+}
+
 export async function answerFake(
   req: OutboundRequest,
-  stores: { portal: { list(): Promise<PortalObject[]>; save(o: PortalObject[]): Promise<void> }; windsorConnected: () => Promise<ConnectedLater[]> },
+  stores: {
+    portal: { list(): Promise<PortalObject[]>; save(o: PortalObject[]): Promise<void> };
+    windsorConnected: () => Promise<ConnectedLater[]>;
+    /** Test-mode router calls so far, newest first (for the fake router's dedupe). */
+    routerCalls?: () => Promise<OutboundCall[]>;
+    now?: () => string;
+  },
 ): Promise<FakeAnswer | null> {
+  if (req.service === "router") return fakeRouter(req, stores.routerCalls ? await stores.routerCalls() : [], stores.now ? stores.now() : new Date().toISOString());
   if (req.service === "hubspot" && req.method === "PATCH") {
     const w = fakeHubspotWrite(await stores.portal.list(), req);
     if (w.saved) await stores.portal.save([w.saved]);
