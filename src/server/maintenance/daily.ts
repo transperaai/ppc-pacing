@@ -6,6 +6,7 @@ import {
   dailyFindings,
   dailyRef,
   dailyTitle,
+  uncheckedFindings,
   taskPayload,
   worstSeverity,
   type DailyInputs,
@@ -29,7 +30,7 @@ export type DailyResult = {
   runId: number;
   ref: string | null;
   findings: Finding[];
-  /** Why a check couldn't look (e.g. Sentry not set up): shown, never alerted. */
+  /** Why a check couldn't look (e.g. Sentry not set up). Each is also a low finding, so it reaches Slack. */
   notes: string[];
   router: { status: string; error?: string } | null;
   task: { status: string; sessionUrl?: string | null; error?: string } | null;
@@ -104,7 +105,7 @@ export async function runDailyChecks(deps: Deps, o: { userId?: string | null; se
     }
   }
   const run = await recordRun(deps, { name: DAILY_CHECK_JOB, expectsRecords: false, isTest: testMode, userId: o.userId }, async (run) => {
-    const findings = dailyFindings(inputs);
+    const findings = [...dailyFindings(inputs), ...uncheckedFindings(notes)];
     result = { runId: run.id, ref: null, findings, notes, router: null, task: null };
     if (!findings.length) return { recordCount: 0 };
 

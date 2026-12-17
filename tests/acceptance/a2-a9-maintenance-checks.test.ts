@@ -3,7 +3,7 @@
 // maintenance task once with the build, run type and findings. Seeded cases in test mode.
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { dailyFindings, jobFindings, JOB_REGISTER, taskPayload, type DailyInputs, type RunLike } from "@/lib/maintenance/daily-checks";
+import { dailyFindings, jobFindings, JOB_REGISTER, taskPayload, uncheckedFindings, type DailyInputs, type RunLike } from "@/lib/maintenance/daily-checks";
 import { DAILY_HEALTH_CHECK, runDailyChecks, runDailyChecksNow } from "@/server/maintenance/daily";
 import { loadSeed } from "@/server/test-mode/handlers";
 import { runHealthScenario } from "@/server/test-mode/health-scenarios";
@@ -159,6 +159,18 @@ describe("The checks themselves (Logic baked in)", () => {
     expect(r.findings.length).toBeGreaterThan(0);
     expect(r.task).toMatchObject({ status: "not_connected" });
   });
+
+  it("a check that couldn't look reaches Slack as a low finding, not only System health", async () => {
+    expect(uncheckedFindings([])).toEqual([]);
+    expect(uncheckedFindings(["Sentry issues not checked: SENTRY_AUTH_TOKEN isn't set."])).toEqual([
+      { check: "sentry", kind: "ERR", severity: "low", summary: "Couldn't check for new Sentry issues.", detail: "Sentry issues not checked: SENTRY_AUTH_TOKEN isn't set." },
+    ]);
+    // Live with Sentry not set up (memory deps): the note is also a finding, so the alert goes out.
+    const r = await runDailyChecks(memoryDeps({ testMode: false }));
+    expect(r.notes.length).toBeGreaterThan(0);
+    expect(r.findings.filter((f) => f.summary === "Couldn't check for new Sentry issues.")).toHaveLength(r.notes.length);
+    expect(r.ref).toMatch(/^MNT-/);
+  });
 });
 
 // The weekly checks and the smoke test run in GitHub Actions as plain scripts.
@@ -171,6 +183,8 @@ describe("Weekly checks, the smoke test and the docs check (scripts)", async () 
   const fire = await import("../../scripts/maintenance/fire-task.mjs");
   // @ts-expect-error: plain .mjs scripts shared with GitHub Actions
   const docs = await import("../../scripts/maintenance/docs-check.mjs");
+  // @ts-expect-error: plain .mjs scripts shared with GitHub Actions
+  const watch = await import("../../scripts/maintenance/watch.mjs");
   const now = new Date("2026-12-21T20:00:00Z");
 
   it("a credential inside its warning window, and a key due for rotation, are found; undated rows are only counted", () => {
@@ -231,11 +245,38 @@ describe("Weekly checks, the smoke test and the docs check (scripts)", async () 
     // With the secret set (the app, a person's machine) it signs instead; with neither it says what's missing.
     expect(await router.routerAuth({ ALERT_ROUTER_SECRET: "s" })).toEqual({ url: router.ROUTER_URL, secret: "s" });
     await expect(router.routerAuth({})).rejects.toThrow(/id-token: write/);
-    for (const wf of ["maintenance-weekly.yml", "maintenance-smoke-test.yml", "maintenance-post.yml"]) {
+    for (const wf of ["maintenance-weekly.yml", "maintenance-smoke-test.yml", "maintenance-post.yml", "maintenance-watch.yml"]) {
       const text = readFileSync(`.github/workflows/${wf}`, "utf8");
       expect(text, wf).toContain("id-token: write");
       expect(text, wf).not.toContain("ALERT_ROUTER_SECRET");
     }
+  });
+
+  it("checks on the checks: silent when both ran; an alert when the daily didn't run, couldn't reach Slack, or the weekly is overdue", () => {
+    const h = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+    const ok = [
+      { check_name: "maintenance_daily", checked_at: h(1.5), router_status: null, ref: null },
+      { check_name: "maintenance_weekly", checked_at: h(24), router_status: "posted", ref: "WK-1" },
+    ];
+    expect(watch.watchFindings(ok, now)).toEqual([]);
+    // The weekly checks haven't reported yet (first week): not held to account.
+    expect(watch.watchFindings([ok[0]], now)).toEqual([]);
+    const sum = (rows: unknown[]) => watch.watchFindings(rows, now).map((f: { severity: string; summary: string }) => [f.severity, f.summary]);
+    expect(sum([])).toEqual([["critical", "The 7:00 daily checks didn't run."]]);
+    expect(sum([{ ...ok[0], checked_at: h(27) }, ok[1]])).toEqual([["critical", "The 7:00 daily checks didn't run."]]);
+    expect(sum([{ ...ok[0], router_status: "failed", ref: "MNT-9" }, ok[1]])).toEqual([["high", "The daily checks found problems but couldn't reach Slack (MNT-9)."]]);
+    expect(sum([ok[0], { ...ok[1], checked_at: h(24 * 9) }])).toEqual([["high", "The Monday weekly checks didn't run."]]);
+    expect(watch.watchTitle([{ summary: "The 7:00 daily checks didn't run." }])).toBe("Checks on the checks: The 7:00 daily checks didn't run");
+    const text = readFileSync(".github/workflows/maintenance-watch.yml", "utf8");
+    expect(text).toContain('cron: "30 21 * * *"');
+    expect(text).toContain("id-token: write");
+  });
+
+  it("a weekly check that couldn't look is a low finding too", () => {
+    expect(weekly.uncheckedFindings([])).toEqual([]);
+    expect(weekly.uncheckedFindings(["pnpm audit gave no result.", "OSV-Scanner gave no result."])).toEqual([
+      { check: "unchecked", severity: "low", summary: "2 weekly checks couldn't look.", detail: "pnpm audit gave no result. OSV-Scanner gave no result." },
+    ]);
   });
 
   it("the docs check: code changed without its register fails; with it, or labelled docs-not-needed, passes", () => {

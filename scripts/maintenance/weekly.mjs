@@ -144,6 +144,12 @@ export function vulnerabilityFindings({ audit, osv, kevIds }) {
   return out;
 }
 
+/** A check that couldn't look is a finding too, so it reaches Slack rather than sitting on System health. */
+export function uncheckedFindings(notes) {
+  if (!notes.length) return [];
+  return [{ check: "unchecked", severity: "low", summary: `${notes.length} weekly ${notes.length === 1 ? "check" : "checks"} couldn't look.`, detail: notes.join(" ") }];
+}
+
 export function weeklyTitle(fs) {
   const first = fs[0].summary.replace(/\.$/, "");
   return fs.length === 1 ? `Weekly checks: ${first}` : `Weekly checks found ${fs.length} things: ${first}, and ${fs.length - 1} more`;
@@ -222,6 +228,7 @@ async function main() {
   if (!audit) notes.push("pnpm audit gave no result.");
   if (!osv) notes.push("OSV-Scanner gave no result.");
   findings.push(...vulnerabilityFindings({ audit, osv, kevIds }));
+  findings.push(...uncheckedFindings(notes));
 
   const all = sorted(findings);
   const week = now.toISOString().slice(0, 10).replace(/-/g, "");

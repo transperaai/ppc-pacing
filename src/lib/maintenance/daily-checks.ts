@@ -123,7 +123,7 @@ export type DailyInputs = {
   runs: RunLike[];
   /** Channels whose figures are out of date (System health's freshness rule). */
   staleChannels: { label: string; level: "amber" | "red"; reason: string }[];
-  /** New Sentry issues in the last 24 hours; null when Sentry can't be read (not set up), which is shown, not alerted. */
+  /** New Sentry issues in the last 24 hours; null when Sentry can't be read (the reason becomes a low finding, see uncheckedFindings). */
   sentryIssues: { id: string; title: string; count: number; firstSeen: string; permalink: string | null }[] | null;
   paused: { paused: boolean; byName: string | null; at: string | null };
   /** The Backups light: green, or the reason it isn't. */
@@ -162,6 +162,15 @@ export function dailyFindings(i: DailyInputs): Finding[] {
   if (i.openAlerts.level !== "green")
     out.push({ check: "alerts", kind: "ALR", severity: i.openAlerts.level === "red" ? "high" : "medium", summary: `Open alerts nobody has picked up: ${i.openAlerts.value}.`, detail: i.openAlerts.reason });
   return out;
+}
+
+/**
+ * A check that couldn't look (for example Sentry not set up, or Sentry not answering) is a
+ * finding too, so it reaches Slack: nobody should have to open System health to learn
+ * that part of the morning's checks didn't happen.
+ */
+export function uncheckedFindings(notes: string[]): Finding[] {
+  return notes.map((note) => ({ check: "sentry" as const, kind: "ERR" as const, severity: "low" as const, summary: "Couldn't check for new Sentry issues.", detail: note }));
 }
 
 /** The reference for one day's findings: MNT and the run's number. */

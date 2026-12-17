@@ -18,6 +18,7 @@ The 7:00 daily checks hold the jobs named in quotes to account (ticket #24; the 
 | maintenance-weekly (ticket #24) | GitHub Actions "Maintenance weekly", Sunday 20:00 UTC (Monday 07:00 Melbourne summer) | Monday 08:00 | 20 min | 1 result in health_checks ("maintenance_weekly") | yes |
 | maintenance-smoke-test (ticket #24) | GitHub Actions "Maintenance smoke test", on demand and the 1st of each month | minutes | 2 min | 1 message from the Claude task in the alerts channel | yes |
 | maintenance-post (ticket #24) | GitHub Actions "Maintenance post", started by the Claude maintenance task (one run per message) | minutes | 1 min | 1 message through the alert router, sent with GitHub's identity token | yes |
+| maintenance-watch (ticket #24) | GitHub Actions "Maintenance watch", daily 21:30 UTC (08:30 Melbourne summer) | 09:00 | 1 min | Silent if the daily checks ran within 26 hours and reached Slack, and the weekly checks within 8 days; otherwise 1 WATCH-<date> alert | yes |
 | maintenance-monthly | monthly | | | n/a | yes |
 | maintenance-quarterly | quarterly | | | n/a | yes |
 | test-load (fake data) | on demand, Admin on System health | n/a | seconds | 1 per seeded client channel (0 when the empty response is chosen, which is marked failed) | yes (writes only its run row) |
