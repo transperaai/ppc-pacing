@@ -26,3 +26,14 @@ App's system_state (shared Supabase) after the drill:
 Later on 17 Dec: because previews and production share the database, the drill above also paused production for 92 seconds.
 The drill was changed so the app only records it (System health check "watchdog_drill") and pauses nothing.
 The live path (paused as "Watchdog", everyone signed out) is unchanged and covered by tests/acceptance/ac-13-watchdog-cut-off.test.ts.
+
+Re-run with the safe drill, 17 Dec 2026 (UTC), joe.qa3 on this branch's preview:
+06:00:45  Start an AI spike pressed.
+06:01:21  Watchdog posted SEC-3 to #ppc-pacing-test (Slack ts 1797487281.255629):
+          "Watchdog cut-off: AI calls at 3,000 an hour over the last 15 min, 50× normal (60 an hour).
+           Drill: live, PPC Pacing would now be paused and everyone signed out. Nothing switches back on by itself."
+          Steps: OpenRouter key (test: not touched) · Pause the app and sign everyone out (test: "Drill: … Nothing was paused")
+                 · Pause the hosting (test: not touched) · Email (not set up)
+          App: health check "watchdog_drill" recorded. system_state.paused stayed false (last pause still 05:24:21);
+          the QA session stayed signed in (System health loaded at 5:01 pm Melbourne afterwards).
+Afterwards: joe.qa3 switched off (inactive, no sessions, password cleared); the preview bypass revoked.
