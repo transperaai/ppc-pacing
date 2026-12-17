@@ -14,13 +14,14 @@ export function CutOffDialog({ approvers, testMode }: { approvers: string[]; tes
     setBusy(true);
     setError(null);
     const res = await fetch("/api/system/cut-off", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ phrase: typed }) }).catch(() => null);
-    const body = (await res?.json().catch(() => ({}))) as { error?: string } | undefined;
+    const body = (await res?.json().catch(() => ({}))) as { error?: string; drill?: boolean } | undefined;
     if (!res || !res.ok) {
       setBusy(false);
       return setError(body?.error ?? "That didn't work. Try again.");
     }
-    // Everyone is signed out, this person too: the next page is "paused".
-    window.location.href = "/paused";
+    // Live: everyone is signed out, this person too, and the next page is "paused".
+    // Test mode: a drill, so only this person sees the paused page.
+    window.location.href = body?.drill ? "/paused?drill=1" : "/paused";
   };
   return (
     <Dialog
@@ -45,7 +46,7 @@ export function CutOffDialog({ approvers, testMode }: { approvers: string[]; tes
           </li>
           <li>Only {approvers.join(", ")} can switch it back on.</li>
         </ul>
-        {testMode && <Notice tone="info">Test mode is on: the keys are handled by fake responses, but the pause and the sign-out are real, for everyone.</Notice>}
+        {testMode && <Notice tone="info">Test mode is on, so this is a drill: nothing is paused and nobody is signed out. The keys are handled by fake responses, the test channel gets a drill alert, and only you see the paused page.</Notice>}
         {error && <Notice tone="critical" role="alert">{error}</Notice>}
         <Field label={`Type ${CUT_OFF_PHRASE} to confirm`}>
           {(id) => <Input id={id} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={CUT_OFF_PHRASE} />}

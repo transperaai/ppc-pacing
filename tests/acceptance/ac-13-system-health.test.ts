@@ -8,6 +8,7 @@ import { pausedDecision } from "@/lib/paused";
 import { cleanMessage, recentErrors, reportTitle } from "@/lib/problem-report";
 import { SEED } from "@/lib/test-mode/seed";
 import { cutOff, switchBackOn } from "@/server/cut-off";
+import { saveSetting } from "@/server/settings/handlers";
 import { healthPanel } from "@/server/health";
 import { reportProblem } from "@/server/problem-reports";
 import { loadSeed } from "@/server/test-mode/handlers";
@@ -134,31 +135,56 @@ describe("Story 1 · reporting a problem takes one click (scenario 2)", () => {
 });
 
 describe("Story 2 · the emergency stop works (scenario 3)", () => {
-  it("Joe types CUT OFF in test mode: paused, everyone signed out, the OpenRouter key disabled by a fake, the rest listed by hand, and only the approver switches back on", async () => {
-    const { deps, joe, austin } = await world();
+  it("Joe types CUT OFF in test mode: a drill. Nothing is paused, nobody is signed out, the key is handled by a fake, the test channel gets a drill alert and the drill is recorded", async () => {
+    const { deps, austin } = await world();
     deps.signInAs(austin);
     expect((await cutOff(post("/api/system/cut-off", { phrase: "cut off" }), deps)).status).toBe(400);
     const res = await cutOff(post("/api/system/cut-off", { phrase: "CUT OFF" }), deps);
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.paused).toBe(true);
-    const state = await deps.systemState.get();
-    expect(state).toMatchObject({ paused: true, pausedByName: "Austin", pausedInTestMode: true });
-    expect(state.signedOutBefore).toBe(deps.records.clock.now.toISOString());
-    expect(deps.records.sessionsEnded).toHaveLength(1);
-    expect(state.keys.map((k) => [k.vendor, k.result])).toEqual([
+    expect(body).toMatchObject({ paused: false, drill: true });
+    expect(body.keys.map((k: { vendor: string; result: string }) => [k.vendor, k.result])).toEqual([
       ["OpenRouter", "disabled"],
       ["Windsor.ai", "manual"],
       ["HubSpot", "manual"],
       ["Slack", "manual"],
       ["Cloudflare", "manual"],
     ]);
+    // Previews share production's database: the real paused flag and sessions are untouched.
+    const state = await deps.systemState.get();
+    expect(state).toMatchObject({ paused: false, signedOutBefore: null });
+    expect(deps.records.sessionsEnded).toHaveLength(0);
     const openrouter = await deps.outboundLog.list({ service: "openrouter" });
     expect(openrouter[0]).toMatchObject({ method: "PATCH", fake: true, requestBody: { disabled: true } });
-    const alert = (await deps.outboundLog.list({ service: "router" }))[0].requestBody as { ref: string; severity: string; title: string };
-    expect(alert).toMatchObject({ severity: "critical" });
+    const alert = (await deps.outboundLog.list({ service: "router" }))[0].requestBody as { ref: string; severity: string; title: string; test: boolean };
+    expect(alert).toMatchObject({ severity: "critical", test: true });
+    expect(alert.title).toContain("Drill: emergency cut-off pressed by Austin in test mode");
     expect(alert.ref).toMatch(/^CUT-\d{4}-\d{4}$/);
+    const drill = (await deps.healthChecks.latest()).find((c) => c.checkName === "cutoff_drill");
+    expect(drill).toMatchObject({ status: "green", isTest: true, data: { by: "Austin", ref: alert.ref } });
     expect(deps.network).toEqual([]);
+  });
+
+  it("Joe types CUT OFF in live mode: paused, everyone signed out, the keys listed, and only the approver switches back on", async () => {
+    const { deps, joe, austin } = await world();
+    await saveSetting(post("/api/settings", { key: "system.testMode", target: { scope: "global" }, value: false, reason: "Live check" }), deps);
+    expect(await deps.testMode()).toBe(false);
+    deps.signInAs(austin);
+    const res = await cutOff(post("/api/system/cut-off", { phrase: "CUT OFF" }), deps);
+    expect(res.status).toBe(201);
+    expect((await res.json()).paused).toBe(true);
+    const state = await deps.systemState.get();
+    expect(state).toMatchObject({ paused: true, pausedByName: "Austin", pausedInTestMode: false });
+    expect(state.signedOutBefore).toBe(deps.records.clock.now.toISOString());
+    expect(deps.records.sessionsEnded).toHaveLength(1);
+    // No AI key yet (it arrives with /pacing ask), so nothing to disable; the rest by hand.
+    expect(state.keys.map((k) => [k.vendor, k.result])).toEqual([
+      ["OpenRouter", "not_set_up"],
+      ["Windsor.ai", "manual"],
+      ["HubSpot", "manual"],
+      ["Slack", "manual"],
+      ["Cloudflare", "manual"],
+    ]);
 
     // A second cut-off is refused; someone who isn't the approver can't switch it back on.
     expect((await cutOff(post("/api/system/cut-off", { phrase: "CUT OFF" }), deps)).status).toBe(409);
@@ -171,7 +197,7 @@ describe("Story 2 · the emergency stop works (scenario 3)", () => {
     expect(on.status).toBe(200);
     const after = await deps.systemState.get();
     expect(after).toMatchObject({ paused: false, resumedByName: "Joe" });
-    expect(after.keys.find((k) => k.vendor === "OpenRouter")!.result).toBe("enabled");
+    expect(after.keys.find((k) => k.vendor === "OpenRouter")!.result).toBe("not_set_up");
   });
 
   it("only Admins can cut off", async () => {
