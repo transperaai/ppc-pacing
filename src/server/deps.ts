@@ -258,40 +258,75 @@ export interface FeedStore {
 }
 
 export type AlertStatus = "open" | "known" | "closed";
+/** Where an alert goes (A3 routing): straight away, the 9:00 summary, or the AM's thread. */
+export type AlertRoute = "immediate" | "summary" | "thread";
+export type AlertSeverity = "critical" | "high" | "warn" | "info";
 
 export type Alert = {
   id: number;
   ref: string;
   type: string;
-  clientId: string;
+  /** Null only for an unmapped Windsor account, which has no client yet. */
+  clientId: string | null;
   channel: string | null;
+  /** The Windsor account an unmapped alert is about. */
+  accountId: string | null;
   accountManager: string | null;
   title: string;
   detail: string;
   status: AlertStatus;
+  route: AlertRoute;
+  severity: AlertSeverity;
   openedAt: string;
+  /** The last load that still found the issue. */
+  lastSeenAt: string | null;
+  /** How many loads have found it (1 when it opened). */
+  timesSeen: number;
+  knownAt: string | null;
+  knownBy: string | null;
+  knownNote: string | null;
+  /** The agency day a Known alert comes back to Open and the AM is reminded (Mark known asks: 1, 3 or 7 days). */
+  remindOn: string | null;
+  /** How many times it has come back after being marked known. From the 2nd, escalation contacts are tagged too. */
+  reminders: number;
+  lastRemindedAt: string | null;
+  /** When the escalation contacts were first tagged. */
+  escalatedAt: string | null;
   closedAt: string | null;
   closedReason: string | null;
+  /** Who resolved it; null when a load closed it because the issue cleared. */
+  closedBy: string | null;
 };
 
 export type NewAlert = {
   type: string;
   /** Reference prefix by type, e.g. ND for No data. */
   prefix: string;
-  clientId: string;
+  clientId: string | null;
   channel: string | null;
+  accountId?: string | null;
   accountManager: string | null;
   title: string;
   detail: string;
+  route?: AlertRoute;
+  severity?: AlertSeverity;
   runId: number | null;
 };
 
 export interface AlertStore {
-  /** Open an alert unless one is already open for the same client + channel + type. */
+  /** Open an alert unless one is already open (or known) for the same issue; an existing one gets the new detail and is counted as seen again. */
   open(a: NewAlert): Promise<{ alert: Alert; created: boolean }>;
   /** Close the open alert of this type for this client channel, if any. */
   close(q: { clientId: string; channel: string | null; type: string; reason: string }): Promise<Alert | null>;
-  list(filter?: { status?: AlertStatus; clientId?: string }): Promise<Alert[]>;
+  /** Close one alert that isn't closed yet. `by` is the person who resolved it; null when a load closed it. */
+  closeById(id: number, q: { reason: string; by: string | null }): Promise<Alert | null>;
+  /** Mark an open alert Known with a note until `remindOn` (an agency day). Null if it isn't open. */
+  markKnown(id: number, q: { note: string; by: string; remindOn: string }): Promise<Alert | null>;
+  /** Bring a Known alert back to Open as a reminder: counts the reminder, and records the first escalation. Null if it isn't Known. */
+  remind(id: number, q: { escalated: boolean }): Promise<Alert | null>;
+  get(id: number): Promise<Alert | null>;
+  /** The current world's alerts, newest first. `status` may be one status or several. */
+  list(filter?: { status?: AlertStatus | AlertStatus[]; clientId?: string }): Promise<Alert[]>;
 }
 
 /** A change to a channel deal's monthly budget, from the day it takes effect (ticket #9; ticket #13 adds the app's own). */

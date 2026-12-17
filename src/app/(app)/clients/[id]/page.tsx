@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarRange, Check, History, LayoutGrid, Pencil, Settings2, Target } from "lucide-react";
+import { Bell, CalendarRange, Check, History, LayoutGrid, Pencil, Settings2, Target } from "lucide-react";
 import { Button, Card, Collapsible, DetailList, EmptyState, LinkTabs, Notice, PageHeader, Pending, Pill, StatTile, SubText, Table, TabCount, Tag, tableStyles } from "@/components/ui";
 import { ChannelMark, ClientPill, LinePill, money, shortDate } from "@/components/client-bits";
 import { can } from "@/lib/auth/permissions";
@@ -11,7 +11,7 @@ import { supabaseDeps } from "@/server/supabase-deps";
 import styles from "../clients.module.css";
 import clientStyles from "./client.module.css";
 import { monthToDate } from "./ad-figures";
-import { Activity } from "./activity";
+import { Activity, ClientAlerts } from "./activity";
 import { Campaigns } from "./campaigns";
 import { PlanPacing, SOON } from "./plan-pacing";
 import { MuteDialog } from "./mute-dialog";
@@ -89,6 +89,7 @@ const TABS = [
   { id: "plan", label: "Plan & pacing", icon: CalendarRange },
   { id: "campaigns", label: "Campaigns", icon: LayoutGrid },
   { id: "kpis", label: "KPIs", icon: Target, soon: "The KPIs tab comes with ticket #17 (KPI alerts and targets)" },
+  { id: "alerts", label: "Alerts", icon: Bell },
   { id: "activity", label: "Activity", icon: History },
   { id: "settings", label: "Settings", icon: Settings2, soon: "The client's Settings tab comes with ticket #22 (Settings and Team screens)" },
 ] as const;
@@ -99,11 +100,12 @@ const TABS = [
  * on the right; the four headline figures; then the five tabs in one card. Figures and tabs a
  * later ticket builds show a dashed placeholder naming it.
  */
-export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string; trend?: string }> }) {
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string; trend?: string; alert?: string }> }) {
   const user = await pageUserWith("board.view");
   const { id } = await params;
-  const { tab: asked, ch, trend } = await searchParams;
-  const tab = TABS.find((t) => t.id === asked && !("soon" in t))?.id ?? "plan";
+  const { tab: asked, ch, trend, alert: focusRef } = await searchParams;
+  // Links to one alert sent before alerts had their own tab (Slack, 16-17 Dec) said tab=activity.
+  const tab = TABS.find((t) => t.id === (asked === "activity" && focusRef ? "alerts" : asked) && !("soon" in t))?.id ?? "plan";
   const deps = await supabaseDeps();
   const [client, all, deals, links] = await Promise.all([deps.clients.get(id), deps.clients.list(), deps.deals.list(), deps.linkedAccounts.list()]);
   const linked = new Set(links.map((l) => l.dealId));
@@ -113,7 +115,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const mergedFrom = all.filter((c) => c.mergedInto === client.id);
   const mergedInto = client.mergedInto ? all.find((c) => c.id === client.mergedInto) : null;
   const history = await deps.changeLog.list({ clientIds: [client.id, ...mergedFrom.map((c) => c.id)], limit: 100 });
-  const [mtd, openAlerts] = await Promise.all([monthToDate(deps, client.id), deps.alerts.list({ status: "open", clientId: client.id })]);
+  const [mtd, openAlerts] = await Promise.all([monthToDate(deps, client.id), deps.alerts.list({ status: ["open", "known"], clientId: client.id })]);
   const waiting = v.liveLines.filter((d) => lineState(client, d, { today, hasLinkedAccount: linked.has(d.id) }).waitingForData);
   // Ticket #9: the pacing engine's figures for this client (the same ones the board shows).
   const [world, t] = await Promise.all([pacingWorld(deps, { clientId: client.id }), clientThresholds(deps, client)]);
@@ -151,7 +153,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             {client.name} <ClientPill view={v} />
             {v.active && pacing && pacing.overall.worst && <Pill status={pacing.overall.tone}>{pacing.overall.label}</Pill>}
             {openAlerts.length > 0 && (
-              <Link href={`/clients/${client.id}?tab=activity`} className={styles.alertLink}>
+              <Link href={`/clients/${client.id}?tab=alerts`} className={styles.alertLink}>
                 <Pill status="critical">{openAlerts.length} open alert{openAlerts.length === 1 ? "" : "s"}</Pill>
               </Link>
             )}
@@ -241,7 +243,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             const Icon = t.icon;
             return {
               href: t.id === "plan" ? `/clients/${client.id}` : `/clients/${client.id}?tab=${t.id}`,
-              label: <><Icon size={16} aria-hidden="true" />{t.label}{t.id === "activity" && openAlerts.length > 0 && <TabCount tone="warn">{openAlerts.length}</TabCount>}</>,
+              label: <><Icon size={16} aria-hidden="true" />{t.label}{t.id === "alerts" && openAlerts.length > 0 && <TabCount tone="warn">{openAlerts.length}</TabCount>}</>,
               current: t.id === tab,
               disabled: "soon" in t,
               title: "soon" in t ? t.soon : undefined,
@@ -252,7 +254,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
         {tab === "campaigns" && (v.active ? <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
 
-        {tab === "activity" && <Activity name={client.name} alerts={openAlerts} history={history} now={deps.now()} today={today} />}
+        {tab === "alerts" && <ClientAlerts name={client.name} alerts={openAlerts} now={deps.now()} canEdit={can(user.role, "alerts.write")} focusRef={focusRef} />}
+
+        {tab === "activity" && <Activity name={client.name} history={history} today={today} />}
 
         {tab === "plan" && <>
         {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} linked={linked} pacing={pacing} changes={world.changes} trend={trend} editBudget={canEdit && editProps ? <EditBudget {...editProps} place="split" /> : null} />}

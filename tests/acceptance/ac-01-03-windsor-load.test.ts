@@ -3,6 +3,7 @@
 // AC-02: loaded figures match Windsor within 1% or $1; status and budget (converted to daily) match.
 // AC-03: empty response, failed connection, out-of-date data and the over-quota placeholder each
 //        stop that channel, raise one No data alert (AM tagged) and label old figures "out of date".
+import { noDataAlerts } from "../support/no-data-alerts";
 import { describe, expect, it } from "vitest";
 import { fakeWindsorResponse, type WindsorRow } from "@/lib/test-mode/fake-windsor";
 import { SEED } from "@/lib/test-mode/seed";
@@ -163,7 +164,7 @@ describe("AC-03 · scenario 2: missing data is never silent", () => {
     expect(feed.lastGoodDate).toBe("2026-12-14");
 
     // One No data alert, tagging the AM, posted to Slack once.
-    const alerts = await deps.alerts.list({ status: "open" });
+    const alerts = await noDataAlerts(deps, { status: "open" });
     expect(alerts.map((a) => [a.type, a.clientId, a.channel, a.accountManager])).toEqual([["no_data", BARGAIN.id, "google_ads", "Wendlley"]]);
     expect(alerts[0].ref).toMatch(/^ND-\d+$/);
     const slack = await deps.outboundLog.list({ service: "slack" });
@@ -177,13 +178,13 @@ describe("AC-03 · scenario 2: missing data is never silent", () => {
 
     // A second failed load doesn't open a duplicate or post again.
     await runDailyLoad(deps, { userId: null, fakeVariant: `missing:${googleAccount("Bargain Car Rentals")}` });
-    expect(await deps.alerts.list({ status: "open" })).toHaveLength(1);
+    expect(await noDataAlerts(deps, { status: "open" })).toHaveLength(1);
     expect(await deps.outboundLog.list({ service: "slack" })).toHaveLength(1);
 
     // When the data is back, the alert closes and the label goes.
     await runDailyLoad(deps, { userId: null });
-    expect(await deps.alerts.list({ status: "open" })).toEqual([]);
-    expect((await deps.alerts.list({ status: "closed" }))[0].closedReason).toContain("loaded again");
+    expect(await noDataAlerts(deps, { status: "open" })).toEqual([]);
+    expect((await noDataAlerts(deps, { status: "closed" }))[0].closedReason).toContain("loaded again");
     expect(feedLabel((await deps.feeds.list()).find((f) => f.clientId === BARGAIN.id), deps.now()).outOfDate).toBe(false);
   });
 
@@ -201,7 +202,7 @@ describe("AC-03 · scenario 2: missing data is never silent", () => {
       expect(run.result).toBe("failed");
       expect(results.every((r) => r.state === "no_data" && r.reason!.includes(words))).toBe(true);
       expect(stored(deps).map(({ loadedAt: _, ...m }) => m)).toEqual(before); // never $0, never partial
-      const alerts = await deps.alerts.list({ status: "open" });
+      const alerts = await noDataAlerts(deps, { status: "open" });
       expect(alerts).toHaveLength(GOOGLE_CLIENTS.length);
       expect(new Set(alerts.map((a) => a.clientId)).size).toBe(GOOGLE_CLIENTS.length);
       for (const f of await deps.feeds.list()) expect(feedLabel(f, deps.now()).label).toBe("Out of date");
@@ -222,7 +223,7 @@ describe("AC-03 · scenario 2: missing data is never silent", () => {
     const { results } = await runDailyLoad(deps, { userId: null, fakeVariant: "empty" });
     expect(results.every((r) => r.state === "no_data")).toBe(true);
     expect(stored(deps)).toEqual([]);
-    expect((await deps.alerts.list())[0].detail).toContain("no earlier Google Ads figures");
+    expect((await noDataAlerts(deps))[0].detail).toContain("no earlier Google Ads figures");
   });
 
   it("retries with growing waits when Windsor asks to slow down, then stops", async () => {
@@ -246,7 +247,7 @@ describe("AC-03 · scenario 3: Windsor's over-quota trick is caught", () => {
     await runDailyLoad(deps, { userId: null, fakeVariant: "over_quota" });
     expect(stored(deps).some((m) => m.spend === 0 && m.accountId === "")).toBe(false);
     expect(stored(deps)).toEqual([]);
-    expect((await deps.alerts.list({ status: "open" })).every((a) => a.detail.includes("over its plan's data limit"))).toBe(true);
+    expect((await noDataAlerts(deps, { status: "open" })).every((a) => a.detail.includes("over its plan's data limit"))).toBe(true);
   });
 });
 
@@ -263,7 +264,7 @@ describe("AC-04 part · scenario 5: wrong currency is flagged", () => {
     expect(stored(deps).every((m) => m.currency === "AUD")).toBe(true);
     // Its AUD account still loads; no No data alert for a setup problem.
     expect(campaignSpend(deps, googleAccount("easyaml.com"))).toBe(921.75);
-    expect(await deps.alerts.list()).toEqual([]);
+    expect(await noDataAlerts(deps)).toEqual([]);
   });
 });
 

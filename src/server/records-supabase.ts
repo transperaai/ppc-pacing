@@ -751,15 +751,28 @@ type AlertRow = {
   id: number;
   ref: string;
   type: string;
-  client_id: string;
+  client_id: string | null;
   channel: string | null;
+  account_id: string | null;
   account_manager: string | null;
   title: string;
   detail: string;
   status: Alert["status"];
+  route: Alert["route"];
+  severity: Alert["severity"];
   opened_at: string;
+  last_seen_at: string | null;
+  times_seen: number;
+  known_at: string | null;
+  known_by: string | null;
+  known_note: string | null;
+  remind_on: string | null;
+  reminders: number | null;
+  last_reminded_at: string | null;
+  escalated_at: string | null;
   closed_at: string | null;
   closed_reason: string | null;
+  closed_by: string | null;
 };
 const toAlert = (r: AlertRow): Alert => ({
   id: Number(r.id),
@@ -767,28 +780,48 @@ const toAlert = (r: AlertRow): Alert => ({
   type: r.type,
   clientId: r.client_id,
   channel: r.channel,
+  accountId: r.account_id,
   accountManager: r.account_manager,
   title: r.title,
   detail: r.detail,
   status: r.status,
+  route: r.route,
+  severity: r.severity,
   openedAt: r.opened_at,
+  lastSeenAt: r.last_seen_at,
+  timesSeen: Number(r.times_seen ?? 1),
+  knownAt: r.known_at,
+  knownBy: r.known_by,
+  knownNote: r.known_note,
+  remindOn: r.remind_on,
+  reminders: Number(r.reminders ?? 0),
+  lastRemindedAt: r.last_reminded_at,
+  escalatedAt: r.escalated_at,
   closedAt: r.closed_at,
   closedReason: r.closed_reason,
+  closedBy: r.closed_by,
 });
 
 export function alertStore(db: SupabaseClient, testMode: () => Promise<boolean>): AlertStore {
+  const one = async (id: number) => {
+    const rows = (check(await db.from("alerts").select("*").eq("id", id).eq("is_test", await testMode()).limit(1)) ?? []) as AlertRow[];
+    return rows[0] ? toAlert(rows[0]) : null;
+  };
   return {
     open: async (a) => {
       const res = checkOne(
         await db
-          .rpc("open_alert", {
+          .rpc("raise_alert", {
             p_type: a.type,
             p_prefix: a.prefix,
             p_client_id: a.clientId,
             p_channel: a.channel,
+            p_account_id: a.accountId ?? null,
             p_account_manager: a.accountManager,
             p_title: a.title,
             p_detail: a.detail,
+            p_route: a.route ?? "immediate",
+            p_severity: a.severity ?? "high",
             p_run_id: a.runId,
             p_is_test: await testMode(),
           })
@@ -809,11 +842,58 @@ export function alertStore(db: SupabaseClient, testMode: () => Promise<boolean>)
       const rows = (check(await query.select("*")) ?? []) as AlertRow[];
       return rows[0] ? toAlert(rows[0]) : null;
     },
+    closeById: async (id, q) => {
+      const rows = (check(
+        await db
+          .from("alerts")
+          .update({ status: "closed", closed_at: new Date().toISOString(), closed_reason: q.reason, closed_by: q.by })
+          .eq("id", id)
+          .eq("is_test", await testMode())
+          .neq("status", "closed")
+          .select("*"),
+      ) ?? []) as AlertRow[];
+      return rows[0] ? toAlert(rows[0]) : null;
+    },
+    markKnown: async (id, q) => {
+      const rows = (check(
+        await db
+          .from("alerts")
+          .update({ status: "known", known_at: new Date().toISOString(), known_by: q.by, known_note: q.note, remind_on: q.remindOn })
+          .eq("id", id)
+          .eq("is_test", await testMode())
+          .eq("status", "open")
+          .select("*"),
+      ) ?? []) as AlertRow[];
+      return rows[0] ? toAlert(rows[0]) : null;
+    },
+    remind: async (id, q) => {
+      const current = await one(id);
+      if (!current || current.status !== "known") return null;
+      const now = new Date().toISOString();
+      const rows = (check(
+        await db
+          .from("alerts")
+          .update({
+            status: "open",
+            remind_on: null,
+            reminders: current.reminders + 1,
+            last_reminded_at: now,
+            ...(q.escalated && !current.escalatedAt ? { escalated_at: now } : {}),
+          })
+          .eq("id", id)
+          .eq("is_test", await testMode())
+          .eq("status", "known")
+          .select("*"),
+      ) ?? []) as AlertRow[];
+      return rows[0] ? toAlert(rows[0]) : null;
+    },
+    get: one,
     list: async (f = {}) => {
       let query = db.from("alerts").select("*").eq("is_test", await testMode());
-      if (f.status) query = query.eq("status", f.status);
+      if (Array.isArray(f.status)) query = query.in("status", f.status);
+      else if (f.status) query = query.eq("status", f.status);
       if (f.clientId) query = query.eq("client_id", f.clientId);
-      return ((check(await query.order("opened_at", { ascending: false }).limit(200)) ?? []) as AlertRow[]).map(toAlert);
+      return ((check(await query.order("opened_at", { ascending: false }).limit(1000)) ?? []) as AlertRow[]).map(toAlert);
     },
   };
 }
