@@ -12,3 +12,5 @@ export { PageHeader } from "./page-header";
 export { Menu, MenuTrigger, MenuContent, MenuItem, MenuLabel, MenuSeparator, Dialog, DialogClose, Tooltip, Tabs, ToastProvider, useToast } from "./overlay";
 export { cx } from "./cx";
 export { TrendChart, TrendLegend, type TrendPoint } from "./trend-chart";
+export { KpiCard, KpiCardGrid } from "./kpi-card";
+export { RowCheckbox } from "./row-checkbox";

@@ -13,7 +13,8 @@
 
 .kpi { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); font: var(--text-small); color: var(--ink-muted); white-space: nowrap; }
 .kpi strong { color: var(--ink); font-weight: 600; }
-.kpiAlert { border-color: var(--critical-tint); background: var(--critical-tint); color: var(--critical-ink); }
+.kpiAlert { border-color: var(--over-tint); background: var(--over-tint); color: var(--over-ink); }
+.kpiAgainst { font-size: 11px; color: var(--ink-muted); }
 .good { color: var(--on-track-ink); }
 .bad { color: var(--critical-ink); }
 

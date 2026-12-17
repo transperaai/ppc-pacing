@@ -11,6 +11,7 @@ import {
   fillCampaignFlights,
   isRetryLater,
   loadWindow,
+  campaignFrom,
   melbourneToday,
   toCommonRow,
   toMetricRows,
@@ -21,6 +22,8 @@ import { windsor } from "../connectors";
 import type { Deps, LinkedAccount, Run } from "../deps";
 import { recordRun } from "../runs/record-run";
 import { postNoDataAlert } from "./no-data-alert";
+import { runAlerts, type AlertsRun } from "../alerts";
+import { agencyToday, lineState } from "@/lib/client-state";
 import { checkWindsorAccounts } from "./accounts";
 
 // The 6:00 Windsor load (F-14, AC-01 to AC-03). Ticket #5 built it for Google Ads;
@@ -105,8 +108,10 @@ async function loadChannel(deps: Deps, channel: ProfiledChannel, run: Run, o: Lo
   const connector = WINDSOR_CONNECTORS[channel];
   const accounts = targets.flatMap((t) => t.links.map((l) => l.accountId));
   const newest = await deps.metrics.newestDates(accounts);
-  const window = loadWindow(today, accounts.map((a) => (o.wholeMonth ? null : (newest[a] ?? null))));
-  const rangeDays = daysBetween(window.from, window.to);
+  const newestLoaded = accounts.map((a) => (o.wholeMonth ? null : (newest[a] ?? null)));
+  const window = loadWindow(today, newestLoaded);
+  // Ticket #17: the first load of an account also reads its earlier weeks at campaign level, for KPI baselines.
+  const fromFor = (level: string) => (level === "campaign" ? campaignFrom(window, newestLoaded) : window.from);
 
   // Per client channel: the first failure wins; rows wait until every level passed.
   const failed = new Map<string, CheckFailure>();
@@ -117,9 +122,10 @@ async function loadChannel(deps: Deps, channel: ProfiledChannel, run: Run, o: Lo
   for (const level of LOAD_LEVELS) {
     const res = await fetchWithRetry(
       deps,
-      { connector, accounts, dateFrom: window.from, dateTo: window.to, fields: CHANNEL_FIELDS[channel][level], fakeVariant: variantFor(o.fakeVariant, connector), level },
+      { connector, accounts, dateFrom: fromFor(level), dateTo: window.to, fields: CHANNEL_FIELDS[channel][level], fakeVariant: variantFor(o.fakeVariant, connector), level },
       o.userId,
     );
+    const rangeDays = daysBetween(fromFor(level), window.to);
     const checked = checkResponse(res.status, res.body, level, channel);
     const common = checked.ok ? checked.rows.map((r) => toCommonRow(channel, r, level, rangeDays)) : [];
     for (const t of targets) {
@@ -183,7 +189,9 @@ async function loadChannel(deps: Deps, channel: ProfiledChannel, run: Run, o: Lo
         },
         run.id,
       );
-      const ref = await postNoDataAlert(deps, { client: t.client, channel, reason: failure.reason, lastGoodDate: previous?.lastGoodDate ?? null, runId: run.id, actorId: o.userId });
+      // AC-18: a Paused channel or a muted client is still loaded, but raises no alert.
+      const quiet = !lineState(t.client, t.deal, { today: agencyToday(deps.now()) }).alerted;
+      const ref = quiet ? undefined : await postNoDataAlert(deps, { client: t.client, channel, reason: failure.reason, lastGoodDate: previous?.lastGoodDate ?? null, runId: run.id, actorId: o.userId });
       results.push({ ...base, state: "no_data", reason: failure.reason, rows: 0, alertRef: ref });
       continue;
     }
@@ -212,9 +220,10 @@ export async function loadToday(deps: Deps): Promise<string> {
 }
 
 /** Run the daily load for every loaded channel, recorded in the runs table. */
-export async function runDailyLoad(deps: Deps, o: LoadOptions): Promise<{ run: Run; results: ChannelResult[] }> {
+export async function runDailyLoad(deps: Deps, o: LoadOptions): Promise<{ run: Run; results: ChannelResult[]; alerts: AlertsRun | null }> {
   const testMode = await deps.testMode();
   const results: ChannelResult[] = [];
+  let alerts: AlertsRun | null = null;
   const expected = (await Promise.all(LOADED_CHANNELS.map((c) => targetsFor(deps, c)))).flat().length > 0;
   const run = await recordRun(
     deps,
@@ -231,11 +240,19 @@ export async function runDailyLoad(deps: Deps, o: LoadOptions): Promise<{ run: R
       for (const channel of LOADED_CHANNELS) results.push(...(await loadChannel(deps, channel, run, o, today)));
       const recordCount = results.reduce((s, r) => s + r.rows, 0);
       const stopped = results.filter((r) => r.state === "no_data");
-      const problem = stopped.length
-        ? `No data for ${stopped.map((r) => `${r.clientName} ${CHANNEL_LABELS[r.channel]}`).join(", ")}: ${stopped[0].reason}${stopped.length > 1 ? " (and others)" : ""}`
-        : null;
-      return { recordCount, problem };
+      const problems = stopped.length
+        ? [`No data for ${stopped.map((r) => `${r.clientName} ${CHANNEL_LABELS[r.channel]}`).join(", ")}: ${stopped[0].reason}${stopped.length > 1 ? " (and others)" : ""}`]
+        : [];
+      // Ticket #10: alerts are judged on the figures just stored. A failure here is reported
+      // and named on the run, but the figures stay loaded.
+      try {
+        alerts = await runAlerts(deps, { runId: run.id, actorId: o.userId });
+      } catch (e) {
+        deps.errors.report(e, { step: "alerts engine", userId: o.userId });
+        problems.push(`Alerts weren't checked: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      return { recordCount, problem: problems.length ? problems.join(" ") : null };
     },
   );
-  return { run, results };
+  return { run, results, alerts };
 }

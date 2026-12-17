@@ -3,6 +3,9 @@ import { Gauge, LayoutGrid, Wallet } from "lucide-react";
 import { Card, EmptyState, Notice, PageHeader, Segmented } from "@/components/ui";
 import { BoardView, type BoardClient } from "./board-view";
 import { globalThresholds, pacingWorld } from "@/server/pacing";
+import { kpiWorld } from "@/server/kpis";
+import { chipsOf } from "@/lib/kpi-view";
+import { kpisOn } from "@/lib/kpis";
 import { clientPace } from "@/lib/pacing-view";
 import { paceRank } from "./board-rank";
 import { CHANNEL_ICON as ICON } from "@/components/channel-icon-map";
@@ -20,7 +23,7 @@ const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("e
 /**
  * The pacing board, laid out as the prototype's: the day as the title and how fresh the
  * data is, the Pacing / Budgets switch, then the board itself (see BoardView). Pace and
- * forecast come from the pacing engine (ticket #9); KPIs are placeholders until #17.
+ * forecast come from the pacing engine (ticket #9); KPIs and KPI alerts from ticket #17.
  * Only the current world shows: the seeded clients in test mode, the real ones otherwise.
  */
 export default async function BoardPage() {
@@ -33,19 +36,27 @@ export default async function BoardPage() {
     pacingWorld(deps),
     globalThresholds(deps),
   ]);
-  const noData = alerts.filter((a) => a.type === "no_data");
-  // One line for every No data alert: amber on its first day, red once one has been open over a day (alert colours, 17 Dec).
+  const kw = await kpiWorld(deps, { world });
+  const noData = alerts.filter((a): a is typeof a & { clientId: string } => a.type === "no_data" && a.clientId !== null);
+  const day = world.today;
+  // One line for every No data alert: amber on its first day, red once escalated (alert colours, 17 Dec).
   const now = deps.now();
   const escalated = noData.filter((a) => alertLevel(a, now).escalated).length;
   const noDataTone = noticeTone(worstTone(noData, now));
-  const day = world.today;
 
   const rows: BoardClient[] = world.clients.map(({ client: c, channels, liveLines: allDeals }) => {
+    const ck = kw.clients.find((x) => x.client.id === c.id);
+    const anyKpis = !!ck && channels.some(({ deal }) => kpisOn(ck.setup, deal.channel!).length > 0);
     const paced = [...channels].sort((a, b) => (b.deal.monthlyBudget ?? 0) - (a.deal.monthlyBudget ?? 0));
     return {
       id: c.id,
       name: c.name,
       am: c.accountManager ?? null,
+      kpis: {
+        state: !anyKpis ? "none" : ck!.alerts.length ? "alerts" : "ok",
+        tone: worstTone(ck?.alerts ?? [], now),
+        alerts: (ck?.alerts ?? []).map((a) => `${a.ref} · ${a.title.replace(/^KPI alert: /, "")}`),
+      },
       needsSetup: allDeals.filter((d) => !d.channel).map((d) => d.dealName.replace(`${c.name} - `, "")),
       channels: paced.map(({ deal: d, pace: p }) => {
         const one = clientPace([{ channel: d.channel!, pace: p }]);
@@ -59,6 +70,10 @@ export default async function BoardPage() {
           budget: d.monthlyBudget ?? 0,
           forecast: p.pacing && p.kind !== "not_paced" ? p.pacing.forecast : null,
           pace: { label: p.label, tone: p.tone, tab: one.tab, rank: paceRank(p), clientLabel: one.label },
+          kpis: (() => {
+            const ch = ck?.channels.find((x) => x.dealId === d.id);
+            return ch && ch.readings.length ? chipsOf(ch.readings, (ck?.alerts ?? []).filter((a) => a.channel === d.channel).map((a) => a.type)) : null;
+          })(),
         };
       }),
     };
@@ -95,7 +110,7 @@ export default async function BoardPage() {
         <Notice tone={noDataTone} role={noDataTone === "critical" ? "alert" : "status"}>
           <strong>
             {noData.length} open No data alert{noData.length === 1 ? "" : "s"}
-            {escalated > 0 ? `, ${escalated} open over a day` : ""}:
+            {escalated > 0 ? `, ${escalated} escalated` : ""}:
           </strong>{" "}
           {noData.slice(0, 3).map((a, i) => (
             <span key={a.ref}>

@@ -2,14 +2,14 @@
 import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import {
-  Badge, Button, ButtonTabs, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, Checkbox, MoneyInput, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
+  Badge, Button, ButtonTabs, KpiCard, KpiCardGrid, RowCheckbox, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, Checkbox, MoneyInput, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
   MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, StatusDot, TrendChart, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
 import { TestModeBanner } from "@/components/test-mode-banner";
 import styles from "./kit.module.css";
 
-const SECTIONS = ["Colours", "Type", "Spacing", "Radius and shadow", "Motion", "Buttons", "Fields", "Status", "Stat tiles", "Progress", "Tables", "Tabs", "List toolbars", "Section nav", "Menus and dialogs", "Feedback", "Channels"];
+const SECTIONS = ["Colours", "Type", "Spacing", "Radius and shadow", "Motion", "Buttons", "Fields", "Status", "Stat tiles", "KPI cards", "Progress", "Tables", "Tabs", "List toolbars", "Section nav", "Menus and dialogs", "Feedback", "Channels"];
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, "-");
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
@@ -34,6 +34,7 @@ export function DesignKit() {
   const [filter, setFilter] = useState("all");
   const [seg, setSeg] = useState<"mine" | "all">("all");
   const [twisty, setTwisty] = useState(true);
+  const [picked, setPicked] = useState<string[]>([]);
   const [dialog, setDialog] = useState(false);
   const [bigDialog, setBigDialog] = useState(false);
   const [tick, setTick] = useState(false);
@@ -176,6 +177,10 @@ export function DesignKit() {
             <KpiChip name="Frequency" value="2.70" change="▲13%" good={false} alert />
           </div>
           <div className={styles.row}>
+            <KpiChip name="ROAS" value="2.58×" change="▲1%" good against="vs target" />
+            <KpiChip name="CTR" value="3.31%" change="▼25%" good={false} against="vs 4-wk avg" alert />
+          </div>
+          <div className={styles.row}>
             <Tag icon={<ChannelIcon channel="google" size={20} />}>Google Ads $12,000</Tag>
             <Tag icon={<ChannelIcon channel="meta" size={20} />}>Meta $6,500 · Paused</Tag>
             <Tag tone="warn">Needs setup: Programmatic</Tag>
@@ -189,6 +194,14 @@ export function DesignKit() {
             <StatTile key={k} label={label} value={n} status={st} selected={filter === k} onSelect={() => setFilter(k)} style={{ ["--i" as string]: i }} />
           ))}
         </div>
+      </Section>
+
+      <Section title="KPI cards" description="The client page's KPIs tab (ticket #17): one card per KPI, the main one marked, the value, what it's compared with, then its status pills. On alert: critical border and tint; watched for a day: over border.">
+        <KpiCardGrid>
+          <KpiCard name="CPA" main value="$100.00" state="breach" lines={["Target $80.00"]} muted={["4-wk avg $61.00", "Lower is better"]} pills={<><Pill status="critical">▲25% worse</Pill><Pill status="critical">On alert 2 days</Pill></>} />
+          <KpiCard name="CTR" value="3.31%" lines={["vs 4-wk avg 3.28%"]} muted={["No target set", "Higher is better"]} pills={<><Pill status="on-track">▲1% better</Pill><Pill status="on-track">Within threshold</Pill></>} />
+          <KpiCard name="Conversions" value="6" lines={["Target 10"]} muted={["Not enough volume yet: 6 of 10 conversions"]} pills={<Pill status="neutral">Low volume</Pill>} />
+        </KpiCardGrid>
       </Section>
 
       <Section title="Progress" description="The big pacing bar for the client page (Aussie Buckets shown, illustrative figures): spend against budget, the marker is where spend should be today. Never squeezed into a table.">
@@ -236,14 +249,15 @@ export function DesignKit() {
         />
       </Section>
 
-      <Card id="tables" className={styles.section} padded={false} title="Tables" description="Numbers right-aligned in tabular figures. Rows fade in and highlight on hover. Comfortable density.">
+      <Card id="tables" className={styles.section} padded={false} title="Tables" description="Numbers right-aligned in tabular figures. Rows fade in and highlight on hover. Comfortable density. A row checkbox picks rows for a bulk action (KPI targets); the heading one picks all shown.">
         <Table>
           <thead>
-            <tr><th>Client / channel</th><th className={tableStyles.num}>Spent / budget</th><th>Pace</th><th className={tableStyles.num}>Forecast</th></tr>
+            <tr><th style={{ width: "1%" }}><RowCheckbox label="Select all (sample)" checked={picked.length === SAMPLE.length} indeterminate={picked.length > 0} onCheckedChange={(on) => setPicked(on ? SAMPLE.map((r) => r.name) : [])} /></th><th>Client / channel</th><th className={tableStyles.num}>Spent / budget</th><th>Pace</th><th className={tableStyles.num}>Forecast</th></tr>
           </thead>
           <tbody>
             {SAMPLE.map((r, i) => (
               <tr key={r.name} style={{ animationDelay: `${i * 40}ms` }}>
+                <td><RowCheckbox label={`Select ${r.name}`} checked={picked.includes(r.name)} onCheckedChange={(on) => setPicked((p) => (on ? [...p, r.name] : p.filter((x) => x !== r.name)))} /></td>
                 <td>
                   <div className={styles.row} style={{ gap: 10, flexWrap: "nowrap" }}>
                     <ChannelIcon channel={r.channel} />
@@ -343,6 +357,20 @@ export function DesignKit() {
             footer={<><DialogClose asChild><Button>Cancel</Button></DialogClose><Button variant="primary" onClick={() => { setBigDialog(false); toast("Budget saved"); }}>Save</Button></>}
           >
             <Field label="Monthly budget">{(id) => <MoneyInput id={id} defaultValue="7,000" />}</Field>
+          </Dialog>
+          <Dialog
+            size="wide"
+            trigger={<Button>Open wide dialog</Button>}
+            title="Mark PA-1030 known"
+            description="A short form: wider, with room between the fields."
+            footer={<><DialogClose asChild><Button variant="ghost">Cancel</Button></DialogClose><DialogClose asChild><Button variant="primary">Mark known</Button></DialogClose></>}
+          >
+            <Field label="Why it's known" hint="Shown on the alert with your name.">
+              {(fid, d) => <Textarea id={fid} aria-describedby={d} rows={3} placeholder="Client approved a push week" />}
+            </Field>
+            <Field label="Remind me again in" hint="If it's still there then, it comes back to Open and the AM is reminded.">
+              {() => <Segmented label="Remind me again in" items={[{ label: "1 day", current: true }, { label: "3 days", current: false }, { label: "7 days", current: false }]} />}
+            </Field>
           </Dialog>
         </div>
         <p className={styles.note}>A detail list shows one record&apos;s fields, such as a change in the change log.</p>

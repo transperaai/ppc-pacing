@@ -1,18 +1,23 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LineChart, Pencil } from "lucide-react";
-import { Button, CHANNELS, Card, ChannelIcon, LinkTabs, Notice, Pending, Pill, ProgressBar, SplitBar, StatusDot, TrendChart, TrendLegend } from "@/components/ui";
+import { Button, CHANNELS, Card, ChannelIcon, KpiChip, LinkTabs, Notice, Pill, ProgressBar, SplitBar, StatusDot, TrendChart, TrendLegend } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { LinePill } from "@/components/client-bits";
 import { agencyToday, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
+import { formatWhen } from "@/lib/format";
+import { ALERT_TYPES, alertTypeName } from "@/lib/alerts";
 import { noticeTone, worstTone } from "@/lib/alert-level";
 import { addDays, budgetBasis, feedLabel, hubspotPacingLine } from "@/lib/windsor-load";
 import { dailySuggestion, forecastReading } from "@/lib/pacing";
 import type { BudgetChange, Deps } from "@/server/deps";
 import type { ClientPacing } from "@/server/pacing";
+import type { KpiChipView } from "@/lib/kpi-view";
 import { loadToday } from "@/server/windsor/daily-load";
 import styles from "./client.module.css";
+
+const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
 
 /** "$7.6k" / "$940". */
 const k = (n: number) => (Math.abs(n) >= 1000 ? `$${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k` : `$${Math.round(n).toLocaleString("en-AU")}`);
@@ -22,18 +27,13 @@ const sum = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x * 100, 0)) / 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 
-/* Which ticket brings each figure the prototype shows that the build can't work out yet. */
-export const SOON = {
-  kpis: "KPIs come with ticket #17 (KPI alerts and targets)",
-};
-
 /**
  * The prototype's Plan & pacing tab: how the month's budget splits between channels, then
  * one block per channel with its pace, forecast, spend against the plan and the daily spend
- * that lands on budget, then the spend trend for the channel picked (ticket #9). KPIs are
- * placeholders until ticket #17.
+ * that lands on budget, then the spend trend for the channel picked (ticket #9). Each block
+ * ends with its KPI chips vs target (ticket #17).
  */
-export async function PlanPacing({ deps, client, deals, linked, pacing, changes, trend, editBudget }: { deps: Deps; client: Client; deals: ChannelDeal[]; linked: ReadonlySet<string>; pacing: ClientPacing | null; changes: BudgetChange[]; trend?: string; /** Ticket #13: the Edit budget button (null for Viewers). */ editBudget?: ReactNode }) {
+export async function PlanPacing({ deps, client, deals, linked, pacing, changes, trend, editBudget, kpis = {} }: { deps: Deps; client: Client; deals: ChannelDeal[]; linked: ReadonlySet<string>; pacing: ClientPacing | null; changes: BudgetChange[]; trend?: string; /** Ticket #13: the Edit budget button (null for Viewers). */ editBudget?: ReactNode; kpis?: Record<string, KpiChipView[] | null> }) {
   const today = await loadToday(deps);
   const yesterday = addDays(today, -1);
   const [feeds, rows, alerts, links] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, `${yesterday.slice(0, 8)}01`), deps.alerts.list({ status: "open", clientId: client.id }), deps.linkedAccounts.list()]);
@@ -46,16 +46,21 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
   const trendable = (pacing?.channels ?? []).filter((x) => x.pace.pacing && x.pace.pacing.points.some((pt) => pt.spent !== null));
   const trendDeal = trendable.find((x) => x.deal.id === trend) ?? (pacing?.overall.worst ? trendable.find((x) => x.deal.channel === pacing.overall.worst!.channel) : undefined) ?? trendable[0];
 
+  const critical = alerts.filter((a) => a.severity === "critical").length;
+  const names = [...alerts].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]).map((a) => (a.type in ALERT_TYPES ? `${alertTypeName(a.type)}${a.channel ? ` on ${CHANNEL_LABELS[a.channel as keyof typeof CHANNEL_LABELS] ?? a.channel}` : ""}` : a.title));
+  const alertSummary = names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ");
+
   return (
     <>
-      {/* One line for all open alerts, in the colour of the loudest; the alerts themselves are on Activity (alert colours, 17 Dec). */}
+      {/* One line for all of the client's open alerts; the alerts themselves live on Activity (Austin's QA, 17 Dec: a stack of banners here was overwhelming). */}
       {alerts.length > 0 && (
         <Notice tone={noticeTone(worstTone(alerts, now))} role="status">
           <strong>
             {alerts.length} open alert{alerts.length === 1 ? "" : "s"}
+            {critical > 0 ? `, ${critical} critical` : ""}
           </strong>
-          : {alerts.slice(0, 3).map((a) => a.title).join(", ")}
-          {alerts.length > 3 ? ` and ${alerts.length - 3} more` : ""}. <Link href={`/clients/${client.id}?tab=activity`}>See them on Activity</Link>
+          : {alertSummary}.{" "}
+          <Link href={`/clients/${client.id}?tab=alerts`}>See them on the Alerts tab</Link>
         </Notice>
       )}
 
@@ -211,7 +216,13 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
                   </>
                 )}
                 <div className={styles.blockKpis}>
-                  <Pending title={SOON.kpis}>KPIs vs target</Pending>
+                  {kpis[d.id] ? (
+                    <span className={styles.blockChips}>
+                      {kpis[d.id]!.map((c) => <KpiChip key={c.kpi} name={c.name} value={c.value} change={c.change} good={c.good} against={c.against} alert={c.alert} title={c.title} />)}
+                    </span>
+                  ) : (
+                    <span className={styles.muted}>No KPIs set</span>
+                  )}
                 </div>
               </Card>
             );

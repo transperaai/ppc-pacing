@@ -71,3 +71,32 @@ export const runPacingScenario = guarded("jobs.runTest", async (req, { user, dep
   const { run, results } = await runDailyLoad(deps, { userId: user.id, fakeVariant: `only:google_ads:spend:${account}=${parsed.data.spend}`, wholeMonth: true });
   return jsonResponse({ run, results }, 201);
 });
+
+/**
+ * Ticket #17's KPI scenarios. Each runs the morning load again, reading the earlier weeks
+ * too, with one account's last 8 days reshaped (see fake-windsor's "kpi:" answers), so the
+ * 7-day windows to 13 and to 14 Dec are both past (or not past) the threshold.
+ */
+export const KPI_SCENARIOS = {
+  normal: "Normal figures (6 weeks)",
+  leaselab_cpa_100: "Leaselab Google: CPA $100, 15 conversions",
+  leaselab_cpa_100_low: "Leaselab Google: CPA $100, 6 conversions",
+  muji_ctr_drop: "MUJI Meta: CTR 25% below its 4-week average",
+} as const;
+
+const kpiScenarioBody = z.object({ scenario: z.enum(Object.keys(KPI_SCENARIOS) as [keyof typeof KPI_SCENARIOS]) }).strict();
+
+export const runKpiScenario = guarded("jobs.runTest", async (req, { user, deps }) => {
+  if (!(await deps.testMode())) return jsonResponse({ error: "Switch test mode on first." }, 409);
+  const parsed = kpiScenarioBody.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success) return jsonResponse({ error: "Choose one of the listed scenarios." }, 400);
+  const acct = (client: string, channel: string) => SEED.find((c) => c.name === client)!.deals.find((d) => d.channel === channel)!.windsor!.accountId;
+  const variant = {
+    normal: "normal",
+    leaselab_cpa_100: `only:google_ads:kpi:${acct("Leaselab", "google_ads")}:conv=15,cpa=100`,
+    leaselab_cpa_100_low: `only:google_ads:kpi:${acct("Leaselab", "google_ads")}:conv=6,cpa=100`,
+    muji_ctr_drop: `only:facebook:kpi:${acct("MUJI", "meta")}:ctr=0.75`,
+  }[parsed.data.scenario];
+  const { run, results, alerts } = await runDailyLoad(deps, { userId: user.id, fakeVariant: variant, wholeMonth: true });
+  return jsonResponse({ run, results: results.length, alerts: alerts ? { opened: alerts.opened.map((a) => a.ref), closed: alerts.closed.map((a) => a.ref) } : null }, 201);
+});

@@ -29,7 +29,7 @@ function hubspotPill(r: string) {
   return <Pill status="neutral" dot={false}>{r.replace(/ \(.*\)$/, "")}</Pill>;
 }
 
-const KIND_LABELS: Record<string, string> = { budget: "Budgets", setting: "Settings", client: "Clients", "channel deal": "Channel deals", link: "Linked accounts" };
+const KIND_LABELS: Record<string, string> = { budget: "Budgets", setting: "Settings", client: "Clients", "channel deal": "Channel deals", link: "Linked accounts", kpi: "KPI targets" };
 const kindLabel = (k: string) => KIND_LABELS[k] ?? k.charAt(0).toUpperCase() + k.slice(1);
 
 const TIMES = [

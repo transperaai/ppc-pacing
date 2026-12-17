@@ -13,6 +13,7 @@ const table = [
   ["clients.write",          false,  true,   true],
   ["links.write",            false,  true,   true],
   ["kpiTargets.write",       false,  true,   true],
+  ["alerts.write",           false,  true,   true],
   ["settings.write",         false,  false,  true],
   ["users.write",            false,  false,  true],
   ["settings.view",          false,  false,  true],

@@ -34,6 +34,16 @@ describe("alert levels", () => {
     expect(alertLevel({ type: "kpi_breach", severity: "info", openedAt: hoursAgo(100) }, NOW).tone).toBe("neutral");
   });
 
+  it("follows the alerts engine: escalated is red, known is grey, a reminded warning stays amber", () => {
+    expect(alertLevel({ type: "overpacing", openedAt: hoursAgo(1), escalatedAt: hoursAgo(1) }, NOW)).toMatchObject({ tone: "critical", escalated: true });
+    expect(alertLevel({ type: "critical_underpacing", openedAt: hoursAgo(200), status: "known" }, NOW).tone).toBe("neutral");
+    expect(alertLevel({ type: "critical_underpacing", openedAt: hoursAgo(200), status: "open", reminders: 1, escalatedAt: null }, NOW).tone).toBe("over");
+  });
+
+  it("KPI alerts are amber warnings", () => {
+    expect(alertLevel({ type: "kpi_cpa", severity: "warn", openedAt: hoursAgo(2) }, NOW).tone).toBe("over");
+  });
+
   it("a count takes the colour of its loudest alert", () => {
     expect(worstTone([], NOW)).toBe("neutral");
     expect(worstTone([{ type: "unmapped", openedAt: hoursAgo(1) }, { type: "no_data", openedAt: hoursAgo(2) }], NOW)).toBe("over");

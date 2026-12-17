@@ -10,6 +10,7 @@ import {
   Card,
   ChannelIcon,
   Count,
+  KpiChip,
   EmptyState,
   Pending,
   Pill,
@@ -29,12 +30,14 @@ import {
   type Status,
 } from "@/components/ui";
 import type { PaceTab, Thresholds } from "@/lib/pacing";
+import type { KpiChipView } from "@/lib/kpi-view";
 import styles from "./board.module.css";
 
 /** A channel's pace as the board shows it. `clientLabel` is how a client row words it when this is its worst channel ("Critical · G −32%"). */
 export type BoardPace = { label: string; tone: Status; tab: PaceTab | null; rank: number; clientLabel: string };
-export type BoardChannel = { id: string; channel: string; icon: IconChannel; label: string; note: string | null; spent: number | null; budget: number; forecast: number | null; pace: BoardPace };
-export type BoardClient = { id: string; name: string; am: string | null; channels: BoardChannel[]; needsSetup: string[] };
+export type BoardChannel = { id: string; channel: string; icon: IconChannel; label: string; note: string | null; spent: number | null; budget: number; forecast: number | null; pace: BoardPace; kpis: KpiChipView[] | null };
+/** `kpis.state`: "none" when no channel has a KPI on (pacing alerts only); `alerts` are its open KPI alerts in words. */
+export type BoardClient = { id: string; name: string; am: string | null; channels: BoardChannel[]; needsSetup: string[]; kpis: { state: "ok" | "alerts" | "none"; alerts: string[]; tone: Status } };
 
 const money = (n: number | null) => (n === null ? "—" : `$${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`);
 const k = (n: number) => (n >= 1000 ? `$${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k` : money(n));
@@ -42,8 +45,6 @@ const first = (name: string | null) => (name ?? "No AM").split(" ")[0];
 
 /* Which ticket brings each figure the prototype shows that the build can't work out yet. */
 const SOON = {
-  kpis: "KPIs come with ticket #17 (KPI alerts and targets)",
-  kpiAlerts: "KPI alerts come with ticket #17",
   waiting: "Budget changes waiting come with ticket #14",
 };
 
@@ -98,11 +99,34 @@ function PaceLegend({ t }: { t: Thresholds }) {
   );
 }
 
+/** The client row's KPIs: "KPIs ok", "N KPI alerts" (listed on hover) or "No KPIs". */
+function ClientKpis({ k }: { k: BoardClient["kpis"] }) {
+  if (k.state === "none") return <span className={styles.of}>No KPIs</span>;
+  if (k.state === "ok") return <Pill status="on-track">KPIs ok</Pill>;
+  return (
+    <Tooltip content={<span className={styles.legend}>{k.alerts.map((a) => <span key={a}>{a}</span>)}</span>}>
+      <button type="button" className={styles.kpiAlerts} onClick={(e) => e.stopPropagation()}>
+        <Pill status={k.tone}>{k.alerts.length} KPI alert{k.alerts.length === 1 ? "" : "s"}</Pill>
+      </button>
+    </Tooltip>
+  );
+}
+
+/** A channel row's KPIs: each one on, with its value and the change vs target or 4-week average. */
+function ChannelKpis({ chips }: { chips: KpiChipView[] | null }) {
+  if (!chips) return <span className={styles.of}>No KPIs set</span>;
+  return (
+    <span className={styles.chips}>
+      {chips.map((c) => <KpiChip key={c.kpi} name={c.name} value={c.value} change={c.change} good={c.good} against={c.against} alert={c.alert} title={c.title} />)}
+    </span>
+  );
+}
+
 /**
  * The prototype's pacing board, below the page header: status tabs with the KPI and
  * budget-change shortcuts, the AM / channel / search filters, then one row per client that
  * opens to show its channels. Rows that need attention start open. Pace and forecast come
- * from the pacing engine (ticket #9); KPIs hold a dashed placeholder naming ticket #17.
+ * from the pacing engine (ticket #9); KPIs and the KPI alerts shortcut from ticket #17.
  */
 export function BoardView({ clients, thresholds }: { clients: BoardClient[]; thresholds: Thresholds }) {
   const router = useRouter();
@@ -111,6 +135,7 @@ export function BoardView({ clients, thresholds }: { clients: BoardClient[]; thr
   const [q, setQ] = useState("");
   const [group, setGroup] = useState<"am" | "none">("none");
   const [tab, setTab] = useState<PaceTab | "all">("all");
+  const [kpiOnly, setKpiOnly] = useState(false);
   const [sort, setSort] = useState<{ by: "spent" | "pace" | "forecast"; dir: "asc" | "desc" } | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
 
@@ -128,14 +153,16 @@ export function BoardView({ clients, thresholds }: { clients: BoardClient[]; thr
   // The AM, channel and search filters; the tab counts use exactly these (F-24).
   const filtered = clients.filter((c) => (!am || c.am === am) && (!ch || c.channels.some((x) => x.channel === ch)) && (!q || c.name.toLowerCase().includes(q.trim().toLowerCase())));
   const counts = Object.fromEntries(TABS.map((t) => [t.id, t.id === "all" ? filtered.length : filtered.filter((c) => tabOfClient(c) === t.id).length])) as Record<PaceTab | "all", number>;
+  const kpiAlerting = filtered.filter((c) => c.kpis.state === "alerts").length;
   const shown = filtered
-    .filter((c) => tab === "all" || tabOfClient(c) === tab)
+    .filter((c) => (tab === "all" || tabOfClient(c) === tab) && (!kpiOnly || c.kpis.state === "alerts"))
     // Worst first unless a heading is clicked: status, then the size of the variance.
     .sort((a, b) => (sort ? (sortValue(a, sort.by) - sortValue(b, sort.by)) * (sort.dir === "asc" ? 1 : -1) : rankOf(b) - rankOf(a)));
   const sortBy = (by: "spent" | "pace" | "forecast") => setSort(sort?.by === by && sort.dir === "desc" ? { by, dir: "asc" } : { by, dir: "desc" });
   const dirOf = (by: "spent" | "pace" | "forecast") => (sort?.by === by ? sort.dir : undefined);
   // Rows that need attention start open; on-track rows start closed (the prototype).
-  const isOpenRow = (c: BoardClient) => open[c.id] ?? (() => { const t = tabOfClient(c); return t !== null && t !== "on_track"; })();
+  // With the KPI alerts shortcut on, rows open to show the channel with the alert.
+  const isOpenRow = (c: BoardClient) => open[c.id] ?? (kpiOnly || (() => { const t = tabOfClient(c); return t !== null && t !== "on_track"; })());
   const grouped = group === "am" && !am;
   const groups = grouped ? ams.concat(shown.some((c) => !c.am) ? [""] : []).map((a) => ({ a, xs: shown.filter((c) => (c.am ?? "") === a) })).filter((g) => g.xs.length) : [{ a: null as string | null, xs: shown }];
   const setAll = (v: boolean) => setOpen(Object.fromEntries(shown.map((c) => [c.id, v])));
@@ -169,7 +196,7 @@ export function BoardView({ clients, thresholds }: { clients: BoardClient[]; thr
           <td className={tableStyles.num}>{money(spent)} <span className={styles.of}>/ {k(budget)}</span></td>
           <td>{w && (w.pace.tab ? <Pill status={w.pace.tone}>{w.pace.clientLabel}</Pill> : <Pill status={w.pace.tone}>{w.pace.label}</Pill>)}</td>
           <td className={tableStyles.num}>{forecast === null ? "—" : k(forecast)}</td>
-          <td><Pending title={SOON.kpis}>KPIs</Pending></td>
+          <td><ClientKpis k={c.kpis} /></td>
         </tr>
         {isOpen &&
           ls.map((x) => (
@@ -185,7 +212,7 @@ export function BoardView({ clients, thresholds }: { clients: BoardClient[]; thr
               <td className={tableStyles.num}>{money(x.spent)} <span className={styles.of}>/ {k(x.budget)}</span></td>
               <td><Pill status={x.pace.tone}>{x.pace.label}</Pill></td>
               <td className={tableStyles.num}>{x.forecast === null ? "—" : k(x.forecast)}</td>
-              <td><Pending title={SOON.kpis}>KPIs</Pending></td>
+              <td><ChannelKpis chips={x.kpis} /></td>
             </tr>
           ))}
       </Fragment>
@@ -203,7 +230,9 @@ export function BoardView({ clients, thresholds }: { clients: BoardClient[]; thr
         }))}
         end={
           <>
-            <Pending title={SOON.kpiAlerts}><Target size={14} aria-hidden="true" />KPI alerts</Pending>
+            <Button variant={kpiOnly ? "secondary" : "ghost"} size="sm" icon={<Target size={14} />} aria-pressed={kpiOnly} title={kpiOnly ? "Show every client again" : "Show only clients with a KPI alert"} onClick={() => setKpiOnly(!kpiOnly)}>
+              {kpiAlerting} KPI alert{kpiAlerting === 1 ? "" : "s"}
+            </Button>
             <Pending title={SOON.waiting}><Inbox size={14} aria-hidden="true" />Budget changes waiting</Pending>
           </>
         }
@@ -239,9 +268,9 @@ export function BoardView({ clients, thresholds }: { clients: BoardClient[]; thr
         {shown.length === 0 ? (
           <EmptyState
             icon={<SearchX size={22} />}
-            title={tab === "all" ? "No clients match these filters" : `${EMPTY[tab]}${am ? ` for ${first(am)}` : ""}${ch ? ` on ${channels.find(([v]) => v === ch)?.[1] ?? "this channel"}` : ""}.${tab === "critical" ? " Nice." : ""}`}
+            title={kpiOnly && tab === "all" ? "No clients with a KPI alert. Nice." : tab === "all" ? "No clients match these filters" : `${EMPTY[tab]}${am ? ` for ${first(am)}` : ""}${ch ? ` on ${channels.find(([v]) => v === ch)?.[1] ?? "this channel"}` : ""}.${tab === "critical" ? " Nice." : ""}`}
           >
-            <Button variant="ghost" size="sm" onClick={() => { setAm(""); setCh(""); setQ(""); setTab("all"); }}>Clear filters</Button>
+            <Button variant="ghost" size="sm" onClick={() => { setAm(""); setCh(""); setQ(""); setTab("all"); setKpiOnly(false); }}>Clear filters</Button>
           </EmptyState>
         ) : (
           <Table className={styles.board}>

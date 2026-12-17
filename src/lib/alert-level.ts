@@ -8,8 +8,9 @@ import type { Status } from "@/components/ui/display";
  * - warning: needs a look this week. Amber.
  * - info: worth knowing, no action due. Grey.
  *
- * Nothing is silenced: a warning still open after ESCALATE_AFTER_HOURS turns critical on its
- * own and says so ("Open 2 days, escalated"). Budget mismatch is the one thing shown in the
+ * Nothing is silenced: a warning turns critical once the alerts engine escalates it (its 2nd
+ * reminder after Mark known), or once it has sat open, untouched, for ESCALATE_AFTER_HOURS.
+ * Known alerts are grey until they come back to Open. Budget mismatch is the one thing shown in the
  * deeper, filled red (critical-strong) whatever its age, so it stands out.
  */
 export type AlertLevel = "critical" | "warning" | "info";
@@ -41,7 +42,17 @@ export const severityOf = (type: string, severity?: AlertSeverity | null): Alert
 
 const escalateAfter = (type: string) => (type === "no_data" ? NO_DATA_ESCALATE_AFTER_HOURS : ESCALATE_AFTER_HOURS);
 
-export type AlertLike = { type: string; openedAt: string; severity?: AlertSeverity | null };
+export type AlertLike = {
+  type: string;
+  openedAt: string;
+  severity?: AlertSeverity | null;
+  /** open, known or closed. Known and closed alerts are shown in grey: nothing is due until they remind. */
+  status?: string;
+  /** Set by the alerts engine when a reminder tags the escalation contacts. */
+  escalatedAt?: string | null;
+  /** Times it came back after Mark known. Once someone has acknowledged it, the engine's reminders decide escalation, not its age. */
+  reminders?: number;
+};
 
 export type AlertReading = { level: AlertLevel; escalated: boolean; tone: Status };
 
@@ -49,14 +60,25 @@ export type AlertReading = { level: AlertLevel; escalated: boolean; tone: Status
 export function alertLevel(a: AlertLike, now: Date): AlertReading {
   const sev = severityOf(a.type, a.severity);
   if (STRONG_TYPES.has(a.type)) return { level: "critical", escalated: false, tone: "critical-strong" };
-  if (sev === "critical") return { level: "critical", escalated: false, tone: "critical" };
+  if (a.status && a.status !== "open") return { level: "info", escalated: false, tone: "neutral" };
+  if (sev === "critical") return { level: "critical", escalated: !!a.escalatedAt, tone: "critical" };
   if (sev === "info") return { level: "info", escalated: false, tone: "neutral" };
+  if (a.escalatedAt) return { level: "critical", escalated: true, tone: "critical" };
+  if ((a.reminders ?? 0) > 0) return { level: "warning", escalated: false, tone: "over" };
   const hours = (now.getTime() - Date.parse(a.openedAt)) / 3_600_000;
   if (hours >= escalateAfter(a.type)) return { level: "critical", escalated: true, tone: "critical" };
   return { level: "warning", escalated: false, tone: "over" };
 }
 
 const RANK: Record<Status, number> = { "critical-strong": 0, critical: 1, over: 2, under: 3, neutral: 4, "on-track": 5, brand: 6 };
+
+/** Loudest first, for sorting rows. */
+export const toneRank = (s: Status) => RANK[s];
+
+/** The word on an alert's level pill: "Escalated" once it has turned red by age or reminders, else its severity. */
+export function levelWord(r: AlertReading, severityLabel: string): string {
+  return r.escalated ? "Escalated" : severityLabel;
+}
 
 /** The colour for a count of alerts ("3 open alerts"): the loudest one in it. */
 export function worstTone(alerts: AlertLike[], now: Date): Status {
