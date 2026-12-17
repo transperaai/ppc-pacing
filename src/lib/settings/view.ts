@@ -59,3 +59,10 @@ export function currentAt(stored: readonly StoredSetting[], target: Target): Rec
   }
   return out;
 }
+
+/**
+ * The stored values one client's Settings tab needs: the normal and size-band values and the
+ * client's own. Another client's values are left out, since the tab is sent to the browser.
+ */
+export const settingsFor = (stored: StoredSetting[], clientId: string): StoredSetting[] =>
+  stored.filter((s) => (s.target.scope !== "client" && s.target.scope !== "client_channel") || s.target.clientId === clientId);

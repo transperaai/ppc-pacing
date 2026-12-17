@@ -6,7 +6,7 @@ import { COMPANY_PROPS, DEAL_PROPS, stageStatuses, TEST_PIPELINE_ID, TEST_PIPELI
 import type { PortalObject } from "@/lib/test-mode/fake-hubspot";
 import { SEED } from "@/lib/test-mode/seed";
 import { pageUserWith } from "@/server/page-access";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 import { TestPortal, type PortalCompany } from "./test-portal";
 
 /**
@@ -33,7 +33,7 @@ function companyStatus(portal: PortalObject[], companyId: string): string {
 
 export default async function TestHubspotPage() {
   await pageUserWith("systemHealth.view");
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const [testMode, portal, clients] = await Promise.all([deps.testMode(), deps.testPortal.list(), deps.clients.list()]);
   const header = (
     <PageHeader

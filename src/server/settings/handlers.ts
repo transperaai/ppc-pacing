@@ -78,10 +78,11 @@ export const saveSetting = guarded("clientSettings.write", async (req, { user, d
     value = v.value;
   }
 
-  const checked = await checkTarget(deps, target);
+  // Speed (17 Dec): the client check and the current values are read at the same time.
+  const [checked, stored] = await Promise.all([checkTarget(deps, target), deps.settingsStore.list()]);
   if (!checked.ok) return jsonResponse({ error: checked.error }, checked.status);
 
-  const current = (await deps.settingsStore.list()).find((s) => s.key === key && targetKey(s.target) === targetKey(target));
+  const current = stored.find((s) => s.key === key && targetKey(s.target) === targetKey(target));
   if (same(current?.value, value)) return jsonResponse({ error: "That is already the value." }, 409);
 
   const entry = await deps.settingsStore.save({

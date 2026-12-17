@@ -39,20 +39,23 @@ export async function pacingWorld(deps: Deps, only?: { clientId?: string; /** Pa
   const today = await loadToday(deps);
   const m = monthOf(only?.month ?? today);
   const lastMonth = monthOf(addDays(m.start, -1));
+  // One client's page reads only that client's spend (speed, 17 Dec).
+  const dealList = deps.deals.list();
+  const clientId = only?.clientId;
   const [allClients, deals, feeds, links, stored, changes, spendRows, runs, monthLines, extras, campaignRows] = await Promise.all([
     deps.clients.list(),
-    deps.deals.list(),
+    dealList,
     deps.feeds.list(),
     deps.linkedAccounts.list(),
     deps.settingsStore.list(),
     deps.budgetChanges.list(m.start),
     // Last month too: the 7-day average early in a month, and "Budget missing" on the 1st (ticket #16).
-    deps.metrics.dailySpend(lastMonth.start),
+    deps.metrics.dailySpend(lastMonth.start, clientId),
     deps.runs.list(50),
     deps.budgetEdits.lines(m.start),
     deps.extras.list(m.start),
     // A flight's spend is its linked campaigns' spend on its dates (Austin, 17 Dec).
-    deps.metrics.campaignSpend(m.start),
+    clientId ? dealList.then((ds) => deps.metrics.campaignSpend(m.start, ds.filter((d) => d.clientId === clientId).map((d) => d.id))) : deps.metrics.campaignSpend(m.start),
   ]);
   /** A linked flight's spend by day: its campaigns' spend on its dates, to the day before today. */
   const flightSpend = (x: Extra): Record<string, number> | undefined => {

@@ -1,8 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Button, buttonClass, Dialog, DialogClose, Field, Notice, Segmented, Textarea, useToast } from "@/components/ui";
+import { Button, buttonClass, Dialog, DialogClose, Field, Notice, Pill, Segmented, Textarea, useToast } from "@/components/ui";
 import { REMIND_DAYS, type RemindDays } from "@/lib/alerts";
 import { agencyToday } from "@/lib/client-state";
 import { addDays } from "@/lib/windsor-load";
@@ -27,6 +27,9 @@ export function AlertActions({ id, alertRef, status, canEdit, type }: { id: numb
   const [days, setDays] = useState<RemindDays>(1);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"known" | "resolve" | null>(null);
+  // Speed (17 Dec): what was just done shows in the row at once; the page's fresh read replaces it.
+  const [done, setDone] = useState<"known" | "resolve" | null>(null);
+  useEffect(() => setDone(null), [status]);
 
   const send = async (what: "known" | "resolve") => {
     setBusy(what);
@@ -43,6 +46,7 @@ export function AlertActions({ id, alertRef, status, canEdit, type }: { id: numb
       else toast(msg, "critical");
       return;
     }
+    setDone(what);
     setOpen(false);
     setNote("");
     setDays(1);
@@ -55,6 +59,14 @@ export function AlertActions({ id, alertRef, status, canEdit, type }: { id: numb
     return (
       <span className={styles.actionsInner} onClick={(e) => e.stopPropagation()}>
         <Link href="/budget-changes" className={buttonClass("primary", "sm")}>Confirm</Link>
+      </span>
+    );
+  }
+
+  if (done) {
+    return (
+      <span className={styles.actionsInner} onClick={(e) => e.stopPropagation()}>
+        <Pill status={done === "resolve" ? "on-track" : "neutral"}>{done === "resolve" ? "Resolved" : "Known"}</Pill>
       </span>
     );
   }

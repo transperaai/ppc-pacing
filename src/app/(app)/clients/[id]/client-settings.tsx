@@ -1,5 +1,7 @@
+"use client";
 import { EmptyState, Notice, Pill, SubText } from "@/components/ui";
 import { SettingDialog, type DialogTarget } from "@/components/setting-dialog";
+import { LiveSettings, useLiveSettings } from "@/components/live-settings";
 import { UrlSwitch } from "@/components/url-controls";
 import { can, type Role } from "@/lib/auth/permissions";
 import { CHANNEL_LABELS, type Client } from "@/lib/clients";
@@ -15,7 +17,22 @@ import own from "./client-settings.module.css";
  * "Change" sets the client's own value (all channels or one channel), "Use normal" goes back.
  * Editors and Admins change them; Viewers see them.
  */
-export function ClientSettings({ client, stored, role, only }: { client: Client; stored: StoredSetting[]; role: Role; only: boolean }) {
+type Props = { client: Client; stored: StoredSetting[]; role: Role; only: boolean };
+
+/**
+ * Speed (17 Dec): drawn in the browser so a change shows the moment it's saved. The page passes
+ * only the normal, size-band and this client's own values, never another client's.
+ */
+export function ClientSettings(props: Props) {
+  return (
+    <LiveSettings stored={props.stored}>
+      <ClientSettingsBody {...props} />
+    </LiveSettings>
+  );
+}
+
+function ClientSettingsBody({ client, stored: fromServer, role, only }: Props) {
+  const stored = useLiveSettings()?.stored ?? fromServer;
   const canEdit = can(role, "clientSettings.write");
   const mine = (key: string) =>
     stored.filter((s) => s.key === key && (s.target.scope === "client" || s.target.scope === "client_channel") && s.target.clientId === client.id);

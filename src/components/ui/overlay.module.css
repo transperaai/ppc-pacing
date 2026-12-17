@@ -62,6 +62,10 @@
 .tab[data-state="active"] { color: var(--brand-ink); }
 .tab::after { content: ""; position: absolute; left: var(--space-3); right: var(--space-3); bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); transform: scaleX(0); transition: transform var(--duration) var(--ease-out); }
 .tab[data-state="active"]::after { transform: scaleX(1); }
+/* A clicked link tab lights up at once while its page loads (LinkPending). */
+.tab:has([data-pending]) { color: var(--brand-ink); }
+.tab:has([data-pending])::after { transform: scaleX(1); animation: ap-pulse 1s var(--ease-out) infinite alternate; }
+@keyframes ap-pulse { from { opacity: 1; } to { opacity: 0.35; } }
 .tabPanel { padding-top: var(--space-5); animation: fade var(--duration) var(--ease-out); }
 .tabPanel:focus-visible { outline: none; }
 
@@ -72,6 +76,8 @@
 @keyframes toastOut { to { opacity: 0; transform: translateY(8px); } }
 
 .tab[data-disabled] { cursor: not-allowed; opacity: 0.55; }
+/* PanelTabs: a hidden panel stays hidden whatever layout class it carries. */
+.panel[hidden] { display: none; }
 
 /* DialogSection: one titled part of a longer (lg) dialog, with a rule between parts. */
 .dialogSection { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--space-5); padding: var(--space-5) 0; border-top: 1px solid var(--border); }

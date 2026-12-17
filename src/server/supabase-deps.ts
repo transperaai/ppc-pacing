@@ -33,6 +33,8 @@ import {
 } from "./records-supabase";
 import { TEST_MODE_KEY } from "@/lib/settings/catalogue";
 import { createOutbound } from "./outbound/http";
+import { cache } from "react";
+import { once, withReadCache } from "./read-cache";
 import { answerFake } from "./outbound/fakes";
 
 type Row = {
@@ -129,18 +131,28 @@ function userStore(db: ReturnType<typeof supabaseAdmin>): UserStore {
 /** About 100 years: Supabase's way to stop a user refreshing their session. */
 const BAN_FOREVER = "876000h";
 
-export async function supabaseDeps(): Promise<Deps> {
+/**
+ * The app's real dependencies. With readCache (page views only, see pageDeps) the reads a page
+ * repeats (test mode, Settings, the signed-in user, the client lists) are asked once per view.
+ */
+export async function supabaseDeps(o: { readCache?: boolean } = {}): Promise<Deps> {
   const db = supabaseAdmin();
-  const store = settingsStore(db);
-  const testMode = async () => resolveSetting(TEST_MODE_KEY, await store.list()).value === true;
+  const rawStore = settingsStore(db);
+  const store = o.readCache ? { ...rawStore, list: ((list) => async () => structuredClone(await list()))(once(rawStore.list)) } : rawStore;
+  const rawTestMode = async () => resolveSetting(TEST_MODE_KEY, await store.list()).value === true;
+  const testMode = o.readCache ? once(rawTestMode) : rawTestMode;
   const log = outboundLog(db);
   const portal = testPortalStore(db);
   const testWindsor = testWindsorStore(db);
   const state = systemStateStore(db);
   return {
     currentAuthUser: async () => {
-      const { data } = await (await supabaseForRequest()).auth.getUser();
-      return data.user ? { id: data.user.id, email: data.user.email ?? "" } : null;
+      // Speed (17 Dec): the session token is checked against Supabase's published signing key here,
+      // instead of a round trip to Supabase Auth on every page and call. Deactivated people are
+      // still refused at once: guard.ts reads their app_users row (active) every time.
+      const { data } = await (await supabaseForRequest()).auth.getClaims();
+      const c = data?.claims;
+      return c?.sub ? { id: c.sub, email: typeof c.email === "string" ? c.email : "" } : null;
     },
     users: userStore(db),
     signInLog: {
@@ -201,3 +213,6 @@ export async function supabaseDeps(): Promise<Deps> {
     slackPosts: slackPostStore(db, testMode),
   };
 }
+
+/** One set of dependencies per page view, shared by the layout and the page (React's per-request cache). */
+export const pageDeps = cache(async (): Promise<Deps> => withReadCache(await supabaseDeps({ readCache: true })));

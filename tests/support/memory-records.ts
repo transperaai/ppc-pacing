@@ -545,11 +545,11 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       }
       return [...sums.values()];
     },
-    dailySpend: async (from) => {
+    dailySpend: async (from, clientId) => {
       const t = await testMode();
       const sums = new Map<string, { clientId: string; channel: string; date: string; spend: number }>();
       for (const m of metrics.values()) {
-        if (m.isTest !== t || m.level !== "campaign" || m.date < from) continue;
+        if (m.isTest !== t || m.level !== "campaign" || m.date < from || (clientId && m.clientId !== clientId)) continue;
         const k = `${m.clientId}|${m.channel}|${m.date}`;
         const prev = sums.get(k) ?? { clientId: m.clientId, channel: m.channel, date: m.date, spend: 0 };
         prev.spend = Math.round((prev.spend + m.spend) * 100) / 100;
@@ -557,11 +557,11 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       }
       return [...sums.values()];
     },
-    campaignSpend: async (from) => {
+    campaignSpend: async (from, dealIds) => {
       const t = await testMode();
       const sums = new Map<string, { dealId: string; campaignId: string; campaignName: string; date: string; spend: number }>();
       for (const m of metrics.values()) {
-        if (m.isTest !== t || m.level !== "campaign" || m.date < from) continue;
+        if (m.isTest !== t || m.level !== "campaign" || m.date < from || (dealIds && !dealIds.includes(m.dealId))) continue;
         const k = `${m.dealId}|${m.campaignId}|${m.date}`;
         const prev = sums.get(k) ?? { dealId: m.dealId, campaignId: m.campaignId, campaignName: m.campaignName, date: m.date, spend: 0 };
         prev.spend = Math.round((prev.spend + m.spend) * 100) / 100;
@@ -569,17 +569,17 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       }
       return [...sums.values()];
     },
-    kpiFigures: async (from) => {
+    kpiFigures: async (from, clientId) => {
       const t = await testMode();
       return kpiDays(
         [...metrics.values()]
-          .filter((m) => m.isTest === t && m.level === "campaign" && m.date >= from)
+          .filter((m) => m.isTest === t && m.level === "campaign" && m.date >= from && (!clientId || m.clientId === clientId))
           .map((m) => ({ clientId: m.clientId, channel: m.channel, date: m.date, spend: m.spend, impressions: m.impressions, clicks: m.clicks, conversions: m.conversions, conversionValue: m.conversionValue, budgetLostImpressionShare: m.budgetLostImpressionShare, frequency: m.frequency })),
       );
     },
-    windowTotals: async (from, to) => {
+    windowTotals: async (from, to, clientId) => {
       const t = await testMode();
-      return addUpEntities([...metrics.values()].filter((m) => m.isTest === t && m.date >= from && m.date <= to).sort((a, b) => a.date.localeCompare(b.date)));
+      return addUpEntities([...metrics.values()].filter((m) => m.isTest === t && m.date >= from && m.date <= to && (!clientId || m.clientId === clientId)).sort((a, b) => a.date.localeCompare(b.date)));
     },
   };
 
