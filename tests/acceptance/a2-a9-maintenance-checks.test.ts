@@ -1,6 +1,7 @@
 // Ticket #24 · F-25 · maintenance kit A2, A9, A23: the 7:00 daily checks stay silent on a
 // clean day and, on a bad one, send one alert through the router and fire the Claude
 // maintenance task once with the build, run type and findings. Seeded cases in test mode.
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dailyFindings, jobFindings, JOB_REGISTER, taskPayload, type DailyInputs, type RunLike } from "@/lib/maintenance/daily-checks";
 import { DAILY_HEALTH_CHECK, runDailyChecks, runDailyChecksNow } from "@/server/maintenance/daily";
@@ -213,6 +214,28 @@ describe("Weekly checks, the smoke test and the docs check (scripts)", async () 
     expect(res.body.claude_code_session_url).toBe("https://claude.ai/code/session_1");
     expect((seen[0].init.headers as Record<string, string>)["anthropic-beta"]).toBe("experimental-cc-routine-2026-04-01");
     expect(JSON.parse(JSON.parse(seen[0].init.body as string).text)).toMatchObject({ build: "ppc-pacing", run_type: "smoke", ref: "SMOKE-1" });
+  });
+
+  it("in GitHub Actions the scripts reach the router with GitHub's identity token, so GitHub holds no router secret", async () => {
+    const seen: { url: string; init: RequestInit }[] = [];
+    const fetchImpl = async (u: string, init: RequestInit) => (seen.push({ url: u, init }), new Response(JSON.stringify({ value: "gh-oidc-token", status: "posted" })));
+    const gh = { ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.actions.example/x?api-version=2.0", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "req" };
+    const auth = await router.routerAuth(gh, fetchImpl);
+    expect(auth).toEqual({ url: router.ROUTER_URL, bearer: "gh-oidc-token" });
+    expect(seen[0].url).toBe("https://token.actions.example/x?api-version=2.0&audience=aperitif-alert-router");
+    await router.sendAlert({ ...auth, fetchImpl }, { ref: "MNT-1", title: "t", severity: "low" });
+    const headers = seen[1].init.headers as Record<string, string>;
+    expect(headers.authorization).toBe("Bearer gh-oidc-token");
+    expect(headers["x-aperitif-build"]).toBe("ppc-pacing");
+    expect(headers["x-aperitif-signature"]).toBeUndefined();
+    // With the secret set (the app, a person's machine) it signs instead; with neither it says what's missing.
+    expect(await router.routerAuth({ ALERT_ROUTER_SECRET: "s" })).toEqual({ url: router.ROUTER_URL, secret: "s" });
+    await expect(router.routerAuth({})).rejects.toThrow(/id-token: write/);
+    for (const wf of ["maintenance-weekly.yml", "maintenance-smoke-test.yml", "maintenance-post.yml"]) {
+      const text = readFileSync(`.github/workflows/${wf}`, "utf8");
+      expect(text, wf).toContain("id-token: write");
+      expect(text, wf).not.toContain("ALERT_ROUTER_SECRET");
+    }
   });
 
   it("the docs check: code changed without its register fails; with it, or labelled docs-not-needed, passes", () => {

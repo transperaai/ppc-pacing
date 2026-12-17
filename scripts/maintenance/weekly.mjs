@@ -10,7 +10,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { config, dollar, recordCheck, sql } from "./lib.mjs";
-import { sendAlert } from "./router.mjs";
+import { routerAuth, sendAlert } from "./router.mjs";
 import { fireTask, payload } from "./fire-task.mjs";
 
 export const WEEKLY_CHECK = "maintenance_weekly";
@@ -231,7 +231,7 @@ async function main() {
   if (all.length) {
     const link = `${env.APP_URL ?? "https://ppc-pacing.vercel.app"}/system-health`;
     try {
-      const res = await sendAlert({ url: env.ALERT_ROUTER_URL, secret: env.ALERT_ROUTER_SECRET }, { ref, title: weeklyTitle(all), severity: worst(all), link, command: `/diagnose ${ref}`, test: false, claudeCode: true });
+      const res = await sendAlert(await routerAuth(env), { ref, title: weeklyTitle(all), severity: worst(all), link, command: `/diagnose ${ref}`, test: false, claudeCode: true });
       router = { status: res.body?.status ?? `answered ${res.status}` };
     } catch (e) {
       router = { status: "failed", error: e.message };

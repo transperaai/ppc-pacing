@@ -3,8 +3,8 @@
 # vendor feeds and watched AI models against last week, and a vulnerability scan checked
 # against CISA's actively exploited list. A clean week: one green result on System health.
 # Findings: one alert through the shared router and the Claude maintenance task fired once.
-# Secrets: SUPABASE_ACCESS_TOKEN (results and last week's copy), ALERT_ROUTER_URL and
-# ALERT_ROUTER_SECRET (the alert), CLAUDE_TASK_FIRE_URL and CLAUDE_TASK_TOKEN (the task).
+# Secrets: SUPABASE_ACCESS_TOKEN (results and last week's copy), CLAUDE_TASK_FIRE_URL and
+# CLAUDE_TASK_TOKEN (the task). The alert goes with GitHub's identity token (no router secret).
 name: Maintenance weekly
 
 on:
@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write   # GitHub's identity token reaches the alert router: no router secret in GitHub
 
 jobs:
   weekly:
@@ -52,8 +53,6 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: trlerrzghbznesqnhthf
-          ALERT_ROUTER_URL: ${{ secrets.ALERT_ROUTER_URL }}
-          ALERT_ROUTER_SECRET: ${{ secrets.ALERT_ROUTER_SECRET }}
           CLAUDE_TASK_FIRE_URL: ${{ secrets.CLAUDE_TASK_FIRE_URL }}
           CLAUDE_TASK_TOKEN: ${{ secrets.CLAUDE_TASK_TOKEN }}
           APP_URL: https://ppc-pacing.vercel.app

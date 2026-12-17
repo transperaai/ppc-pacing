@@ -4,7 +4,7 @@
 // Passes when it arrives (and closes it), fails otherwise.
 import { fileURLToPath } from "node:url";
 import { fireTask, payload } from "./fire-task.mjs";
-import { routerCall } from "./router.mjs";
+import { routerAuth, routerCall } from "./router.mjs";
 
 export async function waitForRef({ ref, test, router, tries = 30, delayMs = 30_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   for (let i = 0; i < tries; i++) {
@@ -20,7 +20,7 @@ export async function waitForRef({ ref, test, router, tries = 30, delayMs = 30_0
 async function main() {
   const ref = process.env.SMOKE_REF ?? `SMOKE-${Date.now()}`;
   const test = process.env.SMOKE_TEST === "true";
-  const router = { url: process.env.ALERT_ROUTER_URL, secret: process.env.ALERT_ROUTER_SECRET };
+  const router = await routerAuth();
   const fired = await fireTask({ url: process.env.CLAUDE_TASK_FIRE_URL, token: process.env.CLAUDE_TASK_TOKEN, text: payload({ runType: "smoke", ref, test }) });
   if (fired.status >= 300) throw new Error(`The task's API trigger answered ${fired.status}: ${JSON.stringify(fired.body).slice(0, 300)}`);
   console.log(`Fired: ${fired.body?.claude_code_session_url ?? "(no session link)"}. Waiting for ${ref} in ${test ? "the test channel" : "the alerts channel"}…`);

@@ -17,6 +17,7 @@ The 7:00 daily checks hold the jobs named in quotes to account (ticket #24; the 
 | maintenance-daily ("Maintenance daily checks", ticket #24) | Vercel Cron 20:00 UTC daily (07:00 Melbourne summer, 06:00 winter); Admin "Run the 7:00 checks now" on System health | 07:30 | 2 min | 0 records on a clean day; 1 per finding; result in health_checks ("maintenance_daily") | yes (each run with findings has its own MNT reference) |
 | maintenance-weekly (ticket #24) | GitHub Actions "Maintenance weekly", Sunday 20:00 UTC (Monday 07:00 Melbourne summer) | Monday 08:00 | 20 min | 1 result in health_checks ("maintenance_weekly") | yes |
 | maintenance-smoke-test (ticket #24) | GitHub Actions "Maintenance smoke test", on demand and the 1st of each month | minutes | 2 min | 1 message from the Claude task in the alerts channel | yes |
+| maintenance-post (ticket #24) | GitHub Actions "Maintenance post", started by the Claude maintenance task (one run per message) | minutes | 1 min | 1 message through the alert router, sent with GitHub's identity token | yes |
 | maintenance-monthly | monthly | | | n/a | yes |
 | maintenance-quarterly | quarterly | | | n/a | yes |
 | test-load (fake data) | on demand, Admin on System health | n/a | seconds | 1 per seeded client channel (0 when the empty response is chosen, which is marked failed) | yes (writes only its run row) |
