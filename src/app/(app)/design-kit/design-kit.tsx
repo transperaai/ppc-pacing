@@ -160,6 +160,7 @@ export function DesignKit() {
       <Section title="Status" description="Pacing status always pairs a colour with a word and a dot. KPI chips show the value against target. Tags label things, such as a channel and its budget, and are never a status.">
         <div className={styles.col}>
           <div className={styles.row}>
+            <Pill status="critical-strong">Budget mismatch</Pill>
             <Pill status="critical">Critical −32%</Pill>
             <Pill status="over">Over +14%</Pill>
             <Pill status="under">Under −18%</Pill>
@@ -355,7 +356,9 @@ export function DesignKit() {
             <Button onClick={() => toast("HubSpot didn't respond. Try again in a minute.", "critical")}>Show error toast</Button>
           </div>
           <Notice tone="info">Data up to Wed 9 Dec. The next load runs at 6:00 am.</Notice>
+          <Notice tone="warn">3 open No data alerts: Aussie Buckets, Easy AML and Red Rooster. Their figures are marked &quot;out of date&quot; until the data is back.</Notice>
           <Notice tone="critical">Meta connection expired. Reconnect the account to keep pacing.</Notice>
+          <Notice tone="critical-strong">Client total and channels don&apos;t add up: $2,000 not given to any channel.</Notice>
           <Notice tone="success">Budget sent to HubSpot.</Notice>
           <div style={{ borderRadius: "var(--radius-md)", overflow: "hidden", border: "1px solid var(--border)" }}><TestModeBanner /></div>
           <div className={styles.col} style={{ gap: 8, maxWidth: 420 }}>

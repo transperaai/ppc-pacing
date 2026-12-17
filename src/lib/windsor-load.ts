@@ -1,4 +1,5 @@
 import { CAMPAIGN_ONLY_TYPES, CHANNEL_REQUIRED, type LoadLevel, type ProfiledChannel } from "./windsor";
+import { NO_DATA_ESCALATE_AFTER_HOURS } from "./alert-level";
 
 // The rules of the Windsor daily load (F-14, AC-01 to AC-03), as plain functions so
 // they're tested without a database. src/server/windsor/daily-load.ts runs them.
@@ -485,17 +486,22 @@ export function toMetricRows(
 
 export type FeedState = "ok" | "no_data" | "needs_setup_currency";
 
-export type FeedLabel = { label: "Up to date" | "Out of date" | "Needs setup: currency" | "Waiting for data"; tone: "on-track" | "critical" | "over" | "neutral"; outOfDate: boolean };
+export type FeedLabel = { label: "Up to date" | "Out of date" | "Needs setup: currency" | "Waiting for data"; tone: "on-track" | "critical" | "over" | "neutral"; outOfDate: boolean; escalated?: boolean };
 
 /**
  * What a screen shows for a client channel's figures. A failed check, or a last good
  * load older than the stale threshold (say the 6:00 load didn't run), is "Out of date".
+ * Out of date is amber (a warning) for its first day and turns red once the figures are
+ * a further NO_DATA_ESCALATE_AFTER_HOURS older, so it reminds rather than shouts (alert colours, 17 Dec).
  */
 export function feedLabel(feed: { state: FeedState; lastGoodAt: string | null } | null | undefined, now: Date): FeedLabel {
   if (!feed) return { label: "Waiting for data", tone: "neutral", outOfDate: false };
   if (feed.state === "needs_setup_currency") return { label: "Needs setup: currency", tone: "over", outOfDate: false };
   const old = !feed.lastGoodAt || now.getTime() - Date.parse(feed.lastGoodAt) > STALE_AFTER_HOURS * 3_600_000;
-  if (feed.state === "no_data" || old) return { label: "Out of date", tone: "critical", outOfDate: true };
+  if (feed.state === "no_data" || old) {
+    const escalated = !!feed.lastGoodAt && now.getTime() - Date.parse(feed.lastGoodAt) > (STALE_AFTER_HOURS + NO_DATA_ESCALATE_AFTER_HOURS) * 3_600_000;
+    return { label: "Out of date", tone: escalated ? "critical" : "over", outOfDate: true, escalated };
+  }
   return { label: "Up to date", tone: "on-track", outOfDate: false };
 }
 

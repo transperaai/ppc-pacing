@@ -95,7 +95,7 @@ export default async function SystemHealthPage() {
                   {check.clients} clients · {check.deals} channel deals · {money(check.monthlyTotal)} a month
                   {check.exceptions ? ` · ${check.exceptions} client exception${check.exceptions === 1 ? "" : "s"}` : ""}
                 </span>
-                {check.matches ? <Pill status="on-track">Matches the seed reference</Pill> : <Pill status="critical">Changed since the seed was loaded</Pill>}
+                {check.matches ? <Pill status="on-track">Matches the seed reference</Pill> : <Pill status="over">Changed since the seed was loaded</Pill>}
                 <span className={styles.fingerprint}>
                   Fingerprint {check.fingerprint} (seed {check.expected})
                 </span>
@@ -231,7 +231,7 @@ export default async function SystemHealthPage() {
                     <SubText>{callPath(c)}</SubText>
                   </td>
                   <td>{answer(c)}</td>
-                  <td>{c.fake ? <Pill status="over">Fake response</Pill> : <Pill status="critical">Live</Pill>}</td>
+                  <td>{c.fake ? <Pill status="over">Fake response</Pill> : <Pill status="over">Live</Pill>}</td>
                   {testMode && (
                     <td className={tableStyles.actions}>
                       {c.status !== null && (

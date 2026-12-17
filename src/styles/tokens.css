@@ -33,7 +33,7 @@
   --brand-tint: light-dark(#f3e7e4, #3a2624);
   --brand-ink: light-dark(#5a1a1a, #f0b3b3);
 
-  /* Accent: coral marks (active nav bar, focus ring, unread badges) */
+  /* Accent: coral marks for navigation only (active nav bar, tab underline, focus ring). Not for counts or alerts. */
   --accent: light-dark(#e75e5e, #ff8181);
   --accent-ink: light-dark(#b93c3c, #ff9a9a);
   --on-accent: light-dark(#300b0b, #300b0b);
@@ -53,6 +53,9 @@
   --on-track-ink: light-dark(#22603f, #7fd1a6);
   --on-track-tint: light-dark(#e6f2ec, #13291f);
   --on-track: light-dark(#2f8a63, #3fa478);
+  /* Critical, strong: a deeper, darker red, filled, for the few things that are red by design (budget mismatch). Alert colours: docs/design-system.md. */
+  --critical-strong: light-dark(#7a1410, #a3241b);
+  --on-critical-strong: light-dark(#ffffff, #ffffff);
   --danger: light-dark(#b42318, #e5675a);
   --danger-hover: light-dark(#912018, #ef8478);
   --on-danger: light-dark(#ffffff, #1f1e1d);

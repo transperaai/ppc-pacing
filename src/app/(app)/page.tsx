@@ -8,6 +8,7 @@ import { paceRank } from "./board-rank";
 import { CHANNEL_ICON as ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, PPC_STATUS_LABELS } from "@/lib/clients";
 import { NoDataModal } from "./no-data-modal";
+import { alertLevel, noticeTone, worstTone } from "@/lib/alert-level";
 import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
 
@@ -33,6 +34,10 @@ export default async function BoardPage() {
     globalThresholds(deps),
   ]);
   const noData = alerts.filter((a) => a.type === "no_data");
+  // One line for every No data alert: amber on its first day, red once one has been open over a day (alert colours, 17 Dec).
+  const now = deps.now();
+  const escalated = noData.filter((a) => alertLevel(a, now).escalated).length;
+  const noDataTone = noticeTone(worstTone(noData, now));
   const day = world.today;
 
   const rows: BoardClient[] = world.clients.map(({ client: c, channels, liveLines: allDeals }) => {
@@ -76,6 +81,7 @@ export default async function BoardPage() {
         }
       />
       <NoDataModal
+        tone={noDataTone}
         alerts={noData.map((a) => ({
           ref: a.ref,
           clientId: a.clientId,
@@ -86,17 +92,18 @@ export default async function BoardPage() {
         }))}
       />
       {noData.length > 0 && (
-        <Notice tone="critical" role="alert">
+        <Notice tone={noDataTone} role={noDataTone === "critical" ? "alert" : "status"}>
           <strong>
-            {noData.length} open No data alert{noData.length === 1 ? "" : "s"}:
+            {noData.length} open No data alert{noData.length === 1 ? "" : "s"}
+            {escalated > 0 ? `, ${escalated} open over a day` : ""}:
           </strong>{" "}
-          {noData.map((a, i) => (
+          {noData.slice(0, 3).map((a, i) => (
             <span key={a.ref}>
               {i > 0 ? ", " : ""}
               <Link href={`/clients/${a.clientId}`}>{a.title.replace(/^No data: /, "")}</Link> ({a.ref}, {a.accountManager ?? "no AM"})
             </span>
           ))}
-          . Their figures are marked &quot;out of date&quot; until the data is back.
+          {noData.length > 3 ? ` and ${noData.length - 3} more` : ""}. Their figures are marked &quot;out of date&quot; until the data is back.
         </Notice>
       )}
       {rows.length === 0 ? (

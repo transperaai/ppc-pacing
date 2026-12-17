@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { worstTone } from "@/lib/alert-level";
 import { notFound } from "next/navigation";
 import { CalendarRange, Check, History, LayoutGrid, Pencil, Settings2, Target } from "lucide-react";
 import { Button, Card, Collapsible, DetailList, EmptyState, LinkTabs, Notice, PageHeader, Pending, Pill, StatTile, SubText, Table, TabCount, Tag, tableStyles } from "@/components/ui";
@@ -152,7 +153,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             {v.active && pacing && pacing.overall.worst && <Pill status={pacing.overall.tone}>{pacing.overall.label}</Pill>}
             {openAlerts.length > 0 && (
               <Link href={`/clients/${client.id}?tab=activity`} className={styles.alertLink}>
-                <Pill status="critical">{openAlerts.length} open alert{openAlerts.length === 1 ? "" : "s"}</Pill>
+                <Pill status={worstTone(openAlerts, deps.now())}>{openAlerts.length} open alert{openAlerts.length === 1 ? "" : "s"}</Pill>
               </Link>
             )}
           </span>

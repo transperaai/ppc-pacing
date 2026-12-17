@@ -58,8 +58,8 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 | Surfaces | `canvas`, `surface`, `surface-sunken`, `surface-raised`, `border`, `border-strong` | The page sits on canvas and content in surface cards. Sunken for hover rows, tracks and read-only areas. Raised plus a shadow for anything floating. |
 | Text | `ink`, `ink-muted`, `ink-disabled` | Body text, supporting text, disabled controls. Muted passes 4.5:1 on every surface. |
 | Brand | `brand`, `brand-hover`, `on-brand`, `brand-tint`, `brand-ink` | Brand is the fill for the primary button and checked switches; it turns rosé in dark. Tint and ink are for selection and page titles. |
-| Accent | `accent`, `accent-ink`, `on-accent`, `gold`, `focus-ring` | Coral marks. Use accent-ink for coral text such as links. Gold is for Winners. |
-| Status | `critical`, `over`, `under`, `on-track`, each with `-ink` and `-tint` | Solid for bars and dots, ink for text, tint for pill backgrounds. Status is always a word as well as a colour. |
+| Accent | `accent`, `accent-ink`, `on-accent`, `gold`, `focus-ring` | Coral marks for navigation only (active nav bar, tab underline, focus ring), never counts or alerts, so coral isn't read as red. Use accent-ink for coral text such as links. Gold is for Winners. |
+| Status | `critical`, `over`, `under`, `on-track`, each with `-ink` and `-tint`; `critical-strong`, `on-critical-strong` | Solid for bars and dots, ink for text, tint for pill backgrounds. Status is always a word as well as a colour. `critical-strong` is a filled, deeper red kept for budget mismatch. See Alert colours below. |
 | Series | `series-1` … `series-8` | Parts of a whole that aren't a status (the budget split). Use in order, never cycled, always with a label beside the colour. The order keeps neighbours apart for colour-blind readers in both themes (checked with the dataviz palette validator); light slots 2 to 5 sit under 3:1 on white, so they are never used without a visible label. Added after Austin's QA of #9. |
 | Danger | `danger`, `danger-hover`, `on-danger` | Buttons that remove access or data. |
 | Type | `text-display`, `text-title`, `text-title-2`, `text-heading`, `text-body-lg`, `text-body`, `text-label`, `text-small`, `text-metric` | Use the `font:` shorthand (`font: var(--text-body)`). Inter, sentence case, tabular figures. |
@@ -78,7 +78,7 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 | `Checkbox` | A choice saved with a button, such as "The client approved this change" | Label beside it. Added in ticket #13. |
 | `Textarea` | Several lines of text, such as the reason for a change | Use it inside a `Field`, like `Input`. |
 | `Switch` | Settings that apply straight away | For choices saved with a button, use a checkbox. |
-| `Pill` | Status: critical, over, under, on-track, neutral, brand | Always a word as well as the colour. |
+| `Pill` | Status: critical-strong, critical, over, under, on-track, neutral, brand | Always a word as well as the colour. critical-strong (filled deep red) only for budget mismatch. |
 | `Tag` (`neutral`, `warn`; optional `icon`) | Labelling a thing, such as a channel and its monthly budget on the board | Not a status: use `Pill` for status. `warn` marks something that needs setting up in HubSpot. |
 | `Badge` | Counts waiting on someone (nav, tabs) | Coral. |
 | `KpiChip` | A KPI against its target | `good` sets the colour of the change; `alert` marks a breach. |
@@ -106,12 +106,30 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 | `Tooltip` | Explaining a term or an icon-only button | Never use it to hide something the person needs. |
 | `useToast()` | Confirming something just happened | Past tense, e.g. "Role changed". Gone after 4 s. |
 | `DetailList` | One record's fields, such as a change's before, after and reason | Labels are muted on the left. |
-| `Notice` | A message in the page (info, critical, success, neutral) | |
+| `Notice` | A message in the page (info, warn, critical, critical-strong, success, neutral) | One line per kind of problem, with a count, never one per alert. `warn` (amber) added with alert colours, 17 Dec. |
 | `TaskRow` | One item on a short to-do list in the page, such as an ad account waiting to be linked (the prototype's Needs mapping rows) | Tinted warn (a suggestion is ready) or info (someone has to decide). Icon, title, a quiet meta line and a hint on the left; actions on the right, wrapping under on phones. Added in ticket #8. |
 | `Skeleton` | Holding space while data loads | Size it like what will replace it. |
 | `EmptyState` | A screen or list with nothing in it | Say what will appear and how it gets there. |
 | `PageHeader` | Top of every page | A small context line, the title in brand-ink, then the actions. |
 | `Avatar`, `ChannelIcon` | People, ad platforms | |
+
+## Alert colours
+
+Agreed with Austin on 17 Dec to avoid red alert fatigue. Red means one thing: money is at risk and someone must act today.
+
+| Level | Colour (Status) | Means | Examples |
+| --- | --- | --- | --- |
+| Critical, strong | `critical-strong`, filled | Red by design, must stand out | Budget mismatch |
+| Critical | `critical` | Act today | Critical overspend, Spend stopped, a failed HubSpot write, any warning left open too long |
+| Warning | `over` (amber) | Look this week | High and Medium alerts, No data on its first day, Overpacing, over-allocated split, a held HubSpot change waiting |
+| Info | `neutral` or `under` | Worth knowing | Low alerts, Removed in HubSpot |
+| Good | `on-track` | On track | On track, Fully allocated |
+
+- Alerts never pick a colour by hand: `alertLevel` and `worstTone` in `src/lib/alert-level.ts` decide it from the severity and how long it has been open.
+- Nothing is silenced: a warning still open after 2 days (No data: 1 day) turns red and says "Open 2 days, escalated".
+- One red thing per row at most. Where several alerts meet, show one count line in the colour of the loudest, linking to the list.
+- Pacing statuses keep their colours (Critical red, Over amber, Under blue, On track green). No data still sorts with Critical but is amber until it has lasted a day.
+- Form errors, failed-save toasts and Delete or Deactivate buttons stay red: they answer something you just did.
 
 ## Shell
 

@@ -138,7 +138,7 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
         {day(newest)}: {money(yest.spend, true)}, {num(yest.clicks)} clicks, {num(yest.conversions)} conversions
       </p>
       {fl.outOfDate && (
-        <Notice tone="critical" role="alert">
+        <Notice tone={fl.escalated ? "critical" : "warn"} role="alert">
           <strong>These figures are out of date.</strong> {feed?.reason ?? "The last good load was more than 30 hours ago."}
         </Notice>
       )}
