@@ -156,12 +156,12 @@ export function KpiEditor({ client, open, onOpenChange, canEdit, startOn }: { cl
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      size="large"
+      size="lg"
       title={`KPI targets: ${client.name}`}
       description="Pick each channel's main KPI and set its targets. A blank target means the KPI is compared with its own last 4 weeks."
+      footerStart={<span className={styles.sum}>{!canEdit ? "Read-only" : changes ? `${changes} change${changes === 1 ? "" : "s"}` : "No changes yet"}</span>}
       footer={
         <>
-          <span className={styles.sum}>{!canEdit ? "Read-only" : changes ? `${changes} change${changes === 1 ? "" : "s"}` : "No changes yet"}</span>
           <DialogClose asChild>
             <Button variant="ghost">{canEdit ? "Cancel" : "Close"}</Button>
           </DialogClose>
@@ -173,111 +173,113 @@ export function KpiEditor({ client, open, onOpenChange, canEdit, startOn }: { cl
         </>
       }
     >
-      <div className={styles.typeRow}>
-        <Field label="Client type" hint={draft.clientType && draft.clientType !== "custom" ? `${TEMPLATES[draft.clientType].name} clients start with ${TEMPLATES[draft.clientType].kpis.map((k) => KPIS[k].name).join(", ")}.` : undefined}>
-          {(id, d) => (
-            <Select id={id} aria-describedby={d} value={pendingType ?? draft.clientType ?? ""} disabled={!canEdit} onChange={(e) => setPendingType(e.target.value && e.target.value !== draft.clientType ? (e.target.value as ClientType) : null)}>
-              <option value="">Choose a client type</option>
-              {CLIENT_TYPES.map((t) => <option key={t} value={t}>{TEMPLATES[t].name}</option>)}
-            </Select>
-          )}
-        </Field>
-      </div>
-      {pendingType && (
-        <Notice tone="info">
-          {pendingType === "custom" ? (
-            <>Marks {client.name} as Custom. Its KPIs stay as they are.</>
-          ) : (
-            <>
-              Switches every channel to the <strong>{TEMPLATES[pendingType].name}</strong> KPIs{TEMPLATES[pendingType].main ? ` (${KPIS[TEMPLATES[pendingType].main!].name} main)` : ""}. Targets for KPIs that stay are kept.
-            </>
-          )}
-          <span className={styles.confirm}>
-            <Button size="sm" variant="primary" onClick={applyType}>Apply</Button>
-            <Button size="sm" variant="ghost" onClick={() => setPendingType(null)}>Cancel</Button>
-          </span>
-        </Notice>
-      )}
-
-      <ButtonTabs label="KPI scope" items={scopes.map((s) => ({ label: tabLabel(s), current: s === scope, onSelect: () => setScope(s) }))} />
-
-      <section className={styles.pane} aria-label={`${label} KPIs`}>
-        <h3 className={styles.title}>{scope === OVERALL ? "KPIs for the whole client" : `${label} KPIs`}</h3>
-        {lines.length ? (
-          <ul className={styles.list} aria-label={`${label} KPIs`}>
-            <li className={styles.headRow} aria-hidden="true">
-              <span>KPI</span>
-              <span>Last 7 days</span>
-              <span>Target</span>
-              <span />
-            </li>
-            {lines.map((l) => {
-              const u = unitHint(l.kpi);
-              const off = (client.alerting[scope] ?? []).includes(l.kpi);
-              return (
-                <li key={l.kpi} className={styles.row}>
-                  <span className={styles.name}>
-                    <span className={styles.nameLine}>
-                      <strong>{KPIS[l.kpi].name}</strong>
-                      {main === l.kpi ? <span className={styles.main}>Main</span> : canEdit ? <button type="button" className={styles.make} onClick={() => makeMain(l.kpi)}>Make main</button> : null}
-                    </span>
-                    <span className={styles.muted}>{KPIS[l.kpi].worse === "higher" ? "Lower is better" : "Higher is better"}</span>
-                  </span>
-                  <span className={styles.now}>
-                    <strong>{client.now[scope]?.[l.kpi] ?? "—"}</strong>
-                    {off && <Pill status="critical">Off target</Pill>}
-                  </span>
-                  <span className={styles.input}>
-                    {u === "$" && <span className={styles.unit}>$</span>}
-                    <Input
-                      size="sm"
-                      inputMode="decimal"
-                      placeholder="No target"
-                      aria-label={`${label} ${KPIS[l.kpi].name} target`}
-                      disabled={!canEdit}
-                      value={texts[keyOf(scope, l.kpi)] ?? ""}
-                      onChange={(e) => setTexts((t) => ({ ...t, [keyOf(scope, l.kpi)]: e.target.value }))}
-                    />
-                    {u && u !== "$" && <span className={styles.unit}>{u}</span>}
-                  </span>
-                  {canEdit && (
-                    <Button variant="ghost" size="sm" aria-label={`Stop watching ${KPIS[l.kpi].name}${scope === OVERALL ? "" : ` on ${label}`}`} title={`Stop watching ${KPIS[l.kpi].name}${scope === OVERALL ? " for the whole client" : ` on ${label} only`}`} icon={<X size={16} />} onClick={() => remove(l.kpi)} />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <div className={styles.empty}>
-            <p>{scope === OVERALL ? "No KPIs yet." : `${label} has no KPIs yet, so it has no main KPI.`}</p>
-            {canEdit && tpl && defaults.length > 0 && (
+      <div className={styles.body}>
+        <div className={styles.typeRow}>
+          <Field label="Client type" hint={draft.clientType && draft.clientType !== "custom" ? `${TEMPLATES[draft.clientType].name} clients start with ${TEMPLATES[draft.clientType].kpis.map((k) => KPIS[k].name).join(", ")}.` : undefined}>
+            {(id, d) => (
+              <Select id={id} aria-describedby={d} value={pendingType ?? draft.clientType ?? ""} disabled={!canEdit} onChange={(e) => setPendingType(e.target.value && e.target.value !== draft.clientType ? (e.target.value as ClientType) : null)}>
+                <option value="">Choose a client type</option>
+                {CLIENT_TYPES.map((t) => <option key={t} value={t}>{TEMPLATES[t].name}</option>)}
+              </Select>
+            )}
+          </Field>
+        </div>
+        {pendingType && (
+          <Notice tone="info">
+            {pendingType === "custom" ? (
+              <>Marks {client.name} as Custom. Its KPIs stay as they are.</>
+            ) : (
               <>
-                <Button variant="primary" size="sm" onClick={useDefaults}>Use {tpl.name} defaults{scope === OVERALL ? "" : ` for ${label}`}</Button>
-                <span className={styles.muted}>
-                  {KPIS[tpl.main && defaults.includes(tpl.main) ? tpl.main : defaults[0]].name} as main, plus {defaults.filter((k) => k !== (tpl.main && defaults.includes(tpl.main) ? tpl.main : defaults[0])).map((k) => KPIS[k].name).join(", ") || "nothing else"}
-                </span>
+                Switches every channel to the <strong>{TEMPLATES[pendingType].name}</strong> KPIs{TEMPLATES[pendingType].main ? ` (${KPIS[TEMPLATES[pendingType].main!].name} main)` : ""}. Targets for KPIs that stay are kept.
               </>
             )}
-          </div>
+            <span className={styles.confirm}>
+              <Button size="sm" variant="primary" onClick={applyType}>Apply</Button>
+              <Button size="sm" variant="ghost" onClick={() => setPendingType(null)}>Cancel</Button>
+            </span>
+          </Notice>
         )}
-        {canEdit && addable.length > 0 && (
-          <Select size="sm" aria-label="Add KPI" value="" className={styles.add} onChange={(e) => e.target.value && add(e.target.value as KpiKey)}>
-            <option value="">+ Add KPI</option>
-            {addable.map((k) => <option key={k} value={k}>{KPIS[k].name}</option>)}
-          </Select>
-        )}
-        <p className={styles.rule}>
-          <Info size={16} aria-hidden="true" />
-          <span>{scope === OVERALL ? ruleWords(DEFAULT_RULES, true) : client.rule}</span>
-        </p>
-      </section>
 
-      {canEdit && (
-        <Field label="Why? (required)" hint="Saved in the change log with your name." error={tried && !reason.trim() ? "Add a reason." : undefined}>
-          {(id, d) => <Textarea id={id} aria-describedby={d} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Agreed CPA target with the client in the QBR" />}
-        </Field>
-      )}
-      {error && <Notice tone="critical" role="alert">{error}</Notice>}
+        <ButtonTabs label="KPI scope" items={scopes.map((s) => ({ label: tabLabel(s), current: s === scope, onSelect: () => setScope(s) }))} />
+
+        <section className={styles.pane} aria-label={`${label} KPIs`}>
+          <h3 className={styles.title}>{scope === OVERALL ? "KPIs for the whole client" : `${label} KPIs`}</h3>
+          {lines.length ? (
+            <ul className={styles.list} aria-label={`${label} KPIs`}>
+              <li className={styles.headRow} aria-hidden="true">
+                <span>KPI</span>
+                <span>Last 7 days</span>
+                <span>Target</span>
+                <span />
+              </li>
+              {lines.map((l) => {
+                const u = unitHint(l.kpi);
+                const off = (client.alerting[scope] ?? []).includes(l.kpi);
+                return (
+                  <li key={l.kpi} className={styles.row}>
+                    <span className={styles.name}>
+                      <span className={styles.nameLine}>
+                        <strong>{KPIS[l.kpi].name}</strong>
+                        {main === l.kpi ? <span className={styles.main}>Main</span> : canEdit ? <button type="button" className={styles.make} onClick={() => makeMain(l.kpi)}>Make main</button> : null}
+                      </span>
+                      <span className={styles.muted}>{KPIS[l.kpi].worse === "higher" ? "Lower is better" : "Higher is better"}</span>
+                    </span>
+                    <span className={styles.now}>
+                      <strong>{client.now[scope]?.[l.kpi] ?? "—"}</strong>
+                      {off && <Pill status="critical">Off target</Pill>}
+                    </span>
+                    <span className={styles.input}>
+                      {u === "$" && <span className={styles.unit}>$</span>}
+                      <Input
+                        size="sm"
+                        inputMode="decimal"
+                        placeholder="No target"
+                        aria-label={`${label} ${KPIS[l.kpi].name} target`}
+                        disabled={!canEdit}
+                        value={texts[keyOf(scope, l.kpi)] ?? ""}
+                        onChange={(e) => setTexts((t) => ({ ...t, [keyOf(scope, l.kpi)]: e.target.value }))}
+                      />
+                      {u && u !== "$" && <span className={styles.unit}>{u}</span>}
+                    </span>
+                    {canEdit && (
+                      <Button variant="ghost" size="sm" aria-label={`Stop watching ${KPIS[l.kpi].name}${scope === OVERALL ? "" : ` on ${label}`}`} title={`Stop watching ${KPIS[l.kpi].name}${scope === OVERALL ? " for the whole client" : ` on ${label} only`}`} icon={<X size={16} />} onClick={() => remove(l.kpi)} />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className={styles.empty}>
+              <p>{scope === OVERALL ? "No KPIs yet." : `${label} has no KPIs yet, so it has no main KPI.`}</p>
+              {canEdit && tpl && defaults.length > 0 && (
+                <>
+                  <Button variant="primary" size="sm" onClick={useDefaults}>Use {tpl.name} defaults{scope === OVERALL ? "" : ` for ${label}`}</Button>
+                  <span className={styles.muted}>
+                    {KPIS[tpl.main && defaults.includes(tpl.main) ? tpl.main : defaults[0]].name} as main, plus {defaults.filter((k) => k !== (tpl.main && defaults.includes(tpl.main) ? tpl.main : defaults[0])).map((k) => KPIS[k].name).join(", ") || "nothing else"}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+          {canEdit && addable.length > 0 && (
+            <Select size="sm" aria-label="Add KPI" value="" className={styles.add} onChange={(e) => e.target.value && add(e.target.value as KpiKey)}>
+              <option value="">+ Add KPI</option>
+              {addable.map((k) => <option key={k} value={k}>{KPIS[k].name}</option>)}
+            </Select>
+          )}
+          <p className={styles.rule}>
+            <Info size={16} aria-hidden="true" />
+            <span>{scope === OVERALL ? ruleWords(DEFAULT_RULES, true) : client.rule}</span>
+          </p>
+        </section>
+
+        {canEdit && (
+          <Field label="Why? (required)" hint="Saved in the change log with your name." error={tried && !reason.trim() ? "Add a reason." : undefined}>
+            {(id, d) => <Textarea id={id} aria-describedby={d} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Agreed CPA target with the client in the QBR" />}
+          </Field>
+        )}
+        {error && <Notice tone="critical" role="alert">{error}</Notice>}
+      </div>
     </Dialog>
   );
 }

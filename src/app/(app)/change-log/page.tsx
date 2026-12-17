@@ -20,7 +20,16 @@ const SOURCE_LABELS: Record<ChangeSource, string> = { app: "App", hubspot: "HubS
 /** The second line under Who, as in the prototype. */
 const SOURCE_LINE: Record<ChangeSource, string> = { app: "In the app", hubspot: "In HubSpot", system: "Automatic" };
 
-const KIND_LABELS: Record<string, string> = { setting: "Settings", client: "Clients", "channel deal": "Channel deals", link: "Linked accounts", kpi: "KPI targets" };
+/** A budget save's HubSpot result as a status pill (ticket #13). */
+function hubspotPill(r: string) {
+  if (r === "HubSpot: written") return <Pill status="on-track" dot={false}>HubSpot: written</Pill>;
+  if (r.startsWith("HubSpot write failed")) return <Pill status="critical" dot={false}>HubSpot write failed</Pill>;
+  if (r.startsWith("Scheduled")) return <Pill status="under" dot={false}>{r.replace(/ \(write-back is off\)$/, "")}</Pill>;
+  if (r.startsWith("Not written")) return <Pill status="neutral" dot={false}>Not written to HubSpot</Pill>;
+  return <Pill status="neutral" dot={false}>{r.replace(/ \(.*\)$/, "")}</Pill>;
+}
+
+const KIND_LABELS: Record<string, string> = { budget: "Budgets", setting: "Settings", client: "Clients", "channel deal": "Channel deals", link: "Linked accounts", kpi: "KPI targets" };
 const kindLabel = (k: string) => KIND_LABELS[k] ?? k.charAt(0).toUpperCase() + k.slice(1);
 
 const TIMES = [
@@ -59,6 +68,7 @@ function view(e: ChangeEntry, all: Map<number, ChangeEntry>): ChangeView {
     after: describeChange(e, e.after),
     reason: e.reason,
     restorable: e.kind === "setting" && !e.restoredById,
+    hubspot: e.hubspotResult ?? null,
     restoredNote: e.restoredById ? `Restored${restoredBy ? ` by ${restoredBy.actorName} on ${formatWhen(restoredBy.at)}` : ""}` : null,
   };
 }
@@ -157,6 +167,7 @@ export default async function ChangeLogPage({ searchParams }: { searchParams: Pr
                     <td>
                       {v.action === "restored" && <Pill status="brand" dot={false}>Restored</Pill>}
                       {v.restoredNote && <Pill status="neutral" dot={false}>Undone</Pill>}
+                      {e.hubspotResult && hubspotPill(e.hubspotResult)}
                     </td>
                     <td className={styles.view}>
                       <ChangeDetails change={v} canRestore={canRestore} />

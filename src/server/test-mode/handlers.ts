@@ -137,7 +137,8 @@ async function tryBudgetSave(deps: Deps, user: AppUser) {
   if (!first) return jsonResponse({ error: "No channel deal to save a budget for. Reset the seed." }, 409);
   const res = await hubspot.saveChannelBudget(
     deps.outbound,
-    { dealId: first.hubspotDealId!, dealName: first.dealName, amount: (first.monthlyBudget ?? 0) + 500 },
+    // The same amount it has, so the fake portal (which now keeps writes, ticket #13) stays in step with the app.
+    { dealId: first.hubspotDealId!, dealName: first.dealName, amount: first.monthlyBudget ?? 0 },
     { actorId: user.id },
   );
   return jsonResponse(res.call, 201);

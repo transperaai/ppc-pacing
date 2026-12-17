@@ -34,24 +34,43 @@ export const MenuLabel = ({ children }: { children: ReactNode }) => <DropdownMen
 export const MenuSeparator = () => <DropdownMenu.Separator className={styles.menuSep} />;
 
 /* ---------- Dialog ---------- */
-type DialogProps = { open?: boolean; onOpenChange?: (open: boolean) => void; trigger?: ReactNode; title: string; description?: ReactNode; children?: ReactNode; footer?: ReactNode; size?: "md" | "wide" | "large" };
+type DialogProps = {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  trigger?: ReactNode;
+  title: string;
+  description?: ReactNode;
+  children?: ReactNode;
+  footer?: ReactNode;
+  /** A small overline above the title, such as "Edit budget · Aussie Buckets". */
+  eyebrow?: ReactNode;
+  /** "lg": a longer form (Edit budget) that scrolls in its body, with the footer always in view. */
+  size?: "md" | "wide" | "lg";
+  /** A line at the left of the footer, such as a summary of what Save will do. */
+  footerStart?: ReactNode;
+};
 
 /**
  * A focused task or a confirmation. Title says what it's for; the footer has Cancel and one primary action.
- * `size="wide"` is for a short form (two or more fields): wider, roomier, with space between the fields.
- * `size="large"` is the same at 760px, for editing a table of rows (KPI targets).
+ * `size="wide"` is for a short form (two or three fields) that fits without scrolling: wider, roomier, with space between the fields.
  */
-export function Dialog({ open, onOpenChange, trigger, title, description, children, footer, size = "md" }: DialogProps) {
+export function Dialog({ open, onOpenChange, trigger, title, description, children, footer, eyebrow, size = "md", footerStart }: DialogProps) {
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       {trigger && <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>}
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={styles.scrim} />
-        <RadixDialog.Content className={cx(styles.dialog, (size === "wide" || size === "large") && styles.dialogWide, size === "large" && styles.dialogLarge)} {...(description ? {} : { "aria-describedby": undefined })}>
+        <RadixDialog.Content className={cx(styles.dialog, size === "lg" && styles.dialogLg, size === "wide" && styles.dialogWide)} {...(description ? {} : { "aria-describedby": undefined })}>
+          {eyebrow && <div className={styles.dialogEyebrow}>{eyebrow}</div>}
           <RadixDialog.Title className={styles.dialogTitle}>{title}</RadixDialog.Title>
           {description && <RadixDialog.Description className={styles.dialogText}>{description}</RadixDialog.Description>}
           {children && <div className={styles.dialogBody}>{children}</div>}
-          {footer && <div className={styles.dialogFoot}>{footer}</div>}
+          {footer && (
+            <div className={cx(styles.dialogFoot, footerStart !== undefined && styles.dialogFootSplit)}>
+              {footerStart !== undefined && <span className={styles.dialogFootStart}>{footerStart}</span>}
+              {footer}
+            </div>
+          )}
           <RadixDialog.Close asChild>
             <Button variant="ghost" size="sm" className={styles.dialogClose} aria-label="Close"><X size={16} /></Button>
           </RadixDialog.Close>

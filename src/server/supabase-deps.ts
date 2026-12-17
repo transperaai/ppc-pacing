@@ -20,12 +20,13 @@ import {
   testSeedStore,
   testWindsorStore,
   budgetChangeStore,
+  budgetEditStore,
   windsorAccountStore,
   kpiStore,
 } from "./records-supabase";
 import { TEST_MODE_KEY } from "@/lib/settings/catalogue";
 import { createOutbound } from "./outbound/http";
-import { fakeResponse } from "./outbound/fakes";
+import { answerFake } from "./outbound/fakes";
 
 type Row = {
   id: string;
@@ -168,7 +169,7 @@ export async function supabaseDeps(): Promise<Deps> {
     errors: sentryReporter,
     testMode,
     outboundLog: log,
-    outbound: createOutbound({ testMode, fetch: (...a) => fetch(...a), fakes: async (req) => fakeResponse(req, req.service === "hubspot" ? await portal.list() : [], req.url.includes("/ds-accounts") ? await testWindsor.list() : []), log, credentials: env.connectorCredentials }),
+    outbound: createOutbound({ testMode, fetch: (...a) => fetch(...a), fakes: (req) => answerFake(req, { portal, windsorConnected: () => testWindsor.list() }), log, credentials: env.connectorCredentials }),
     testSeed: testSeedStore(db),
     linkedAccounts: linkedAccountStore(db, testMode),
     metrics: metricStore(db, testMode),
@@ -182,5 +183,6 @@ export async function supabaseDeps(): Promise<Deps> {
     testWindsor,
     budgetChanges: budgetChangeStore(db, testMode),
     kpis: kpiStore(db, testMode),
+    budgetEdits: budgetEditStore(db, testMode),
   };
 }

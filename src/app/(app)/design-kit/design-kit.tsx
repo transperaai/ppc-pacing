@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import {
-  Badge, Button, ButtonTabs, KpiCard, KpiCardGrid, RowCheckbox, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
+  Badge, Button, ButtonTabs, KpiCard, KpiCardGrid, RowCheckbox, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, Checkbox, MoneyInput, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
   MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, StatusDot, TrendChart, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
@@ -36,7 +36,8 @@ export function DesignKit() {
   const [twisty, setTwisty] = useState(true);
   const [picked, setPicked] = useState<string[]>([]);
   const [dialog, setDialog] = useState(false);
-  const [wide, setWide] = useState(false);
+  const [bigDialog, setBigDialog] = useState(false);
+  const [tick, setTick] = useState(false);
   const [replay, setReplay] = useState(0);
 
   return (
@@ -148,6 +149,9 @@ export function DesignKit() {
             <Field label="Role">{(id) => <Select id={id} defaultValue="editor"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Admin</option></Select>}</Field>
             <Field label="Disabled">{(id) => <Input id={id} disabled defaultValue="Read only" />}</Field>
             <Field label="Why are you changing it?" hint="Saved in the change log with the change.">{(id, d) => <Textarea id={id} aria-describedby={d} defaultValue="MUJI is in a sale month, so a bigger swing is normal." />}</Field>
+            <Field label="Monthly budget (money)" hint="MoneyInput: $ in front, figures right-aligned.">{(id, d) => <MoneyInput id={id} aria-describedby={d} defaultValue="6,600" />}</Field>
+            <Field label="Type $6,600 to confirm" hint="With noPaste, pasting is blocked so the amount is typed.">{(id, d) => <MoneyInput id={id} aria-describedby={d} noPaste placeholder="0" />}</Field>
+            <Checkbox checked={tick} onCheckedChange={setTick} label="The client approved this change" />
             <Switch checked={sw} onCheckedChange={setSw} label="Send Slack alerts for this client" />
             <Switch checked={false} onCheckedChange={() => {}} label="Disabled switch" disabled />
           </div>
@@ -341,6 +345,19 @@ export function DesignKit() {
             footer={<><DialogClose asChild><Button>Cancel</Button></DialogClose><Button variant="danger" onClick={() => { setDialog(false); toast("Sam Lee deactivated"); }}>Deactivate</Button></>}
           />
           <Dialog
+            open={bigDialog}
+            onOpenChange={setBigDialog}
+            size="lg"
+            eyebrow="Edit budget · Client"
+            trigger={<Button>Open large dialog</Button>}
+            title="December budget"
+            description="Large dialogs (800 px) hold a form; the body scrolls and the footer stays put, with a summary on its left."
+            footerStart="Total $6,600 → $7,000"
+            footer={<><DialogClose asChild><Button>Cancel</Button></DialogClose><Button variant="primary" onClick={() => { setBigDialog(false); toast("Budget saved"); }}>Save</Button></>}
+          >
+            <Field label="Monthly budget">{(id) => <MoneyInput id={id} defaultValue="7,000" />}</Field>
+          </Dialog>
+          <Dialog
             size="wide"
             trigger={<Button>Open wide dialog</Button>}
             title="Mark PA-1030 known"
@@ -354,15 +371,6 @@ export function DesignKit() {
               {() => <Segmented label="Remind me again in" items={[{ label: "1 day", current: true }, { label: "3 days", current: false }, { label: "7 days", current: false }]} />}
             </Field>
           </Dialog>
-          <Dialog
-            open={wide}
-            onOpenChange={setWide}
-            size="large"
-            trigger={<Button>Open large dialog</Button>}
-            title="KPI targets: Leaselab (sample)"
-            description="Large (760px) is for editing a table of rows, such as KPI targets."
-            footer={<><DialogClose asChild><Button variant="ghost">Cancel</Button></DialogClose><Button variant="primary" onClick={() => setWide(false)}>Save</Button></>}
-          />
         </div>
         <p className={styles.note}>A detail list shows one record&apos;s fields, such as a change in the change log.</p>
         <DetailList items={[{ label: "Where", value: "MUJI: Meta only" }, { label: "Before", value: "20%" }, { label: "After", value: <strong>35%</strong> }, { label: "Why", value: "Sale month, bigger swings are normal." }]} />

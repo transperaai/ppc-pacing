@@ -13,7 +13,7 @@ export type SettingDef = {
   key: string;
   label: string;
   help: string;
-  section: "Pacing thresholds" | "KPI alerts" | "Sign-in" | "HubSpot" | "Protections and system";
+  section: "Pacing thresholds" | "KPI alerts" | "Sign-in" | "HubSpot" | "Budget changes" | "Protections and system";
   kind: Kind;
   default: SettingValue;
   scopes: readonly Scope[];
@@ -143,6 +143,24 @@ export const CATALOGUE: readonly SettingDef[] = [
     scopes: ["global"],
   },
   {
+    key: "hubspot.writeBackOff",
+    label: "HubSpot write-back off",
+    help: "On: budgets changed in the app are saved here only and not written to HubSpot (the pilot). Off: each save writes Client Channel Budget and Client Total Budget to HubSpot and reads them back.",
+    section: "HubSpot",
+    kind: "onOff",
+    default: true,
+    scopes: ["global"],
+  },
+  {
+    key: "budget.splitLocked",
+    label: "Lock the channel split",
+    help: "Off (Flexible): money can move between this client's channels as long as the total stays the same. On (Locked): any change to a channel's budget needs the client's approval tick.",
+    section: "Budget changes",
+    kind: "onOff",
+    default: false,
+    scopes: ["client"],
+  },
+  {
     key: "system.testMode",
     label: "Test mode",
     help: "Runs the real app on the seeded pilot clients with saved fake HubSpot, Windsor and Slack responses. Nothing real is read or written while it is on.",
@@ -166,6 +184,8 @@ export const WINDSOR_WRITE_ACTIONS_KEY = "system.windsorWriteActions";
 
 export const TEST_MODE_KEY = "system.testMode";
 export const AM_FROM_OWNER_KEY = "hubspot.amFromCompanyOwner";
+export const WRITE_BACK_OFF_KEY = "hubspot.writeBackOff";
+export const SPLIT_LOCKED_KEY = "budget.splitLocked";
 
 export const SETTING_KEYS = CATALOGUE.map((d) => d.key);
 

@@ -13,7 +13,7 @@
 .steps li { display: flex; gap: var(--space-3); align-items: flex-start; }
 .stepDot { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 600 11px/1 var(--font-sans); background: var(--surface-sunken); color: var(--ink-muted); }
 .stepDone { background: var(--on-track-tint); color: var(--on-track-ink); }
-.headerPills { display: inline-flex; gap: var(--space-2); align-items: center; }
+.headerPills { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .after { margin-top: var(--space-5); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-4); }
 .of { font: var(--text-body); color: var(--ink-muted); }
