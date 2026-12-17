@@ -44,8 +44,8 @@ type DialogProps = {
   footer?: ReactNode;
   /** A small overline above the title, such as "Edit budget · Aussie Buckets". */
   eyebrow?: ReactNode;
-  /** "lg": a longer form (Edit budget) that scrolls in its body, with the footer always in view. */
-  size?: "md" | "wide" | "lg";
+  /** "lg": a longer form (Edit budget) that scrolls in its body, with the footer always in view. "xl": the same, wider and taller, for a task with a live preview beside the form (the Flight planner, ticket #16). */
+  size?: "md" | "wide" | "lg" | "xl";
   /** A line at the left of the footer, such as a summary of what Save will do. */
   footerStart?: ReactNode;
 };
@@ -60,7 +60,7 @@ export function Dialog({ open, onOpenChange, trigger, title, description, childr
       {trigger && <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>}
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={styles.scrim} />
-        <RadixDialog.Content className={cx(styles.dialog, size === "lg" && styles.dialogLg, size === "wide" && styles.dialogWide)} {...(description ? {} : { "aria-describedby": undefined })}>
+        <RadixDialog.Content className={cx(styles.dialog, (size === "lg" || size === "xl") && styles.dialogLg, size === "xl" && styles.dialogXl, size === "wide" && styles.dialogWide)} {...(description ? {} : { "aria-describedby": undefined })}>
           {eyebrow && <div className={styles.dialogEyebrow}>{eyebrow}</div>}
           <RadixDialog.Title className={styles.dialogTitle}>{title}</RadixDialog.Title>
           {description && <RadixDialog.Description className={styles.dialogText}>{description}</RadixDialog.Description>}

@@ -12,6 +12,12 @@ import { addDays, daysBetween } from "./windsor-load";
 // - Status compares spend with expected (variance) against the pacing thresholds in Settings,
 //   plus critical overspend when the forecast passes budget by the forecast threshold.
 // - Money is worked to the cent; variance is kept unrounded and shown to 0.1%.
+// - Ticket #16: Extras sit on top of the normal budget, each spread evenly over its own dates,
+//   stacked on the plan. Actual spend is always combined. Once the figures reach an Extra's
+//   last day it has ended: what it spent is the spend over its dates above the rest of the plan
+//   (combined, never more than the Extra or less than $0), its plan becomes what it spent, and
+//   the unspent part is not carried forward. With an Extra in the month the forecast follows the
+//   plan: spend to date + (last 7 days' spend ÷ last 7 days' plan) × the plan still to come.
 
 export const cents = (v: number) => Math.round(v * 100) / 100;
 const sumCents = (xs: number[]) => Math.round(xs.reduce((s, x) => s + Math.round(x * 100), 0)) / 100;
@@ -51,6 +57,24 @@ export const PACE_LABELS: Record<PaceStatus, string> = {
 export type PaceTab = "critical" | "over" | "under" | "on_track";
 export const tabOf = (s: PaceStatus): PaceTab => (s === "critical_over" || s === "critical_under" ? "critical" : s);
 
+/** Money on top of the normal budget for set dates (ticket #16). */
+export type ExtraLine = { id?: string; start: string; end: string; amount: number };
+
+export type ExtraPace = {
+  id: string | null;
+  start: string;
+  end: string;
+  amount: number;
+  /** The Extra's own plan to `through` (before it ends), never more than its amount. */
+  plannedToDate: number;
+  /** The figures have reached its last day. */
+  ended: boolean;
+  /** Once ended: spend over its dates above the rest of the plan, combined (0 to its amount). */
+  spent: number | null;
+  /** Once ended: amount − spent. Not carried forward. */
+  unspent: number | null;
+};
+
 export type PacingInput = {
   /** First and last day of what is paced: the calendar month, or a lifetime budget's flight. */
   periodStart: string;
@@ -64,6 +88,8 @@ export type PacingInput = {
   /** The last day with loaded figures (yesterday after the morning load), or null when nothing has loaded. */
   through: string | null;
   thresholds?: Thresholds;
+  /** Extras on top of the normal budget (ticket #16). */
+  extras?: ExtraLine[];
 };
 
 export type PlanPoint = { date: string; plan: number; spent: number | null; forecast: number | null };
@@ -93,6 +119,12 @@ export type Pacing = {
   offPaceSince: string | null;
   /** One point a day across the period: the plan line, cumulative spend to `through`, and the forecast after it. */
   points: PlanPoint[];
+  /** The normal budget alone (budget less the Extras). */
+  normalBudget: number;
+  /** The normal budget's own plan to `through`. */
+  normalExpected: number;
+  /** Each Extra, in the order given. */
+  extras: ExtraPace[];
 };
 
 const days = (from: string, to: string): string[] => {
@@ -136,7 +168,12 @@ export function pace(input: PacingInput): Pacing {
   const spendOn = (d: string) => input.spend[d] ?? 0;
   const through = input.through && input.through >= input.periodStart ? (input.through > input.periodEnd ? input.periodEnd : input.through) : null;
 
-  // Cumulative plan, day by day, with each change re-spreading what is left from its date.
+  // Extras: each spread evenly over its own dates (ticket #16).
+  const extrasIn = (input.extras ?? []).filter((x) => x.end >= x.start && x.amount > 0);
+  const extraDay = (x: ExtraLine, d: string) => (d >= x.start && d <= x.end ? x.amount / daysBetween(x.start, x.end) : 0);
+  const extrasDay = (d: string, but?: ExtraLine) => extrasIn.reduce((s, x) => s + (x === but ? 0 : extraDay(x, d)), 0);
+
+  // Cumulative plan for the normal budget, day by day, with each change re-spreading what is left from its date.
   const cum = new Map<string, number>();
   let running = 0;
   for (const d of period) {
@@ -148,7 +185,8 @@ export function pace(input: PacingInput): Pacing {
     if (ch.from > input.periodEnd) continue;
     const from = ch.from < input.periodStart ? input.periodStart : ch.from;
     const before = period.filter((d) => d < from);
-    const kept = sumCents(before.map(spendOn));
+    // What the normal budget spent before the change: spend less the Extras' plan on those days.
+    const kept = Math.max(0, sumCents(before.map(spendOn)) - before.reduce((s, d) => s + extrasDay(d), 0));
     const rest = period.filter((d) => d >= from && budgeted(d));
     const perDay = rest.length ? (ch.total - kept) / rest.length : 0;
     let c = kept;
@@ -158,6 +196,31 @@ export function pace(input: PacingInput): Pacing {
     }
     budget = cents(ch.total);
   }
+  const normalBudget = budget;
+  const baseCum = new Map(cum);
+  const baseDay = (d: string) => (baseCum.get(d) ?? 0) - (baseCum.get(addDays(d, -1)) ?? 0);
+
+  // An Extra has ended once the figures reach its last day: its plan becomes what it spent.
+  const extras: ExtraPace[] = extrasIn.map((x) => {
+    const own = period.filter((d) => d >= x.start && d <= x.end);
+    const ended = !!through && through >= x.end;
+    const plannedToDate = through ? Math.min(x.amount, cents(own.filter((d) => d <= through).reduce((s, d) => s + extraDay(x, d), 0))) : 0;
+    if (!ended) return { id: x.id ?? null, start: x.start, end: x.end, amount: cents(x.amount), plannedToDate, ended, spent: null, unspent: null };
+    const above = own.reduce((s, d) => s + spendOn(d) - baseDay(d) - extrasDay(d, x), 0);
+    const spent = cents(Math.min(x.amount, Math.max(0, above)));
+    return { id: x.id ?? null, start: x.start, end: x.end, amount: cents(x.amount), plannedToDate, ended, spent, unspent: cents(x.amount - spent) };
+  });
+  const effDay = (d: string) =>
+    baseDay(d) + extrasIn.reduce((s, x, i) => s + extraDay(x, d) * (extras[i].ended ? (extras[i].spent ?? 0) / x.amount : 1), 0);
+  if (extrasIn.length) {
+    let c = 0;
+    for (const d of period) {
+      c += effDay(d);
+      cum.set(d, c);
+    }
+    budget = sumCents([normalBudget, ...extras.map((x) => (x.ended ? x.spent! : x.amount))]);
+  }
+  const hasPlan = (d: string) => budgeted(d) || extrasIn.some((x) => d >= x.start && d <= x.end);
 
   const spentTo = (d: string) => sumCents(period.filter((x) => x <= d).map(spendOn));
   const spent = through ? spentTo(through) : 0;
@@ -169,9 +232,17 @@ export function pace(input: PacingInput): Pacing {
   const firstDay = Object.keys(input.spend).sort()[0];
   const window = through ? days(addDays(through, -6), through).filter((d) => !firstDay || d >= firstDay) : [];
   const perDayNowRaw = window.length ? window.reduce((s, d) => s + spendOn(d), 0) / window.length : 0;
-  const left = period.filter((d) => (!through || d > through) && budgeted(d));
+  const left = period.filter((d) => (!through || d > through) && hasPlan(d));
   const daysLeft = left.length;
-  const forecast = cents(spent + perDayNowRaw * daysLeft);
+  // With Extras the forecast follows the plan: recent spend against recent plan, applied to the plan still to come.
+  const recentPlan = window.reduce((s, d) => s + (period.includes(d) ? effDay(d) : 0), 0);
+  const flightAware = extrasIn.length > 0 && recentPlan > 0;
+  const rate = flightAware ? window.reduce((s, d) => s + spendOn(d), 0) / recentPlan : 0;
+  const ahead = (to: string) =>
+    flightAware
+      ? rate * period.filter((x) => through !== null && x > through && x <= to).reduce((s, x) => s + effDay(x), 0)
+      : perDayNowRaw * period.filter((x) => through !== null && x > through && x <= to && hasPlan(x)).length;
+  const forecast = through ? cents(spent + ahead(input.periodEnd)) : cents(spent);
   const forecastRatio = budget > 0 && through ? forecast / budget : null;
   const { status, because } = through ? statusFor(variance, forecastRatio, t) : { status: "on_track" as const, because: null };
 
@@ -195,7 +266,7 @@ export function pace(input: PacingInput): Pacing {
     date: d,
     plan: cents(cum.get(d) ?? 0),
     spent: through && d <= through ? spentTo(d) : null,
-    forecast: through && d >= through ? cents(spent + perDayNowRaw * period.filter((x) => x > through && x <= d && budgeted(x)).length) : null,
+    forecast: through && d >= through ? cents(spent + ahead(d)) : null,
   }));
 
   return {
@@ -213,6 +284,9 @@ export function pace(input: PacingInput): Pacing {
     criticalBecause: because,
     offPaceSince,
     points,
+    normalBudget,
+    normalExpected: through ? cents(period.filter((d) => d <= through).reduce((s, d) => s + baseDay(d), 0)) : 0,
+    extras,
   };
 }
 
@@ -226,7 +300,8 @@ export function monthOf(day: string): { start: string; end: string; days: number
 
 /**
  * A channel's month from its HubSpot budget and the changes recorded this month: one line over
- * the month at the budget it started the month on, then each change from its date.
+ * the month at the budget it started the month on (a change from the 1st sets it), then each
+ * change from its date. Last month's lines and Extras never reach into this one.
  */
 export function monthInput(
   day: string,
@@ -235,7 +310,11 @@ export function monthInput(
 ): Pick<PacingInput, "periodStart" | "periodEnd" | "lines" | "changes"> {
   const m = monthOf(day);
   const inMonth = changes.filter((c) => c.effectiveFrom > m.start && c.effectiveFrom <= m.end).sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
-  const opening = inMonth.length ? (inMonth[0].previousBudget ?? 0) : current;
+  // Ticket #16 (month rollover): a change from the 1st, such as one scheduled for 1 Jan, is the month's opening budget.
+  const fromFirst = changes.filter((c) => c.effectiveFrom === m.start).at(-1);
+  // A month already passed paces on the budget it had then: before any later change.
+  const later = changes.filter((c) => c.effectiveFrom > m.end).sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))[0];
+  const opening = fromFirst ? fromFirst.monthlyBudget : inMonth.length ? (inMonth[0].previousBudget ?? 0) : later ? (later.previousBudget ?? 0) : current;
   return {
     periodStart: m.start,
     periodEnd: m.end,

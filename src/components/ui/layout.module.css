@@ -44,3 +44,12 @@
 .segItem[data-disabled] { cursor: not-allowed; opacity: 0.55; }
 .buttonTab:disabled { cursor: not-allowed; opacity: 0.55; }
 .tabsEnd { margin-left: auto; display: flex; align-items: center; gap: var(--space-4); padding-left: var(--space-4); }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); }
+.choice { all: unset; box-sizing: border-box; display: grid; align-content: start; gap: 2px; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); cursor: pointer; transition: border-color var(--duration-fast) var(--ease-out); }
+.choice:hover:not(:disabled) { border-color: var(--border-strong); }
+.choice:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.choice[data-on] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); background: var(--surface-sunken); }
+.choice:disabled { cursor: not-allowed; opacity: 0.7; }
+.choiceIcon { display: inline-flex; color: var(--ink-muted); margin-bottom: var(--space-1); }
+.choiceTitle { font: var(--text-label); font-weight: 600; }
+.choiceSub { font: var(--text-small); color: var(--ink-muted); }

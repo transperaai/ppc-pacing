@@ -6,6 +6,9 @@ import styles from "./trend-chart.module.css";
 
 export type TrendPoint = { date: string; plan: number; spent: number | null; forecast: number | null };
 
+/** An Extra on the trend chart: its dates, its name, and a longer line for the tooltip and legend. */
+export type TrendExtra = { start: string; end: string; name: string; detail: string; ended?: boolean };
+
 type Props = {
   /** One point a day across the period. */
   points: TrendPoint[];
@@ -18,6 +21,8 @@ type Props = {
   markers?: { date: string; label: string; on: "spent" | "plan" }[];
   /** What the chart shows, for screen readers ("Meta: plan, spend and forecast for December"). */
   label: string;
+  /** Extras on the chart (ticket #16): each a shaded band over its dates, named in the band and in TrendLegend; ended ones greyed. */
+  extras?: TrendExtra[];
 };
 
 const W = 760;
@@ -48,7 +53,8 @@ function niceMax(v: number) {
  * and the finding above the chart say it in words). A table of the same figures sits behind
  * it for screen readers.
  */
-export function TrendChart({ points, budget, today, status, markers = [], label }: Props) {
+
+export function TrendChart({ points, budget, today, status, markers = [], label, extras = [] }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const top = useMemo(() => niceMax(Math.max(budget, ...points.map((p) => Math.max(p.plan, p.spent ?? 0, p.forecast ?? 0))) * 1.05), [points, budget]);
   const n = points.length;
@@ -62,11 +68,24 @@ export function TrendChart({ points, budget, today, status, markers = [], label 
   const xTicks = points.map((p, i) => ({ p, i })).filter(({ p, i }) => i === 0 || i === n - 1 || Number(p.date.slice(8)) % 7 === 1).filter(({ i }) => !nearEnd(i));
   const hp = hover === null ? null : points[hover];
   const last = points.at(-1);
+  // Extras: a band over each one's dates, behind the lines; overlapping names stack upwards.
+  const rows: string[] = [];
+  const bands = extras
+    .map((l) => ({ ...l, a: points.findIndex((p) => p.date === (l.start < points[0]?.date ? points[0].date : l.start)), b: points.findIndex((p) => p.date === (l.end > (last?.date ?? "") ? last?.date : l.end)) }))
+    .filter((l) => l.a >= 0 && l.b >= 0)
+    .map((l) => {
+      let r = rows.findIndex((endDate) => endDate < l.start);
+      if (r < 0) r = rows.length;
+      rows[r] = l.end;
+      return { ...l, row: r };
+    });
+  const fullH = H;
+  const half = n > 1 ? (W - PAD.left - PAD.right) / (n - 1) / 2 : 0;
 
   return (
     <div className={styles.wrap}>
       <svg
-        viewBox={`0 0 ${W} ${H}`}
+        viewBox={`0 0 ${W} ${fullH}`}
         className={styles.svg}
         role="img"
         aria-label={label}
@@ -78,6 +97,21 @@ export function TrendChart({ points, budget, today, status, markers = [], label 
           setHover(Math.max(0, Math.min(n - 1, i)));
         }}
       >
+        {bands.map((l) => {
+          const x0 = x(l.a) - half;
+          const w = Math.max(x(l.b) + half - x0, 4);
+          const top0 = PAD.top;
+          const h = H - PAD.bottom - top0;
+          const id = `band-${l.a}-${l.row}`;
+          return (
+            <g key={`${l.start}${l.name}`}>
+              <title>{l.detail}</title>
+              <rect x={x0} y={top0} width={w} height={h} className={cx(styles.band, l.ended && styles.bandEnded)} />
+              <clipPath id={id}><rect x={x0} y={top0} width={w} height={h} /></clipPath>
+              <text x={x0 + 6} y={H - PAD.bottom - 8 - l.row * 16} className={cx(styles.bandText, l.ended && styles.bandTextEnded)} clipPath={`url(#${id})`}>{l.ended ? `${l.name} (ended)` : l.name}</text>
+            </g>
+          );
+        })}
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} className={styles.grid} />
@@ -132,6 +166,7 @@ export function TrendChart({ points, budget, today, status, markers = [], label 
           {hp.spent !== null && <span>Spent {cents(hp.spent)}</span>}
           {hp.spent !== null && hp.plan > 0 && <span>{vsPlan(hp.spent, hp.plan)}</span>}
           {hp.spent === null && hp.forecast !== null && <span>Forecast {cents(hp.forecast)}</span>}
+          {bands.filter((l) => hp.date >= l.start && hp.date <= l.end).map((l) => <span key={l.name} className={styles.tipExtra}>Extra: {l.name}{l.ended ? " (ended)" : ""}</span>)}
         </div>
       )}
       <table className="sr-only">
@@ -157,5 +192,20 @@ export function TrendLegend({ status }: { status: Status }) {
       <span><i className={cx(styles.keySpent, styles[status])} aria-hidden="true" />Spend</span>
       <span><i className={cx(styles.keyForecast, styles[status])} aria-hidden="true" />Forecast</span>
     </span>
+  );
+}
+
+/** The key for the chart's Extras (ticket #16): each band's swatch with what it is (name, amount, dates, why). Sits under the chart. */
+export function TrendExtrasKey({ extras }: { extras: TrendExtra[] }) {
+  if (extras.length === 0) return null;
+  return (
+    <ul className={styles.extrasKey} aria-label="Extras on this chart">
+      {extras.map((x) => (
+        <li key={`${x.start}${x.name}`}>
+          <i className={cx(styles.keyExtra, x.ended && styles.keyExtraEnded)} aria-hidden="true" />
+          <span>{x.detail}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

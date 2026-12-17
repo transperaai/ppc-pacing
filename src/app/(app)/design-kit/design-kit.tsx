@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import {
   Badge, Button, ButtonTabs, KpiCard, KpiCardGrid, RowCheckbox, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, Checkbox, MoneyInput, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
-  MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, StatusDot, TrendChart, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
+  MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, StatusDot, TrendChart, TrendExtrasKey, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, ChoiceCards, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
 import { TestModeBanner } from "@/components/test-mode-banner";
@@ -38,6 +38,7 @@ export function DesignKit() {
   const [dialog, setDialog] = useState(false);
   const [bigDialog, setBigDialog] = useState(false);
   const [tick, setTick] = useState(false);
+  const [choice, setChoice] = useState("add");
   const [replay, setReplay] = useState(0);
 
   return (
@@ -238,6 +239,7 @@ export function DesignKit() {
           today="2026-12-09"
           status="over"
           markers={[{ date: "2026-12-04", on: "spent", label: "Went over pace · 4 Dec" }]}
+          extras={[{ start: "2026-12-10", end: "2026-12-19", name: "Boxing Day push", detail: "Extra: Boxing Day push, +$2,000, 10–19 Dec. Agreed with the client on 9 Dec" }]}
           points={Array.from({ length: 31 }, (_, i) => {
             const d = `2026-12-${String(i + 1).padStart(2, "0")}`;
             const plan = Math.round((4000 * (i + 1) / 31) * 100) / 100;
@@ -246,6 +248,7 @@ export function DesignKit() {
             return { date: d, plan, spent, forecast };
           })}
         />
+        <TrendExtrasKey extras={[{ start: "2026-12-10", end: "2026-12-19", name: "Boxing Day push", detail: "Extra: Boxing Day push, +$2,000, 10–19 Dec. Agreed with the client on 9 Dec" }]} />
       </Section>
 
       <Card id="tables" className={styles.section} padded={false} title="Tables" description="Numbers right-aligned in tabular figures. Rows fade in and highlight on hover. Comfortable density. A row checkbox picks rows for a bulk action (KPI targets); the heading one picks all shown.">
@@ -371,7 +374,25 @@ export function DesignKit() {
               {() => <Segmented label="Remind me again in" items={[{ label: "1 day", current: true }, { label: "3 days", current: false }, { label: "7 days", current: false }]} />}
             </Field>
           </Dialog>
+          <Dialog
+            size="xl"
+            trigger={<Button>Open extra-large dialog</Button>}
+            eyebrow="Plan flights · White & Co."
+            title="Meta"
+            footerStart="Adds $2,000 Extra, 10–19 Dec"
+            footer={<DialogClose asChild><Button>Close</Button></DialogClose>}
+          >
+            <p className={styles.note}>Extra-large (up to 1040 × 880 px) holds a form with a live preview beside it, such as the Flight planner (ticket #16). The body scrolls, the footer stays put, full screen on a phone.</p>
+          </Dialog>
         </div>
+        <p className={styles.note}>Choice cards start a task with two or three big options (the Flight planner&apos;s jobs).</p>
+        <ChoiceCards
+          label="What do you want to do? (sample)"
+          items={[
+            { key: "add", title: "Add an Extra", sub: "Promo or launch money on top", current: choice === "add", onSelect: () => setChoice("add") },
+            { key: "edit", title: "Edit Extras", sub: "Change or remove an Extra", current: choice === "edit", onSelect: () => setChoice("edit") },
+          ]}
+        />
         <p className={styles.note}>A detail list shows one record&apos;s fields, such as a change in the change log.</p>
         <DetailList items={[{ label: "Where", value: "MUJI: Meta only" }, { label: "Before", value: "20%" }, { label: "After", value: <strong>35%</strong> }, { label: "Why", value: "Sale month, bigger swings are normal." }]} />
       </Section>

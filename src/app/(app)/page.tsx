@@ -12,6 +12,7 @@ import { CHANNEL_ICON as ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, PPC_STATUS_LABELS } from "@/lib/clients";
 import { NoDataModal } from "./no-data-modal";
 import { pageUserWith } from "@/server/page-access";
+import { flightTag, flightTip, runningOn } from "@/lib/flights";
 import { supabaseDeps } from "@/server/supabase-deps";
 
 const longDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -43,7 +44,9 @@ export default async function BoardPage() {
     const ck = kw.clients.find((x) => x.client.id === c.id);
     const anyKpis = !!ck && channels.some(({ deal }) => kpisOn(ck.setup, deal.channel!).length > 0);
     const paced = [...channels].sort((a, b) => (b.deal.monthlyBudget ?? 0) - (a.deal.monthlyBudget ?? 0));
+    const running = runningOn(world.extras.filter((x) => channels.some((ch) => ch.deal.id === x.dealId)), day);
     return {
+      flight: running.length ? { tag: flightTag(running)!, tip: flightTip(running) } : null,
       id: c.id,
       name: c.name,
       am: c.accountManager ?? null,
@@ -61,7 +64,8 @@ export default async function BoardPage() {
           label: CHANNEL_LABELS[d.channel!],
           note: d.ppcStatus !== "active" ? PPC_STATUS_LABELS[d.ppcStatus] : null,
           spent: p.pacing && (p.pacing.spent > 0 || p.kind !== "not_paced") ? p.pacing.spent : null,
-          budget: d.monthlyBudget ?? 0,
+          // Ticket #16: the plan's budget, normal plus Extras.
+          budget: p.pacing && p.kind === "paced" ? p.pacing.budget : (d.monthlyBudget ?? 0),
           forecast: p.pacing && p.kind !== "not_paced" ? p.pacing.forecast : null,
           pace: { label: p.label, tone: p.tone, tab: one.tab, rank: paceRank(p), clientLabel: one.label },
           kpis: (() => {

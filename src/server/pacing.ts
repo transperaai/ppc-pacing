@@ -4,7 +4,7 @@ import { monthOf, thresholdsFrom, type Thresholds } from "@/lib/pacing";
 import { channelPace, clientPace, type ChannelLines, type ChannelPace, type ClientPace } from "@/lib/pacing-view";
 import { resolveSetting } from "@/lib/settings/resolve";
 import { addDays, feedLabel } from "@/lib/windsor-load";
-import type { BudgetChange, ChannelFeed, Deps, StoredBudgetLine } from "./deps";
+import type { BudgetChange, ChannelFeed, Deps, Extra, StoredBudgetLine } from "./deps";
 import { DAILY_LOAD_JOB, loadToday } from "./windsor/daily-load";
 
 // Ticket #9: pacing for every live client channel, worked out in code from what's stored
@@ -24,6 +24,8 @@ export type PacingWorld = {
   clients: ClientPacing[];
   feeds: ChannelFeed[];
   changes: BudgetChange[];
+  /** This month's Extras (ticket #16), every live deal's. */
+  extras: Extra[];
 };
 
 /** A deal's dated lines this month (ticket #13), or null. */
@@ -33,24 +35,27 @@ export function linesOf(rows: StoredBudgetLine[], dealId: string): ChannelLines 
   return { lines: mine.map(({ start, end, amount, lockedAmount, lockedThrough, name }) => ({ start, end, amount, lockedAmount, lockedThrough, name })), savedAt: mine.map((l) => l.savedAt).sort().at(-1)! };
 }
 
-export async function pacingWorld(deps: Deps, only?: { clientId: string }): Promise<PacingWorld> {
+export async function pacingWorld(deps: Deps, only?: { clientId?: string; /** Pace an earlier month instead (ticket #16: closing last month's Extras on the 1st). */ month?: string }): Promise<PacingWorld> {
   const today = await loadToday(deps);
-  const m = monthOf(today);
-  const [allClients, deals, feeds, links, stored, changes, spendRows, runs, monthLines] = await Promise.all([
+  const m = monthOf(only?.month ?? today);
+  const lastMonth = monthOf(addDays(m.start, -1));
+  const [allClients, deals, feeds, links, stored, changes, spendRows, runs, monthLines, extras] = await Promise.all([
     deps.clients.list(),
     deps.deals.list(),
     deps.feeds.list(),
     deps.linkedAccounts.list(),
     deps.settingsStore.list(),
     deps.budgetChanges.list(m.start),
-    deps.metrics.dailySpend(addDays(m.start, -7)),
+    // Last month too: the 7-day average early in a month, and "Budget missing" on the 1st (ticket #16).
+    deps.metrics.dailySpend(lastMonth.start),
     deps.runs.list(50),
     deps.budgetEdits.lines(m.start),
+    deps.extras.list(m.start),
   ]);
   const now = deps.now();
   const linked = new Set(links.map((l) => l.dealId));
   const agency = agencyToday(now);
-  const clients = allClients.filter((c) => !only || c.id === only.clientId);
+  const clients = allClients.filter((c) => !only?.clientId || c.id === only.clientId);
 
   const out: ClientPacing[] = [];
   for (const c of clients) {
@@ -61,7 +66,12 @@ export async function pacingWorld(deps: Deps, only?: { clientId: string }): Prom
     const channels = lines.map((d): DealPace => {
       const feedRow = feeds.find((f) => f.clientId === c.id && f.channel === d.channel);
       const spend: Record<string, number> = {};
-      for (const r of spendRows) if (r.clientId === c.id && r.channel === d.channel && r.date < today) spend[r.date] = r.spend;
+      let spentLastMonth = 0;
+      for (const r of spendRows) {
+        if (r.clientId !== c.id || r.channel !== d.channel || r.date >= today) continue;
+        if (r.date >= addDays(m.start, -7)) spend[r.date] = r.spend;
+        if (r.date >= lastMonth.start && r.date <= lastMonth.end) spentLastMonth += r.spend;
+      }
       const num = (key: string) => resolveSetting(key, stored, { clientId: c.id, sizeBand: c.sizeBand, channel: d.channel }).value as number;
       thresholds[d.id] = thresholdsFrom(num);
       const dealLines = linesOf(monthLines, d.id);
@@ -70,6 +80,7 @@ export async function pacingWorld(deps: Deps, only?: { clientId: string }): Prom
         lines: dealLines,
         pace: channelPace({
           today,
+          monthDay: m.start,
           budget: d.monthlyBudget ?? null,
           changes: changes.filter((x) => x.dealId === d.id),
           lines: dealLines,
@@ -81,6 +92,8 @@ export async function pacingWorld(deps: Deps, only?: { clientId: string }): Prom
             return { nothingToPace: st.nothingToPace, paused: st.status === "paused" };
           })(),
           thresholds: thresholds[d.id],
+          extras: extras.filter((x) => x.dealId === d.id && x.start <= m.end).map((x) => ({ id: x.id, start: x.start, end: x.end, amount: x.amount })),
+          spentLastMonth,
         }),
       };
     });
@@ -91,7 +104,7 @@ export async function pacingWorld(deps: Deps, only?: { clientId: string }): Prom
   const dataTo = feeds.filter((f) => ids.has(f.clientId)).map((f) => f.lastGoodDate).filter((d): d is string => !!d).sort().at(-1) ?? null;
   const testMode = await deps.testMode();
   const loadedAt = runs.find((r) => r.job === DAILY_LOAD_JOB && r.isTest === testMode && r.result !== "running" && r.result !== "failed" && r.finishedAt)?.finishedAt ?? null;
-  return { today, dataTo, loadedAt, clients: out, feeds, changes };
+  return { today, dataTo, loadedAt, clients: out, feeds, changes, extras: extras.filter((x) => x.start <= m.end) };
 }
 
 /** The thresholds a client uses (Settings, most specific wins), for its Overall pace tile. */

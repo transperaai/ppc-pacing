@@ -32,6 +32,9 @@ import type {
   HeldChange,
   HubspotMark,
   StoredBudgetLine,
+  Extra,
+  ExtraStore,
+  TestClockStore,
   WindsorAccountStore,
   LinkLogLine,
   KpiStore,
@@ -523,6 +526,79 @@ export function budgetChangeStore(db: SupabaseClient, testMode: () => Promise<bo
           changes.map((c) => ({ deal_id: c.dealId, effective_from: c.effectiveFrom, monthly_budget: c.monthlyBudget, previous_budget: c.previousBudget, source: c.source, is_test: t })),
         ),
       );
+    },
+  };
+}
+
+type ExtraRow = {
+  id: string;
+  deal_id: string;
+  name: string;
+  amount: number | string;
+  start_date: string;
+  end_date: string;
+  reason: string;
+  client_approved: boolean;
+  created_at: string;
+  ended_at: string | null;
+  ended_spent: number | string | null;
+  ended_unspent: number | string | null;
+  ended_reported_at: string | null;
+};
+const toExtra = (r: ExtraRow): Extra => ({
+  id: r.id,
+  dealId: r.deal_id,
+  name: r.name,
+  amount: Number(r.amount),
+  start: r.start_date,
+  end: r.end_date,
+  reason: r.reason,
+  clientApproved: r.client_approved,
+  createdAt: r.created_at,
+  endedAt: r.ended_at,
+  endedSpent: r.ended_spent === null ? null : Number(r.ended_spent),
+  endedUnspent: r.ended_unspent === null ? null : Number(r.ended_unspent),
+  endedReportedAt: r.ended_reported_at,
+});
+
+export function extraStore(db: SupabaseClient, testMode: () => Promise<boolean>): ExtraStore {
+  return {
+    list: async (fromDate) =>
+      ((check(await db.from("extras").select("*").eq("is_test", await testMode()).is("removed_at", null).gte("end_date", fromDate).order("start_date").order("created_at")) ?? []) as ExtraRow[]).map(toExtra),
+    save: async (x) =>
+      toEntry(
+        checkOne(
+          await db
+            .rpc("save_extra", {
+              p_id: x.id,
+              p_deal_id: x.dealId,
+              p_name: x.name,
+              p_amount: x.amount,
+              p_start: x.start,
+              p_end: x.end,
+              p_reason: x.reason,
+              p_client_approved: x.clientApproved,
+              p_remove: x.remove,
+              p_actor_id: x.actor.id,
+              p_actor_name: x.actor.name,
+              p_subject: x.subject,
+            })
+            .single<ChangeRow>(),
+        ),
+        null,
+      ),
+    end: async (e) => Boolean(check(await db.rpc("end_extra", { p_id: e.id, p_spent: e.spent, p_unspent: e.unspent, p_line: e.line, p_subject: e.subject }))),
+    markReported: async (ids, at) => {
+      if (ids.length) check(await db.from("extras").update({ ended_reported_at: at }).in("id", ids));
+    },
+  };
+}
+
+export function testClockStore(db: SupabaseClient): TestClockStore {
+  return {
+    get: async () => (check(await db.from("test_clock").select("today").eq("id", 1).maybeSingle<{ today: string | null }>())?.today ?? null),
+    set: async (today) => {
+      check(await db.from("test_clock").upsert({ id: 1, today, set_at: new Date().toISOString() }));
     },
   };
 }

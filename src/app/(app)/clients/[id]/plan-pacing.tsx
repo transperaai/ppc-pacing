@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LineChart, Pencil } from "lucide-react";
-import { Button, CHANNELS, Card, ChannelIcon, KpiChip, LinkTabs, Notice, Pill, ProgressBar, SplitBar, StatusDot, TrendChart, TrendLegend } from "@/components/ui";
+import { Button, CHANNELS, Card, ChannelIcon, KpiChip, LinkTabs, Notice, Pending, Pill, ProgressBar, SplitBar, StatusDot, TrendChart, TrendExtrasKey, TrendLegend } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { LinePill } from "@/components/client-bits";
 import { agencyToday, lineState } from "@/lib/client-state";
@@ -15,6 +15,8 @@ import type { ClientPacing } from "@/server/pacing";
 import type { KpiChipView } from "@/lib/kpi-view";
 import { loadToday } from "@/server/windsor/daily-load";
 import styles from "./client.module.css";
+import { PlanParts, type PlannerChannel } from "./flight-planner";
+import { extraDates, moneyWhole } from "@/lib/flights";
 
 const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
 
@@ -32,7 +34,7 @@ const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU"
  * that lands on budget, then the spend trend for the channel picked (ticket #9). Each block
  * ends with its KPI chips vs target (ticket #17).
  */
-export async function PlanPacing({ deps, client, deals, linked, pacing, changes, trend, editBudget, kpis = {} }: { deps: Deps; client: Client; deals: ChannelDeal[]; linked: ReadonlySet<string>; pacing: ClientPacing | null; changes: BudgetChange[]; trend?: string; /** Ticket #13: the Edit budget button (null for Viewers). */ editBudget?: ReactNode; kpis?: Record<string, KpiChipView[] | null> }) {
+export async function PlanPacing({ deps, client, deals, linked, pacing, changes, trend, editBudget, kpis = {}, planner = [] }: { deps: Deps; client: Client; deals: ChannelDeal[]; linked: ReadonlySet<string>; pacing: ClientPacing | null; changes: BudgetChange[]; trend?: string; /** Ticket #13: the Edit budget button (null for Viewers). */ editBudget?: ReactNode; kpis?: Record<string, KpiChipView[] | null> ; planner?: PlannerChannel[] }) {
   const today = await loadToday(deps);
   const yesterday = addDays(today, -1);
   const [feeds, rows, alerts, links] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, `${yesterday.slice(0, 8)}01`), deps.alerts.list({ status: "open", clientId: client.id }), deps.linkedAccounts.list()]);
@@ -125,6 +127,9 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
             // Ticket #13: a channel with dated lines says what each line is, rather than one budget change.
             const dated = pacing?.channels.find((x) => x.deal.id === d.id)?.lines?.lines ?? [];
             const selected = trendDeal?.deal.id === d.id;
+            // Ticket #16: with an Extra this month the block shows Total plus one bar per part.
+            const plan = planner.find((x) => x.dealId === d.id);
+            const parts = paced && p && plan && plan.extras.length > 0 ? plan : null;
             return (
               <Card key={d.id} as="div" className={`${styles.block} ${selected ? styles.blockSelected : ""}`}>
                 {selected && <span className={styles.showing}><LineChart size={12} aria-hidden="true" />Showing in trend</span>}
@@ -135,7 +140,7 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
                       {CHANNEL_LABELS[d.channel!]}
                     </Link>
                   </h3>
-                  <span className={styles.muted}>{money(budget)} budget</span>
+                  <span className={styles.muted}>{money(p && paced ? p.budget : budget)} budget{parts ? ` (${money(parts.normalBudget)} normal + Extras)` : ""}</span>
                   {/* A paused channel (Paused deal stage in HubSpot) says so, whatever its data feed is doing (AC-18). */}
                   {state.status === "paused" ? (
                     <LinePill label="Paused" />
@@ -172,6 +177,14 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
                   </p>
                 ) : (
                   <>
+                    {parts && p ? (
+                      <PlanParts
+                        normal={{ amount: parts.normalBudget, planned: p.normalExpected, dates: parts.spread }}
+                        extras={parts.extras.map((x) => ({ ...x, plannedToDate: p.extras.find((e) => e.id === x.id)?.plannedToDate ?? 0 }))}
+                        total={{ spent: p.spent, budget: p.budget, expected: p.expected }}
+                        status={cp!.tone === "brand" ? "neutral" : cp!.tone}
+                      />
+                    ) : (
                     <ProgressBar
                       value={p?.spent ?? spent}
                       max={budget || spent}
@@ -180,8 +193,9 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
                       status={feed.outOfDate ? "critical" : paced && cp ? cp.tone : "neutral"}
                       label={`${CHANNEL_LABELS[d.channel!]}: ${money(p?.spent ?? spent)} spent of ${money(budget)}${paced && p ? `, plan for today ${money(p.expected)}` : ""}`}
                     />
+                    )}
                     <div className={styles.sumLine}>
-                      <strong>{money(p?.spent ?? spent)}</strong> spent of {money(budget)}
+                      <strong>{money(p?.spent ?? spent)}</strong> spent of {money(p && paced ? p.budget : budget)}
                       {newest && <span className={styles.muted}> · to {day(newest)}</span>}
                       {paced && p && (
                         <span className={styles.muted}>
@@ -261,6 +275,13 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
               const off = tp.offPaceSince;
               const tchange = changes.filter((c) => c.dealId === trendDeal.deal.id).at(-1);
               const through = tp.points.filter((x) => x.spent !== null).at(-1)?.date ?? "";
+              const extras = (planner.find((x) => x.dealId === trendDeal.deal.id)?.extras ?? []).map((x) => ({
+                start: x.start,
+                end: x.end,
+                ended: x.ended,
+                name: x.name,
+                detail: `Extra: ${x.name}, +${moneyWhole(x.amount)}, ${extraDates(x.start, x.end)}${x.ended ? `, ended with ${moneyCents(x.unspent ?? 0)} unspent` : ""}. ${x.reason}`,
+              }));
               return (
                 <>
                   <div className={styles.trendHead}>
@@ -275,11 +296,13 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
                     today={tp.points.some((x) => x.date === addDays(through, 1)) ? addDays(through, 1) : through}
                     status={trendDeal.pace.tone}
                     label={`${name}: plan, spend and forecast for the month`}
+                    extras={extras}
                     markers={[
                       ...(off ? [{ date: off, on: "spent" as const, label: `${tp.status === "over" || tp.status === "critical_over" ? "Went over pace" : "Fell behind"} · ${day(off)}` }] : []),
                       ...(tchange ? [{ date: tchange.effectiveFrom, on: "plan" as const, label: `Budget changed · ${day(tchange.effectiveFrom)}` }] : []),
                     ]}
                   />
+                  <TrendExtrasKey extras={extras} />
                 </>
               );
             })()}

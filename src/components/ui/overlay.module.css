@@ -40,7 +40,9 @@
   .dialogLg > .dialogFoot { padding: var(--space-3) var(--space-4); }
   .dialogLg > .dialogClose { top: var(--space-3); right: var(--space-3); }
 }
-.dialogEyebrow { font: 600 11px/16px var(--font-sans); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-muted); margin-bottom: var(--space-1); }
+/* Extra large (ticket #16, Flight planner): a form with a live preview beside it. Full screen on a phone. */
+.dialogXl { width: min(1040px, calc(100vw - 48px)); height: min(880px, calc(100dvh - 64px)); max-height: none; }
+@media (max-width: 640px) { .dialogXl { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; } }
 .dialogEyebrow { font: 600 11px/16px var(--font-sans); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-muted); margin-bottom: var(--space-1); }
 .dialogFootSplit { align-items: center; }
 .dialogFootStart { margin-right: auto; font: var(--text-small); color: var(--ink-muted); }
