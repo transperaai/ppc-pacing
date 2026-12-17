@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Download, Plus, RefreshCw, Search, Trash2, Trophy } from "lucide-react";
 import {
   Badge, Button, ButtonTabs, KpiCard, KpiCardGrid, RowCheckbox, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, Checkbox, MoneyInput, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, DialogSection, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
   MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, StatusDot, TrendChart, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
@@ -184,6 +184,7 @@ export function DesignKit() {
             <Tag icon={<ChannelIcon channel="google" size={20} />}>Google Ads $12,000</Tag>
             <Tag icon={<ChannelIcon channel="meta" size={20} />}>Meta $6,500 · Paused</Tag>
             <Tag tone="warn">Needs setup: Programmatic</Tag>
+            <Tag tone="winner" icon={<Trophy size={14} />} title="Winner in the Monday scan">Winner</Tag>
           </div>
         </div>
       </Section>

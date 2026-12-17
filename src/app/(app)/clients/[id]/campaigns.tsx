@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, CheckCircle2, ChevronRight, Folder } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, ChevronRight, Folder, Trophy } from "lucide-react";
 import { Card, ChannelIcon, LinkTabs, Notice, Pill, ProgressBar, StatusDot, Tag, type Status } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
@@ -9,6 +9,9 @@ import { verdict, type BudgetHolder, type HolderSuggestion, type Suggestions } f
 import type { Deps, StoredMetric } from "@/server/deps";
 import type { ClientPacing } from "@/server/pacing";
 import { channelSuggestions } from "@/server/suggestions";
+import { winnersScan, type WinnerItem } from "@/server/winners";
+import { formatKpi, KPIS } from "@/lib/kpis";
+import { peerText } from "@/lib/winners";
 import { LOADED_CHANNELS, loadToday } from "@/server/windsor/daily-load";
 import { budgetText, freq, LAST_COLUMN, perDayText, status, TYPE } from "./ad-figures";
 import { ExpandAll } from "./expand-all";
@@ -69,6 +72,13 @@ function heldBack(s: Extract<Suggestions, { available: false }>, label: string, 
   if (pace?.kind === "no_budget") return "There's no budget in HubSpot for this channel, so there's nothing to land on.";
   if (pace?.pacing && pace.pacing.daysLeft === 0) return "No budgeted days are left this month, so there's nothing to spread.";
   return `No suggestions for this channel yet: pacing has no daily figure to aim for. Budgets set on each ${names.ad_group.toLowerCase()} still show below.`;
+}
+
+/** The gold Winner tag from the Monday scan, saying what it beat and by how much. */
+function WinnerTag({ w, scanDate }: { w: WinnerItem | undefined; scanDate: string }) {
+  if (!w) return null;
+  const title = `Winner in the Monday ${day(scanDate)} scan: ${KPIS[w.kpi].name} ${formatKpi(w.kpi, w.value)}, ${Math.round(w.uplift * 100)}% better than ${formatKpi(w.kpi, w.peerValue)}, ${peerText(w, w.channel)}`;
+  return <Tag tone="winner" icon={<Trophy size={14} aria-hidden="true" />} title={title}>Winner +{Math.round(w.uplift * 100)}%</Tag>;
 }
 
 const VERDICT_TONE: Record<"about_right" | "too_high" | "too_low", Status> = { about_right: "on-track", too_high: "over", too_low: "under" };
@@ -163,7 +173,10 @@ export async function Campaigns({ deps, client, deals, channel, pacing }: { deps
   const newest = camps.map((r) => r.date).sort().at(-1)!;
   const onNewest = own.filter((r) => r.date === newest);
   const loadedAt = camps.map((r) => r.loadedAt).sort().at(-1) ?? null;
-  const { suggestions: sg } = await channelSuggestions(deps, { client, deal, pace, rows: own });
+  const [{ suggestions: sg }, scan] = await Promise.all([channelSuggestions(deps, { client, deal, pace, rows: own }), winnersScan(deps, { clientId: client.id })]);
+  // Ticket #18: this week's winners on this channel, by account + level + entity.
+  const wins = new Map(scan.winners.filter((w) => w.dealId === deal.id).map((w) => [`${w.accountId}:${w.level}:${w.entityId}`, w]));
+  const winOf = (r: StoredMetric) => wins.get(`${r.accountId}:${r.level}:${r.entityId}`);
   const ok = sg.available ? sg : null;
   const holderOf = (r: StoredMetric): BudgetHolder | undefined =>
     sg.holders.find((h) => (h.kind === "shared" ? h.entityId === r.entityId && r.level === "campaign" : h.key === `${r.accountId}:${r.entityId}` && h.level === r.level));
@@ -290,6 +303,7 @@ export async function Campaigns({ deps, client, deals, channel, pacing }: { deps
                     <Tag icon={<Folder size={14} />}>{names.campaign}</Tag>
                     <strong>{c.campaignName}</strong>
                     <span className={styles.tags}>
+                      <WinnerTag w={winOf(c)} scanDate={scan.scanDate} />
                       <Pill status={LIVE.has(st) ? "on-track" : "neutral"}>{st}</Pill>
                       {TYPE[c.campaignType ?? ""] && <Tag>{TYPE[c.campaignType ?? ""]}</Tag>}
                       {kids.length > 0 && <Tag>{kids.length} {names.ad_group.toLowerCase()}{kids.length === 1 ? "" : "s"}</Tag>}
@@ -337,7 +351,12 @@ export async function Campaigns({ deps, client, deals, channel, pacing }: { deps
                           <div className={styles.campaignName}>
                             <Tag>{names.ad_group}</Tag>
                             <span>{g.adGroupName}</span>
-                            {g.adGroupStatus && <span className={styles.tags}><Pill status={LIVE.has(status(g.adGroupStatus)) ? "on-track" : "neutral"}>{status(g.adGroupStatus)}</Pill></span>}
+                            {(g.adGroupStatus || winOf(g)) && (
+                              <span className={styles.tags}>
+                                <WinnerTag w={winOf(g)} scanDate={scan.scanDate} />
+                                {g.adGroupStatus && <Pill status={LIVE.has(status(g.adGroupStatus)) ? "on-track" : "neutral"}>{status(g.adGroupStatus)}</Pill>}
+                              </span>
+                            )}
                           </div>
                           <div className={styles.figure}><span className={styles.figLabel}>Spent this month</span><strong>{money(gt.spend)}</strong></div>
                           <div className={styles.figure}>
@@ -359,7 +378,7 @@ export async function Campaigns({ deps, client, deals, channel, pacing }: { deps
                               {adsOf(g).map(({ a, t: at }) => (
                                 <li key={a.entityId} className={styles.ad}>
                                   <Tag>{names.ad}</Tag>
-                                  <span className={styles.adName}>{a.adName}</span>
+                                  <span className={styles.adName}>{a.adName} <WinnerTag w={winOf(a)} scanDate={scan.scanDate} /></span>
                                   <Chips t={at} short />
                                   <strong>{money(at.spend)}</strong>
                                 </li>

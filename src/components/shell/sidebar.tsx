@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ComponentType } from "react";
-import { Activity, Bell, Building2, History, Inbox, LayoutGrid, Menu as MenuIcon, Palette, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Target, Users, X } from "lucide-react";
+import { Activity, Bell, Building2, History, Inbox, LayoutGrid, Menu as MenuIcon, Palette, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Target, Trophy, Users, X } from "lucide-react";
 import type { MenuItem } from "@/lib/auth/menu";
 import { SIDEBAR_COOKIE } from "@/lib/theme";
 import { Badge, Button, Tooltip, cx } from "@/components/ui";
@@ -12,6 +12,7 @@ import styles from "./shell.module.css";
 const ICONS: Record<string, ComponentType<{ size?: number; "aria-hidden"?: boolean }>> = {
   "/": LayoutGrid,
   "/budget-changes": Inbox,
+  "/winners": Trophy,
   "/clients": Building2,
   "/kpi-targets": Target,
   "/alerts": Bell,

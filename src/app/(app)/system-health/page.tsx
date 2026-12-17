@@ -130,11 +130,21 @@ export default async function SystemHealthPage() {
             </div>
             <div className={styles.section}>
               <h3 className={styles.sectionTitle}>Try what would leave the app</h3>
-              <p className={styles.muted}>Each one runs the real code path. In test mode the answer comes from a saved fake response and shows in the log below.</p>
+              <p className={styles.muted}>
+                Each one runs the real code path. In test mode the answer comes from a saved fake response and shows in the log below. Monday&apos;s summary is sent as if
+                today were Monday 14 Dec, so each AM&apos;s thread ends with their winners from that morning&apos;s scan.
+              </p>
               <TestModeButtons
                 actions={[
                   { label: "Save a budget to HubSpot", url: "/api/test-mode/try", body: { action: "budget_save" }, icon: <Upload size={14} />, done: "Budget save tried. See the HTTP log." },
                   { label: "Send the Slack summary", url: "/api/test-mode/try", body: { action: "slack_summary" }, icon: <Send size={14} />, done: "Slack summary sent to the test log" },
+                  {
+                    label: "Send Monday's Slack summary (14 Dec)",
+                    url: "/api/test-mode/try",
+                    body: { action: "slack_summary_monday" },
+                    icon: <Send size={14} />,
+                    done: "Monday's summary sent to the test log, with each AM's winners",
+                  },
                 ]}
               />
             </div>

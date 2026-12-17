@@ -79,7 +79,7 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 | `Textarea` | Several lines of text, such as the reason for a change | Use it inside a `Field`, like `Input`. |
 | `Switch` | Settings that apply straight away | For choices saved with a button, use a checkbox. |
 | `Pill` | Status: critical-strong, critical, over, under, on-track, neutral, brand | Always a word as well as the colour. critical-strong (filled deep red) only for budget mismatch. |
-| `Tag` (`neutral`, `warn`; optional `icon`) | Labelling a thing, such as a channel and its monthly budget on the board | Not a status: use `Pill` for status. `warn` marks something that needs setting up in HubSpot. |
+| `Tag` (`neutral`, `warn`, `winner`; optional `icon`) | Labelling a thing, such as a channel and its monthly budget on the board | Not a status: use `Pill` for status. `warn` marks something that needs setting up in HubSpot. `winner` (gold, with the trophy icon) marks a winner from the Monday scan on the Campaigns tab (added with #18, 17 Dec). |
 | `Badge` | Counts waiting on someone (nav, tabs) | Coral. |
 | `KpiChip` | A KPI against its target | `good` sets the colour of the change; `alert` marks a breach. |
 | `Card` | Most content | Use `padded={false}` for a table inside. |
