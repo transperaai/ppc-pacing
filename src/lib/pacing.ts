@@ -73,6 +73,35 @@ export type ExtraPace = {
   spent: number | null;
   /** Once ended: amount − spent. Not carried forward. */
   unspent: number | null;
+  /** The Extra paced in its own right (Austin, 17 Dec): its plan, spend and forecast over its own dates. */
+  own: ExtraOwnPace;
+};
+
+/**
+ * An Extra's own pacing. Platforms report one spend figure per channel a day, so the Extra's
+ * spend is the channel's spend on the Extra's dates above the rest of the plan (the normal
+ * budget and any other Extra), never less than $0 or more than the Extra. That is the same rule
+ * that settles an ended Extra, so the line and the "ended, $X unspent" figure agree.
+ */
+export type ExtraOwnPace = {
+  /** Spend counted to the Extra so far. */
+  spent: number;
+  /** The Extra's plan to `through`. */
+  expected: number;
+  /** (spent − expected) / expected; null before it starts. */
+  variance: number | null;
+  /** Where the Extra lands by its last day at the channel's recent pace. */
+  forecast: number;
+  status: PaceStatus;
+  criticalBecause: "spend" | "forecast" | null;
+  /** Days of the Extra after `through`. */
+  daysLeft: number;
+  /** On top of the normal budget, per day, to spend the rest of the Extra by its last day. */
+  perDayNeeded: number | null;
+  /** Not started yet (the figures haven't reached its first day). */
+  upcoming: boolean;
+  /** One point per day of the Extra: cumulative plan, spend (to `through`) and forecast (from `through`). */
+  points: PlanPoint[];
 };
 
 export type PacingInput = {
@@ -205,10 +234,11 @@ export function pace(input: PacingInput): Pacing {
     const own = period.filter((d) => d >= x.start && d <= x.end);
     const ended = !!through && through >= x.end;
     const plannedToDate = through ? Math.min(x.amount, cents(own.filter((d) => d <= through).reduce((s, d) => s + extraDay(x, d), 0))) : 0;
-    if (!ended) return { id: x.id ?? null, start: x.start, end: x.end, amount: cents(x.amount), plannedToDate, ended, spent: null, unspent: null };
+    const own0 = null as unknown as ExtraOwnPace; // filled in once the channel's forecast rate is known
+    if (!ended) return { id: x.id ?? null, start: x.start, end: x.end, amount: cents(x.amount), plannedToDate, ended, spent: null, unspent: null, own: own0 };
     const above = own.reduce((s, d) => s + spendOn(d) - baseDay(d) - extrasDay(d, x), 0);
     const spent = cents(Math.min(x.amount, Math.max(0, above)));
-    return { id: x.id ?? null, start: x.start, end: x.end, amount: cents(x.amount), plannedToDate, ended, spent, unspent: cents(x.amount - spent) };
+    return { id: x.id ?? null, start: x.start, end: x.end, amount: cents(x.amount), plannedToDate, ended, spent, unspent: cents(x.amount - spent), own: own0 };
   });
   const effDay = (d: string) =>
     baseDay(d) + extrasIn.reduce((s, x, i) => s + extraDay(x, d) * (extras[i].ended ? (extras[i].spent ?? 0) / x.amount : 1), 0);
@@ -243,6 +273,40 @@ export function pace(input: PacingInput): Pacing {
       ? rate * period.filter((x) => through !== null && x > through && x <= to).reduce((s, x) => s + effDay(x), 0)
       : perDayNowRaw * period.filter((x) => through !== null && x > through && x <= to && hasPlan(x)).length;
   const forecast = through ? cents(spent + ahead(input.periodEnd)) : cents(spent);
+
+  // Each Extra paced in its own right: its share of spend (above the rest of the plan), against its own plan.
+  extrasIn.forEach((x, i) => {
+    const own = period.filter((d) => d >= x.start && d <= x.end);
+    const planTo = (d: string) => Math.min(x.amount, own.filter((y) => y <= d).reduce((s, y) => s + extraDay(x, y), 0));
+    const spentOwnTo = (d: string) => cents(Math.min(x.amount, Math.max(0, own.filter((y) => y <= d).reduce((s, y) => s + spendOn(y) - baseDay(y) - extrasDay(y, x), 0))));
+    const upcoming = !through || through < x.start;
+    const ownThrough = upcoming ? null : through! > x.end ? x.end : through!;
+    const ownSpent = ownThrough ? spentOwnTo(ownThrough) : 0;
+    const expectedOwn = ownThrough ? planTo(ownThrough) : 0;
+    const r = flightAware ? rate : 1;
+    const aheadOwn = (to: string) => r * own.filter((d) => ownThrough !== null && d > ownThrough && d <= to).reduce((s, d) => s + extraDay(x, d), 0);
+    const ownForecast = upcoming ? cents(x.amount) : cents(Math.min(x.amount, ownSpent + aheadOwn(x.end)));
+    const variance = expectedOwn > 0 ? (ownSpent - expectedOwn) / expectedOwn : null;
+    const { status, because } = upcoming ? { status: "on_track" as const, because: null } : statusFor(variance, x.amount > 0 ? ownForecast / x.amount : null, t);
+    const daysLeftOwn = own.filter((d) => !ownThrough || d > ownThrough).length;
+    extras[i].own = {
+      spent: ownSpent,
+      expected: cents(expectedOwn),
+      variance,
+      forecast: ownForecast,
+      status,
+      criticalBecause: because,
+      daysLeft: daysLeftOwn,
+      perDayNeeded: daysLeftOwn > 0 ? cents(Math.max(0, x.amount - ownSpent) / daysLeftOwn) : null,
+      upcoming,
+      points: own.map((d) => ({
+        date: d,
+        plan: cents(planTo(d)),
+        spent: ownThrough && d <= ownThrough ? spentOwnTo(d) : null,
+        forecast: ownThrough && d >= ownThrough && ownThrough < x.end ? cents(Math.min(x.amount, ownSpent + aheadOwn(d))) : null,
+      })),
+    };
+  });
   const forecastRatio = budget > 0 && through ? forecast / budget : null;
   const { status, because } = through ? statusFor(variance, forecastRatio, t) : { status: "on_track" as const, because: null };
 

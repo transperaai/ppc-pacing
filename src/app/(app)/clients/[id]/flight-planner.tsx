@@ -14,6 +14,7 @@ import {
   Input,
   MoneyInput,
   Notice,
+  Pill,
   ProgressBar,
   Tag,
   Textarea,
@@ -21,8 +22,8 @@ import {
   type Channel as IconChannel,
 } from "@/components/ui";
 import { extraDates, extraProblem, moneyCents, moneyWhole, parseAmount, type ExtraInput } from "@/lib/flights";
-import { pace, type PacingInput } from "@/lib/pacing";
-import { paceWords } from "@/lib/pacing-view";
+import { pace, type ExtraOwnPace, type PacingInput } from "@/lib/pacing";
+import { PACE_TONE, paceWords } from "@/lib/pacing-view";
 import styles from "./client.module.css";
 
 export type PlannerExtra = { id: string; name: string; amount: number; start: string; end: string; reason: string; ended: boolean; spent: number | null; unspent: number | null };
@@ -557,7 +558,7 @@ export function FlightPlanner({
                     normal={{ amount: ch.normalBudget, planned: preview.next.normalExpected, dates: ch.spread }}
                     extras={proposed.map((x) => {
                       const e = preview.next.extras.find((p) => p.id === x.id);
-                      return { ...x, plannedToDate: e?.plannedToDate ?? 0 };
+                      return { ...x, plannedToDate: e?.plannedToDate ?? 0, own: e?.own };
                     })}
                     total={{ spent: preview.next.spent, budget: preview.next.budget, expected: preview.next.expected }}
                   />
@@ -574,7 +575,7 @@ export function FlightPlanner({
                       <PlanParts
                         stacked
                         normal={{ amount: ch.normalBudget, planned: p.normalExpected, dates: ch.spread }}
-                        extras={ch.extras.map((x) => ({ ...x, plannedToDate: p.extras.find((e) => e.id === x.id)?.plannedToDate ?? 0 }))}
+                        extras={ch.extras.map((x) => { const e = p.extras.find((y) => y.id === x.id); return { ...x, plannedToDate: e?.plannedToDate ?? 0, own: e?.own }; })}
                         total={{ spent: p.spent, budget: p.budget, expected: p.expected }}
                       />
                     );
@@ -597,6 +598,9 @@ export function FlightPlanner({
  * Spend is only ever shown combined, so each part's bar is how much of it is planned by today;
  * an ended Extra shows what it spent (combined) and what was left, greyed.
  */
+/** "On track", "Under −12%": an Extra's own pace in words. */
+export const ownWords = (o: ExtraOwnPace, amount: number) => paceWords({ status: o.status, variance: o.variance, criticalBecause: o.criticalBecause, forecast: o.forecast, budget: amount });
+
 export function PlanParts({
   normal,
   extras,
@@ -605,7 +609,8 @@ export function PlanParts({
   stacked = false,
 }: {
   normal: { amount: number; planned: number; dates: string };
-  extras: (PlannerExtra & { plannedToDate: number })[];
+  /** Each Extra with its planned-to-date and, from the engine, its own pacing (Austin, 17 Dec). */
+  extras: (PlannerExtra & { plannedToDate: number; own?: ExtraOwnPace })[];
   total: { spent: number; budget: number; expected: number };
   status?: "critical" | "over" | "under" | "on-track" | "neutral";
   /** Name and figure on one line with the bar below, for a narrow card. */
@@ -649,6 +654,15 @@ export function PlanParts({
             {x.ended ? `${x.name} · ended` : `Extra · ${x.name}`}
             {!x.ended && <span className={styles.muted}>{extraDates(x.start, x.end)}</span>}
           </span>
+          {x.own && !x.ended && !x.own.upcoming ? (
+            <ProgressBar
+              value={x.own.spent}
+              max={x.amount || 1}
+              plan={x.own.expected}
+              status={PACE_TONE[x.own.status]}
+              label={`Extra ${x.name}: ${moneyWhole(x.own.spent)} spent of ${moneyWhole(x.amount)}, plan for today ${moneyWhole(x.own.expected)}, ${ownWords(x.own, x.amount)}`}
+            />
+          ) : (
           <ProgressBar
             value={x.ended ? (x.spent ?? 0) : x.plannedToDate}
             max={x.amount || 1}
@@ -656,18 +670,25 @@ export function PlanParts({
             label={
               x.ended
                 ? `${x.name} ended: ${moneyCents(x.spent ?? 0)} spent of ${moneyWhole(x.amount)}, combined`
-                : `Extra ${x.name}: ${moneyWhole(x.plannedToDate)} planned by today of ${moneyWhole(x.amount)}`
+                : `Extra ${x.name}: starts ${extraDates(x.start, x.end)}, ${moneyWhole(x.amount)}`
             }
           />
+          )}
           <span className={styles.partRight}>
             {x.ended ? (
               <>
                 {moneyCents(x.spent ?? 0)} of {k(x.amount)}
                 <span className={styles.partNote}>{moneyCents(x.unspent ?? 0)} unspent</span>
               </>
+            ) : x.own && !x.own.upcoming ? (
+              <>
+                <strong>{moneyWhole(x.own.spent)}</strong> of {k(x.amount)}
+                <Pill status={PACE_TONE[x.own.status]}>{ownWords(x.own, x.amount)}</Pill>
+                {x.own.perDayNeeded !== null && <span className={styles.partNote}>needs ~{moneyWhole(x.own.perDayNeeded)}/day on top</span>}
+              </>
             ) : (
               <>
-                {moneyWhole(x.plannedToDate)} planned of {k(x.amount)}
+                {x.own?.upcoming ? "Starts soon · " : ""}{moneyWhole(x.plannedToDate)} planned of {k(x.amount)}
               </>
             )}
           </span>

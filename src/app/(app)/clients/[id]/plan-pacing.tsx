@@ -15,7 +15,7 @@ import type { ClientPacing } from "@/server/pacing";
 import type { KpiChipView } from "@/lib/kpi-view";
 import { loadToday } from "@/server/windsor/daily-load";
 import styles from "./client.module.css";
-import { PlanParts, type PlannerChannel } from "./flight-planner";
+import { PlanParts, ownWords, type PlannerChannel } from "./flight-planner";
 import { extraDates, moneyWhole } from "@/lib/flights";
 
 const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
@@ -180,7 +180,7 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
                     {parts && p ? (
                       <PlanParts
                         normal={{ amount: parts.normalBudget, planned: p.normalExpected, dates: parts.spread }}
-                        extras={parts.extras.map((x) => ({ ...x, plannedToDate: p.extras.find((e) => e.id === x.id)?.plannedToDate ?? 0 }))}
+                        extras={parts.extras.map((x) => { const e = p.extras.find((y) => y.id === x.id); return { ...x, plannedToDate: e?.plannedToDate ?? 0, own: e?.own }; })}
                         total={{ spent: p.spent, budget: p.budget, expected: p.expected }}
                         status={cp!.tone === "brand" ? "neutral" : cp!.tone}
                       />
@@ -275,20 +275,27 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
               const off = tp.offPaceSince;
               const tchange = changes.filter((c) => c.dealId === trendDeal.deal.id).at(-1);
               const through = tp.points.filter((x) => x.spent !== null).at(-1)?.date ?? "";
-              const extras = (planner.find((x) => x.dealId === trendDeal.deal.id)?.extras ?? []).map((x) => ({
-                start: x.start,
-                end: x.end,
-                ended: x.ended,
-                name: x.name,
-                detail: `Extra: ${x.name}, +${moneyWhole(x.amount)}, ${extraDates(x.start, x.end)}${x.ended ? `, ended with ${moneyCents(x.unspent ?? 0)} unspent` : ""}. ${x.reason}`,
-              }));
+              const extras = (planner.find((x) => x.dealId === trendDeal.deal.id)?.extras ?? []).map((x) => {
+                const o = tp.extras.find((e) => e.id === x.id)?.own;
+                const pace = o && !o.upcoming && !x.ended ? ownWords(o, x.amount) : undefined;
+                const now = o && !o.upcoming && !x.ended ? ` ${pace}: ${moneyWhole(o.spent)} spent of ${moneyWhole(o.expected)} planned so far, forecast ${moneyWhole(o.forecast)}${o.perDayNeeded !== null ? `, needs ~${moneyWhole(o.perDayNeeded)}/day on top of normal` : ""}.` : o?.upcoming && !x.ended ? " Not started yet." : "";
+                return {
+                  start: x.start,
+                  end: x.end,
+                  ended: x.ended,
+                  name: x.name,
+                  points: o?.points,
+                  pace,
+                  detail: `Extra: ${x.name}, +${moneyWhole(x.amount)}, ${extraDates(x.start, x.end)}${x.ended ? `, ended with ${moneyCents(x.unspent ?? 0)} unspent` : ""}.${now} ${x.reason}`,
+                };
+              });
               return (
                 <>
                   <div className={styles.trendHead}>
                     <h3 className={styles.finding}>{finding}</h3>
                     <Pill status={trendDeal.pace.tone}>{trendDeal.pace.label}</Pill>
                     <span className={styles.spacer} />
-                    <TrendLegend status={trendDeal.pace.tone} extras={extras.length > 0} />
+                    <TrendLegend status={trendDeal.pace.tone} extras={extras.length > 0} extraLines={extras.some((x) => x.points?.some((p) => p.spent !== null))} />
                   </div>
                   <TrendChart
                     points={tp.points}

@@ -232,14 +232,21 @@ export function DesignKit() {
           <StatusDot status="over" /> Over <StatusDot status="critical" /> Critical <StatusDot status="under" /> Under <StatusDot status="on-track" /> On track
           <span className={styles.muted}>Status dots beside a word (status tabs, trend tabs), never alone.</span>
         </div>
-        <TrendLegend status="over" extras />
+        <TrendLegend status="over" extras extraLines />
         <TrendChart
           label="Meta (sample): plan, spend and forecast for December"
           budget={4000}
           today="2026-12-09"
           status="over"
           markers={[{ date: "2026-12-04", on: "spent", label: "Went over pace · 4 Dec" }]}
-          extras={[{ start: "2026-12-10", end: "2026-12-19", name: "Boxing Day push", detail: "Extra: Boxing Day push, +$2,000, 10–19 Dec. Agreed with the client on 9 Dec" }]}
+          extras={[{
+            start: "2026-12-10",
+            end: "2026-12-19",
+            name: "Boxing Day push",
+            pace: "Under −25%",
+            detail: "Extra: Boxing Day push, +$2,000, 10–19 Dec. Agreed with the client on 9 Dec",
+            points: Array.from({ length: 10 }, (_, i) => ({ date: `2026-12-${String(10 + i).padStart(2, "0")}`, plan: 200 * (i + 1), spent: i < 5 ? 150 * (i + 1) : null, forecast: i >= 4 ? 750 + 150 * (i - 4) : null })),
+          }]}
           points={Array.from({ length: 31 }, (_, i) => {
             const d = `2026-12-${String(i + 1).padStart(2, "0")}`;
             const plan = Math.round((4000 * (i + 1) / 31) * 100) / 100;

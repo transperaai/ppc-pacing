@@ -67,6 +67,36 @@ describe("AC-05 · flights: the worked calculations match to the cent", () => {
     expect(p.points.at(-1)!.plan).toBe(7700);
   });
 
+  it("an Extra is paced on its own: its spend is the spend above the rest of the plan on its dates, against its own plan (Austin, 17 Dec)", () => {
+    // Normal spend on plan, plus $150 a day on top for 10–14 Dec where the Extra plans $200 a day.
+    const spend = { ...evenly("2026-12-01", "2026-12-09", 6000 / 31), ...evenly("2026-12-10", "2026-12-14", 6000 / 31 + 150) };
+    const p = pace({ ...DEC, spend, through: "2026-12-14", extras: [BOXING] });
+    const o = p.extras[0].own;
+    expect(o.upcoming).toBe(false);
+    expect(o.spent).toBe(750);
+    expect(o.expected).toBe(1000);
+    expect(o.variance).toBeCloseTo(-0.25, 5);
+    expect(o.status).not.toBe("on_track");
+    expect(o.daysLeft).toBe(5);
+    expect(o.perDayNeeded).toBe(250); // (2,000 − 750) ÷ 5
+    expect(o.forecast).toBeGreaterThan(750);
+    expect(o.forecast).toBeLessThanOrEqual(2000);
+    // One point a day of the Extra: spend to 14 Dec, forecast from 14 Dec.
+    expect(o.points.map((x) => x.date)).toEqual(["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"]);
+    expect(o.points[4]).toMatchObject({ plan: 1000, spent: 750 });
+    expect(o.points[9]).toMatchObject({ plan: 2000, spent: null, forecast: o.forecast });
+  });
+
+  it("an Extra not started yet is on track with nothing spent; an ended one's own spend matches what it settled at", () => {
+    const before = pace({ ...DEC, spend: evenly("2026-12-01", "2026-12-09", 190), through: "2026-12-09", extras: [BOXING] }).extras[0].own;
+    expect(before).toMatchObject({ upcoming: true, spent: 0, status: "on_track", variance: null });
+    expect(before.points.every((x) => x.spent === null)).toBe(true);
+    const spend = { ...evenly("2026-12-01", "2026-12-09", 6000 / 31), ...evenly("2026-12-10", "2026-12-19", 363.548387) };
+    const e = pace({ ...DEC, spend, through: "2026-12-20", extras: [BOXING] }).extras[0];
+    expect(e.own.spent).toBe(e.spent);
+    expect(e.own.points.at(-1)!.spent).toBe(1700);
+  });
+
   it("a fully spent Extra says so", () => {
     expect(extraEndedLine("Launch", 0)).toBe("Extra 'Launch' ended, fully spent");
   });
