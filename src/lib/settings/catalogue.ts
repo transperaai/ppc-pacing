@@ -7,13 +7,13 @@ import { z } from "zod";
 export const SCOPES = ["global", "size_band", "client", "client_channel"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-type Kind = "percent" | "count" | "domains" | "onOff";
+type Kind = "percent" | "count" | "dollars" | "domains" | "onOff";
 
 export type SettingDef = {
   key: string;
   label: string;
   help: string;
-  section: "Pacing thresholds" | "KPI alerts" | "Sign-in" | "HubSpot" | "Budget changes" | "Protections and system";
+  section: "Pacing thresholds" | "Budget suggestions" | "KPI alerts" | "Sign-in" | "HubSpot" | "Budget changes" | "Protections and system";
   kind: Kind;
   default: SettingValue;
   scopes: readonly Scope[];
@@ -125,6 +125,15 @@ export const CATALOGUE: readonly SettingDef[] = [
     scopes: ["global", "client_channel"],
   },
   {
+    key: "suggestions.roundTo",
+    label: "Round suggestions to the nearest",
+    help: "Suggested daily budgets on the Campaigns tab are rounded to this many dollars, so they're numbers you'd type into the platform.",
+    section: "Budget suggestions",
+    kind: "dollars",
+    default: 5,
+    scopes: ["global", "client_channel"],
+  },
+  {
     key: "signIn.allowedDomains",
     label: "Who can sign in without an invite",
     help: "Google Workspace domains whose staff get in as Viewers. Anyone else needs an invite on Team.",
@@ -180,6 +189,7 @@ export const CATALOGUE: readonly SettingDef[] = [
   },
 ];
 
+export const ROUND_TO_KEY = "suggestions.roundTo";
 export const WINDSOR_WRITE_ACTIONS_KEY = "system.windsorWriteActions";
 
 export const TEST_MODE_KEY = "system.testMode";
@@ -196,6 +206,7 @@ export function settingDef(key: string): SettingDef | undefined {
 const valueSchemas: Record<Kind, z.ZodType<SettingValue>> = {
   percent: z.number().finite().min(-100).max(1000),
   count: z.number({ error: "Enter a whole number, like 2." }).int("Enter a whole number, like 2.").min(1, "Use 1 or more.").max(1_000_000),
+  dollars: z.number({ error: "Enter a dollar amount, like 5." }).finite().min(1, "Use at least $1.").max(1000, "Use $1,000 or less."),
   domains: z
     .array(
       z
@@ -224,6 +235,7 @@ export function formatValue(def: SettingDef | undefined, value: unknown): string
     return `${value > 0 ? "+" : "−"}${Math.abs(value)}%`;
   }
   if (def.kind === "count" && typeof value === "number") return value.toLocaleString("en-AU");
+  if (def.kind === "dollars" && typeof value === "number") return `$${value.toLocaleString("en-AU")}`;
   if (def.kind === "domains" && Array.isArray(value)) return value.join(", ");
   if (def.kind === "onOff" && typeof value === "boolean") return value ? "On" : "Off";
   return String(value);

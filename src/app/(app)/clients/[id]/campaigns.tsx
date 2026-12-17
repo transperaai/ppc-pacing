@@ -1,11 +1,14 @@
-import { ChevronRight, Folder } from "lucide-react";
-import { Card, ChannelIcon, LinkTabs, Notice, Pending, Pill, ProgressBar, Tag } from "@/components/ui";
+import { AlertTriangle, ArrowRight, CheckCircle2, ChevronRight, Folder } from "lucide-react";
+import { Card, ChannelIcon, LinkTabs, Notice, Pill, ProgressBar, StatusDot, Tag, type Status } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
 import { LEVEL_NAMES, isProfiled, type ProfiledChannel } from "@/lib/windsor";
-import { addDays, channelDailyBudget, feedLabel, suggestionsAvailable } from "@/lib/windsor-load";
+import { addDays, feedLabel } from "@/lib/windsor-load";
+import { verdict, type BudgetHolder, type HolderSuggestion, type Suggestions } from "@/lib/suggestions";
 import type { Deps, StoredMetric } from "@/server/deps";
+import type { ClientPacing } from "@/server/pacing";
+import { channelSuggestions } from "@/server/suggestions";
 import { LOADED_CHANNELS, loadToday } from "@/server/windsor/daily-load";
 import { budgetText, freq, LAST_COLUMN, perDayText, status, TYPE } from "./ad-figures";
 import { ExpandAll } from "./expand-all";
@@ -26,9 +29,49 @@ const PLATFORM: Record<ProfiledChannel, string> = {
   chatgpt: "ChatGPT Ads Manager",
 };
 const NOT_AVAILABLE = "Not available for this channel";
-const SOON_NEEDED = "The spend per day this channel needs to land on plan comes with tickets #9 and #19";
-const SOON_SUGGEST = "Suggested daily budgets come with ticket #19 (budget suggestions and Campaigns tab)";
 const LIVE = new Set(["Enabled", "Active"]);
+/** Whole dollars when there are no cents ("$450"), cents when there are ("$529.41"). */
+const dollars = (n: number) => money(n, Math.round(n * 100) % 100 !== 0);
+const perDay = (n: number) => `${dollars(n)}/day`;
+const signed = (n: number) => `${n > 0 ? "+" : "−"}${dollars(Math.abs(n))} a day`;
+
+/** The prototype's Suggested daily figure: "$60 → $50/day, −$10 a day", or a lifetime budget's "$X/day to finish lifetime". */
+function SuggestedDaily({ s }: { s: HolderSuggestion }) {
+  if (s.lifetime) {
+    return (
+      <>
+        <strong>{perDay(s.suggested)}</strong>
+        <span className={styles.figLabel} title={`${money(s.lifetime.remaining, true)} left over ${s.lifetime.daysLeft} day${s.lifetime.daysLeft === 1 ? "" : "s"}`}>to finish lifetime</span>
+      </>
+    );
+  }
+  const cur = s.holder.amount;
+  const big = cur > 0 && Math.abs(s.change) / cur > 0.1;
+  return (
+    <>
+      <strong>
+        {big && <span className={styles.from}>{dollars(cur)}<ArrowRight size={14} aria-label="to" /></span>}
+        {perDay(s.suggested)}
+      </strong>
+      <span className={s.change > 0 ? styles.up : s.change < 0 ? styles.down : styles.figLabel}>{s.change === 0 ? "No change" : signed(s.change)}</span>
+    </>
+  );
+}
+
+/** Why a channel has no suggestions, in plain words. */
+function heldBack(s: Extract<Suggestions, { available: false }>, label: string, pace: ClientPacing["channels"][number]["pace"] | null, names: { ad_group: string }): string {
+  if (s.why === "lifetime_no_end") {
+    const who = s.unknownFlights.map((h) => `"${h.name}"`).join(", ");
+    return `${who} ${s.unknownFlights.length === 1 ? "has a lifetime budget" : "have lifetime budgets"}, and ${label} doesn't report when ${s.unknownFlights.length === 1 ? "it ends" : "they end"}, so ${s.unknownFlights.length === 1 ? "its" : "their"} share per day can't be worked out. Suggestions are held back rather than guessed.`;
+  }
+  if (s.why === "none_active") return `None of the budgets set in ${label} are running, so there's nothing to adjust.`;
+  if (pace?.kind === "no_data") return "These figures are out of date, so there are no suggestions until the next good load.";
+  if (pace?.kind === "no_budget") return "There's no budget in HubSpot for this channel, so there's nothing to land on.";
+  if (pace?.pacing && pace.pacing.daysLeft === 0) return "No budgeted days are left this month, so there's nothing to spread.";
+  return `No suggestions for this channel yet: pacing has no daily figure to aim for. Budgets set on each ${names.ad_group.toLowerCase()} still show below.`;
+}
+
+const VERDICT_TONE: Record<"about_right" | "too_high" | "too_low", Status> = { about_right: "on-track", too_high: "over", too_low: "under" };
 
 type Totals = { spend: number; impressions: number; clicks: number; conversions: number; value: number };
 const totals = (rows: StoredMetric[]): Totals => ({
@@ -40,16 +83,18 @@ const totals = (rows: StoredMetric[]): Totals => ({
 });
 
 /** The prototype's metric chips under a campaign: CPA first, then conversions, CTR, clicks and impressions, plus the platform's own last figure. */
-function Chips({ t, extra }: { t: Totals; extra?: { label: string; value: string } }) {
+function Chips({ t, extra, short }: { t: Totals; extra?: { label: string; value: string }; short?: boolean }) {
   return (
     <span className={styles.chips}>
       <span className={`${styles.chip} ${styles.chipMain}`}>CPA <strong>{t.conversions > 0 ? money(t.spend / t.conversions, true) : "—"}</strong></span>
       <span className={styles.chip}>Conv. <strong>{num(t.conversions)}</strong></span>
       <span className={styles.chip}>CTR <strong>{t.impressions > 0 ? `${((t.clicks / t.impressions) * 100).toFixed(2)}%` : "—"}</strong></span>
+      {!short && <>
       <span className={styles.chip}>Clicks <strong>{num(t.clicks)}</strong></span>
       <span className={styles.chip}>Impr. <strong>{num(t.impressions)}</strong></span>
       {t.value > 0 && <span className={styles.chip}>Conv. value <strong>{money(t.value, true)}</strong></span>}
       {extra && <span className={styles.chip}>{extra.label} <strong>{extra.value}</strong></span>}
+      </>}
     </span>
   );
 }
@@ -58,10 +103,11 @@ function Chips({ t, extra }: { t: Totals; extra?: { label: string; value: string
  * The prototype's Campaigns tab: one channel at a time (a tab per channel), its daily budgets
  * against what it needs, then a card per campaign with spend this month, the budget set in
  * the platform, the suggested daily budget and its figures, folding open to its ad groups or
- * ad sets. Spend, budgets and figures come from the Windsor load; the needed and suggested
- * budgets are placeholders until tickets #9 and #19.
+ * ad sets and their ads. Spend, budgets and figures come from the Windsor load; the needed
+ * and suggested daily budgets from the pacing engine and ticket #19's suggestions. Read only:
+ * staff make the changes in the ad platform.
  */
-export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; client: Client; deals: ChannelDeal[]; channel?: string }) {
+export async function Campaigns({ deps, client, deals, channel, pacing }: { deps: Deps; client: Client; deals: ChannelDeal[]; channel?: string; pacing: ClientPacing | null }) {
   const today = await loadToday(deps);
   const monthStart = `${addDays(today, -1).slice(0, 8)}01`;
   const [feeds, rows, links] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, monthStart), deps.linkedAccounts.list()]);
@@ -74,13 +120,21 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
   const fl = feedLabel(feed, deps.now());
   const own = rows.filter((r) => r.dealId === deal.id);
   const loaded = isProfiled(ch) && LOADED_CHANNELS.includes(ch as ProfiledChannel);
+  const paceOf = (dealId: string) => pacing?.channels.find((x) => x.deal.id === dealId)?.pace ?? null;
+  const pace = paceOf(deal.id);
 
   const tabs = (
     <LinkTabs
       label="Channel"
       tabs={lines.map((d) => ({
         href: `/clients/${client.id}?tab=campaigns&ch=${d.channel}`,
-        label: <><ChannelIcon channel={CHANNEL_ICON[d.channel!]} size={16} label={CHANNEL_LABELS[d.channel!]} />{CHANNEL_LABELS[d.channel!]}</>,
+        label: (
+          <>
+            <ChannelIcon channel={CHANNEL_ICON[d.channel!]} size={16} label={CHANNEL_LABELS[d.channel!]} />
+            {CHANNEL_LABELS[d.channel!]}
+            {paceOf(d.id) && <span title={paceOf(d.id)!.label}><StatusDot status={paceOf(d.id)!.tone} /></span>}
+          </>
+        ),
         current: d.id === deal.id,
       }))}
     />
@@ -109,13 +163,21 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
   const newest = camps.map((r) => r.date).sort().at(-1)!;
   const onNewest = own.filter((r) => r.date === newest);
   const loadedAt = camps.map((r) => r.loadedAt).sort().at(-1) ?? null;
-  const active = channelDailyBudget(onNewest);
+  const { suggestions: sg } = await channelSuggestions(deps, { client, deal, pace, rows: own });
+  const ok = sg.available ? sg : null;
+  const holderOf = (r: StoredMetric): BudgetHolder | undefined =>
+    sg.holders.find((h) => (h.kind === "shared" ? h.entityId === r.entityId && r.level === "campaign" : h.key === `${r.accountId}:${r.entityId}` && h.level === r.level));
+  const sharedWith = (r: StoredMetric) => (r.level === "campaign" && r.sharedBudgetId && !holderOf(r) ? sg.holders.find((h) => h.kind === "shared" && h.sharedId === r.sharedBudgetId) : undefined);
   const latest = onNewest.filter((r) => r.level === "campaign");
   const mtdOf = (level: string, id: string) => own.filter((r) => r.level === level && r.entityId === id);
   const channelSpend = sum(camps.map((r) => r.spend));
-  const list = latest.map((c) => ({ c, t: totals(mtdOf("campaign", c.entityId)) })).sort((a, b) => b.t.spend - a.t.spend);
+  /** The suggested change inside a campaign, all its budgets added (for "biggest suggested change first"). */
+  const changeIn = (c: StoredMetric) =>
+    ok ? Object.values(ok.byKey).filter((x) => x.holder.campaignId === c.campaignId && x.holder.key.startsWith(`${c.accountId}:`)).reduce((t, x) => t + Math.abs(x.change), 0) : 0;
+  const list = latest.map((c) => ({ c, t: totals(mtdOf("campaign", c.entityId)), change: changeIn(c) })).sort((a, b) => b.change - a.change || b.t.spend - a.t.spend);
   const top = Math.max(...list.map((x) => x.t.spend), 1);
-  const groupsOf = (campaignId: string | null) => onNewest.filter((g) => g.level === "ad_group" && g.campaignId === campaignId).map((g) => ({ g, t: totals(mtdOf("ad_group", g.entityId)) })).sort((a, b) => b.t.spend - a.t.spend);
+  const groupsOf = (c: StoredMetric) => onNewest.filter((g) => g.level === "ad_group" && g.accountId === c.accountId && g.campaignId === c.campaignId).map((g) => ({ g, t: totals(mtdOf("ad_group", g.entityId)) })).sort((a, b) => b.t.spend - a.t.spend);
+  const adsOf = (g: StoredMetric) => onNewest.filter((a) => a.level === "ad" && a.accountId === g.accountId && a.adGroupId === g.adGroupId).map((a) => ({ a, t: totals(mtdOf("ad", a.entityId)) })).sort((x, y) => y.t.spend - x.t.spend);
   const lastFigure = (r: StoredMetric) =>
     LAST_COLUMN[pch] === "none" ? undefined : LAST_COLUMN[pch] === "lost" ? (r.budgetLostImpressionShare !== null ? { label: "Lost to budget", value: `${(r.budgetLostImpressionShare * 100).toFixed(1)}%` } : undefined) : r.frequency !== null ? { label: "Frequency", value: freq(r.frequency) } : undefined;
   const where = (c: StoredMetric) => {
@@ -127,8 +189,20 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
   };
   const yest = totals(onNewest.filter((r) => r.level === "campaign"));
   // Ticket #7: with no budget set in the platform (ChatGPT ads with no spend limit), pacing uses the HubSpot budget and suggestions are off.
-  const canSuggest = suggestionsAvailable(onNewest);
-  const suggested = canSuggest ? <Pending title={SOON_SUGGEST}>Suggested</Pending> : <span className={styles.muted}>{NOT_AVAILABLE}</span>;
+  const canSuggest = !(!sg.available && sg.why === "no_budget_field");
+  /** The Suggested daily cell for a row that holds a budget. */
+  const suggestedFor = (r: StoredMetric) => {
+    if (!canSuggest) return <span className={styles.muted}>{NOT_AVAILABLE}</span>;
+    const h = holderOf(r);
+    if (!h) return null;
+    if (!h.active) return <span className={styles.muted}>Not running, so not counted</span>;
+    const x = ok?.byKey[h.key];
+    return x ? <SuggestedDaily s={x} /> : <span className={styles.muted}>Held back</span>;
+  };
+  const budgetType = (r: StoredMetric) => (holderOf(r)?.kind === "shared" ? "Daily" : r.dailyBudget !== null ? "Daily" : r.lifetimeBudget !== null ? "Lifetime" : "");
+  const v = ok ? verdict(ok) : null;
+  const tone: Status = v ? (v.kind !== "about_right" && pace?.tone === "critical" ? "critical" : VERDICT_TONE[v.kind]) : "neutral";
+  const diff = ok && ok.currentTotal > 0 ? Math.abs(ok.needed / ok.currentTotal - 1) : 0;
 
   return (
     <>
@@ -143,17 +217,39 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
         </Notice>
       )}
 
-      {canSuggest ? (
+      {ok && v ? (
         <Card title={`${label} daily budgets`} description={`Do the budgets set in ${label} add up to what this channel needs per day to land on plan?`}>
-          <div className={styles.budgetHead}>
-            <Pending title={SOON_NEEDED}>Too high / too low, and by how much</Pending>
+          <div className={styles.verdict} data-tone={tone}>
+            {v.kind === "about_right" ? <CheckCircle2 size={18} aria-hidden="true" /> : <AlertTriangle size={18} aria-hidden="true" />}
+            <strong>
+              {v.kind === "about_right"
+                ? "Budgets are about right. Keep the campaigns below as they are."
+                : v.kind === "too_high"
+                  ? `Budgets are ${perDay(v.by)} too high. Lower the campaigns below.`
+                  : `Budgets are ${perDay(v.by)} too low. Raise the campaigns below.`}
+            </strong>
+            {pace && <Pill status={pace.tone}>{pace.label}</Pill>}
           </div>
           <p className={styles.budgetLine}>
-            To land on plan this channel needs about <Pending title={SOON_NEEDED}>$/day</Pending>. Active daily budgets total <strong>{active.daily > 0 ? `${money(active.daily, true)}/day` : "—"}</strong>
-            {active.lifetimeCount ? `, plus ${active.lifetimeCount} lifetime budget${active.lifetimeCount === 1 ? "" : "s"}` : ""}.
+            To land on plan this channel needs about <strong>{perDay(ok.needed)}</strong>. Active daily budgets total <strong>{perDay(ok.currentTotal)}</strong>
+            {diff >= 0.005 && <span className={styles.mutedInline}> ({Math.round(diff * 100)}% {ok.needed < ok.currentTotal ? "less" : "more"} than now)</span>}
+            {ok.lifetimeTotal > 0 && <span className={styles.mutedInline}>, including {perDay(ok.lifetimeTotal)} to finish lifetime budgets</span>}.
           </p>
-          <ProgressBar value={active.daily} max={Math.max(active.daily, 1) * 1.1} status="neutral" label={`Active daily budgets ${money(active.daily, true)} a day`} />
-          <p className={styles.muted}>Active daily budgets now <strong>{money(active.daily, true)}/day</strong> · Needed to land on plan <Pending title={SOON_NEEDED}>$/day</Pending></p>
+          <ProgressBar
+            value={ok.currentTotal}
+            max={Math.max(ok.needed, ok.currentTotal) * 1.12 || 1}
+            plan={ok.needed}
+            planLabel={`Needed ${perDay(ok.needed)}`}
+            status={tone}
+            label={`Active daily budgets ${perDay(ok.currentTotal)}, needed ${perDay(ok.needed)}`}
+          />
+          <p className={styles.muted}>
+            Active daily budgets now <strong>{perDay(ok.currentTotal)}</strong> · Needed to land on plan <strong>{perDay(ok.needed)}</strong>
+          </p>
+        </Card>
+      ) : canSuggest && !sg.available ? (
+        <Card title={`${label} daily budgets`} description={`Do the budgets set in ${label} add up to what this channel needs per day to land on plan?`}>
+          <Notice tone="neutral">{heldBack(sg, label, pace, names)}</Notice>
         </Card>
       ) : (
         <Card title={`${label} daily budgets`} description={`No budget or spend limit is set in ${label}, so there are no daily budgets to compare.`}>
@@ -163,7 +259,7 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
         </Card>
       )}
 
-      <Card title="Campaigns" description={`Where ${label} spend is going this month and the budget set for each. Biggest spend first.`}>
+      <Card title="Campaigns" description={ok ? `Where ${label} spend is going and the suggested daily budget for each. Biggest suggested change first.` : `Where ${label} spend is going this month and the budget set for each. Biggest spend first.`}>
         <ExpandAll className={styles.campaignList}>
           <Notice tone="info">Make changes in {PLATFORM[pch]}. This tool is read-only and never edits campaigns or budgets.</Notice>
           {!canSuggest && (
@@ -181,7 +277,11 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
             </Notice>
           )}
           {list.map(({ c, t }) => {
-            const kids = groupsOf(c.campaignId);
+            const kids = groupsOf(c);
+            const pool = sharedWith(c);
+            // Budgets set on each ad set / ad group: the campaign shows only where they live (the prototype's "Set on each ad set").
+            const setLevel = !holderOf(c) && !pool && kids.some((k) => holderOf(k.g));
+            const nAds = kids.reduce((n, k) => n + adsOf(k.g).length, 0);
             const st = status(c.campaignStatus);
             return (
               <div key={c.entityId} className={styles.campaign}>
@@ -193,6 +293,7 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
                       <Pill status={LIVE.has(st) ? "on-track" : "neutral"}>{st}</Pill>
                       {TYPE[c.campaignType ?? ""] && <Tag>{TYPE[c.campaignType ?? ""]}</Tag>}
                       {kids.length > 0 && <Tag>{kids.length} {names.ad_group.toLowerCase()}{kids.length === 1 ? "" : "s"}</Tag>}
+                      {nAds > 0 && <Tag>{nAds} {names.ad.toLowerCase()}{nAds === 1 ? "" : "s"}</Tag>}
                       {c.campaignType === "PERFORMANCE_MAX" && <Tag>No ad groups in Google&apos;s reports</Tag>}
                       {c.campaignType === "UPGRADED_SMART_PLUS" && <Tag>Read as one campaign: TikTok automates its ad groups</Tag>}
                     </span>
@@ -204,13 +305,24 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
                   </div>
                   <div className={styles.figure}>
                     <span className={styles.figLabel}>Budget in platform</span>
-                    <strong>{budgetText(c)}</strong>
-                    <span className={styles.figLabel}>{c.dailyBudget !== null ? "Daily" : c.lifetimeBudget !== null ? "Lifetime" : ""} {where(c)}</span>
-                    {c.dailyBudget === null && perDayText(c) && <span className={styles.figLabel}>{perDayText(c)}</span>}
+                    {setLevel ? (
+                      <span className={styles.figLabel}>Set on each {names.ad_group.toLowerCase()}</span>
+                    ) : pool ? (
+                      <>
+                        <strong>Uses shared budget</strong>
+                        <span className={styles.figLabel}>Shared with &ldquo;{pool.name}&rdquo;</span>
+                      </>
+                    ) : (
+                      <>
+                        {(c.dailyBudget !== null || c.lifetimeBudget !== null || !/^Set on each/.test(where(c))) && <strong>{budgetText(c)}</strong>}
+                        <span className={styles.figLabel}>{budgetType(c)} {where(c)}</span>
+                        {c.dailyBudget === null && perDayText(c) && <span className={styles.figLabel}>{perDayText(c)}</span>}
+                      </>
+                    )}
                   </div>
                   <div className={styles.figure}>
-                    <span className={styles.figLabel}>Suggested daily</span>
-                    {suggested}
+                    {(suggestedFor(c) || !canSuggest) && <span className={styles.figLabel}>Suggested daily</span>}
+                    {suggestedFor(c)}
                   </div>
                 </div>
                 <div className={styles.campaignFoot}>
@@ -228,10 +340,33 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
                             {g.adGroupStatus && <span className={styles.tags}><Pill status={LIVE.has(status(g.adGroupStatus)) ? "on-track" : "neutral"}>{status(g.adGroupStatus)}</Pill></span>}
                           </div>
                           <div className={styles.figure}><span className={styles.figLabel}>Spent this month</span><strong>{money(gt.spend)}</strong></div>
-                          <div className={styles.figure}><span className={styles.figLabel}>Budget in platform</span><strong>{g.dailyBudget !== null || g.lifetimeBudget !== null ? budgetText(g) : "—"}</strong></div>
-                          <div className={styles.figure}><span className={styles.figLabel}>Suggested daily</span>{suggested}</div>
+                          <div className={styles.figure}>
+                            {holderOf(g) && <span className={styles.figLabel}>Budget in platform</span>}
+                            {holderOf(g) && <strong>{budgetText(g)}</strong>}
+                            {holderOf(g) && <span className={styles.figLabel}>{budgetType(g)} {names.ad_group} budget</span>}
+                            {holderOf(g) && g.dailyBudget === null && perDayText(g) && <span className={styles.figLabel}>{perDayText(g)}</span>}
+                          </div>
+                          <div className={styles.figure}>
+                            {(suggestedFor(g) || !canSuggest) && <span className={styles.figLabel}>Suggested daily</span>}
+                            {suggestedFor(g)}
+                          </div>
                         </div>
                         <Chips t={gt} extra={LAST_COLUMN[pch] === "frequency" ? lastFigure(g) : undefined} />
+                        {adsOf(g).length > 0 && (
+                          <details className={styles.kids}>
+                            <summary><ChevronRight size={14} aria-hidden="true" />Show {adsOf(g).length} {names.ad.toLowerCase()}{adsOf(g).length === 1 ? "" : "s"}</summary>
+                            <ul className={styles.ads}>
+                              {adsOf(g).map(({ a, t: at }) => (
+                                <li key={a.entityId} className={styles.ad}>
+                                  <Tag>{names.ad}</Tag>
+                                  <span className={styles.adName}>{a.adName}</span>
+                                  <Chips t={at} short />
+                                  <strong>{money(at.spend)}</strong>
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
                       </div>
                     ))}
                   </details>
@@ -243,10 +378,18 @@ export async function Campaigns({ deps, client, deals, channel }: { deps: Deps; 
             <div className={styles.campaignTop}>
               <strong>{label} total</strong>
               <div className={styles.figure}><span className={styles.figLabel}>Spent this month</span><strong>{money(channelSpend)}</strong></div>
-              <div className={styles.figure}><span className={styles.figLabel}>Active daily budgets</span><strong>{canSuggest ? `${money(active.daily, true)}/day` : "None set"}</strong></div>
-              <div className={styles.figure}><span className={styles.figLabel}>Needed daily</span><Pending title={SOON_NEEDED}>$/day</Pending></div>
+              <div className={styles.figure}>
+                <span className={styles.figLabel}>Active daily budgets</span>
+                <strong>{!canSuggest ? "None set" : sg.currentTotal !== null ? perDay(sg.currentTotal) : "—"}</strong>
+                {ok && ok.lifetimeTotal > 0 && <span className={styles.figLabel}>incl. {perDay(ok.lifetimeTotal)} lifetime</span>}
+              </div>
+              <div className={styles.figure}>
+                <span className={styles.figLabel}>Needed daily</span>
+                <strong>{ok ? perDay(ok.needed) : <span className={styles.muted}>No suggestion</span>}</strong>
+              </div>
             </div>
             <Chips t={totals(camps)} />
+            {ok && <p className={styles.muted}>Active budgets <strong>{perDay(ok.currentTotal)}</strong> vs <strong>{perDay(ok.needed)}</strong> needed</p>}
           </div>
         </ExpandAll>
       </Card>

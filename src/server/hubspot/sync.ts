@@ -12,6 +12,7 @@ import { loadToday } from "../windsor/daily-load";
 import { recordRun } from "../runs/record-run";
 import { readAll, readCompanies } from "./read";
 import { withoutAppValues } from "../budget/edit";
+import { checkMismatches } from "../budget/mismatch";
 
 // The HubSpot sync (F-01, F-04, F-05; AC-04, AC-18). A webhook brings in the changed
 // companies and deals within seconds; the 15-minute check reads everything and catches
@@ -50,7 +51,7 @@ async function ownerNames(deps: Deps, snap: Snapshot, fromOwner: boolean, who: {
 }
 
 /** The Performance Pipeline's stages, as statuses. The deal stage is the status (F-04). */
-async function stages(deps: Deps, who: { actorId?: string | null }) {
+export async function stages(deps: Deps, who: { actorId?: string | null }) {
   const id = await pipelineId(deps);
   const res = await hubspot.getPipeline(deps.outbound, id, who);
   if (res.status !== 200) throw new Error(`HubSpot answered ${res.status} to reading the Performance Pipeline's stages.`);
@@ -84,6 +85,9 @@ export async function applySnapshot(deps: Deps, raw: Snapshot, how: SyncHow, who
   // rest of the new budget from today (F-06's mid-month rule; the 6:00 load has spend to yesterday).
   const changed = budgetChanges(deals, plan.deals, await loadToday(deps));
   if (changed.length) await deps.budgetChanges.record(changed);
+  // Ticket #15 (F-08): a client whose total or channels changed is checked for a Budget mismatch.
+  const touched = [...new Set([...plan.clients.map((c) => c.id), ...plan.deals.map((d) => d.clientId)])];
+  if (touched.length) await checkMismatches(deps, { clientIds: touched });
   return plan;
 }
 

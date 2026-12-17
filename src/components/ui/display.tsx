@@ -22,7 +22,11 @@ const STATUS_CLASS: Record<Status, string> = {
   brand: styles.brand,
 };
 
-/** A short status word on a tint. The dot plus the word mean it never relies on colour alone. */
+/**
+ * A short status word on a tint. The dot plus the word mean it never relies on colour alone.
+ * "critical-strong" is filled with the deeper red, for the one alert that must stand out
+ * among other critical pills (Budget mismatch).
+ */
 export function Pill({ status = "neutral", dot = true, children }: { status?: Status; dot?: boolean; children: ReactNode }) {
   return (
     <span className={cx(styles.pill, STATUS_CLASS[status])}>

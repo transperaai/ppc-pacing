@@ -4,6 +4,7 @@ import { formatVariance, type PaceStatus } from "./pacing";
 import type { ChannelPace } from "./pacing-view";
 import { addDays } from "./windsor-load";
 import { KPIS, kpiOfAlertType } from "./kpis";
+import { ALERT_TYPE_LABELS } from "./budget-check";
 
 // The alerts engine (ticket #10; F-15, F-04; AC-06, AC-18). Plain functions: given one
 // client channel after the morning load, which alerts should be open for it. The server
@@ -59,7 +60,7 @@ export const SEVERITY_LABELS: Record<AlertSeverityKey, string> = { critical: "Cr
 export const alertTypeName = (t: string) => {
   const k = kpiOfAlertType(t);
   if (k) return `KPI alert · ${KPIS[k].name}`;
-  return (ALERT_TYPES as Record<string, { name: string }>)[t]?.name ?? t;
+  return (ALERT_TYPES as Record<string, { name: string }>)[t]?.name ?? ALERT_TYPE_LABELS[t] ?? t;
 };
 
 /** The types the engine raises and closes for a client channel on each load. */
