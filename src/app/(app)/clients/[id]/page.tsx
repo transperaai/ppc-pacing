@@ -7,7 +7,7 @@ import { can } from "@/lib/auth/permissions";
 import { agencyToday, clientView, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, PPC_STATUS_LABELS, REMOVED_REASON_LABELS, SIZE_BAND_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { pageUserWith } from "@/server/page-access";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 import styles from "../clients.module.css";
 import clientStyles from "./client.module.css";
 import { budgetMismatch, RECONCILE_DRIFT } from "@/lib/budget-check";
@@ -131,7 +131,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const { tab: asked, ch, trend, alert: focusRef, scope, only, focus } = await searchParams;
   // Links to one alert sent before alerts had their own tab (Slack, 16-17 Dec) said tab=activity.
   const tab = TABS.find((t) => t.id === (asked === "activity" && focusRef ? "alerts" : asked))?.id ?? "plan";
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const [client, all, deals, links] = await Promise.all([deps.clients.get(id), deps.clients.list(), deps.deals.list(), deps.linkedAccounts.list()]);
   const linked = new Set(links.map((l) => l.dealId));
   if (!client) notFound();
@@ -139,14 +139,28 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const v = clientView(client, deals, today, linked);
   const mergedFrom = all.filter((c) => c.mergedInto === client.id);
   const mergedInto = client.mergedInto ? all.find((c) => c.id === client.mergedInto) : null;
-  const history = await deps.changeLog.list({ clientIds: [client.id, ...mergedFrom.map((c) => c.id)], limit: 100 });
-  const [mtd, openAlerts] = await Promise.all([monthToDate(deps, client.id), deps.alerts.list({ status: ["open", "known"], clientId: client.id })]);
-  const waiting = v.liveLines.filter((d) => lineState(client, d, { today, hasLinkedAccount: linked.has(d.id) }).waitingForData);
+  // Speed (17 Dec): everything below needs only the client, so it is asked for at the same time, not one after another.
   // Ticket #9: the pacing engine's figures for this client (the same ones the board shows).
-  const [world, t] = await Promise.all([pacingWorld(deps, { clientId: client.id }), clientThresholds(deps, client)]);
-  const pacing = world.clients[0] ?? null;
   // Ticket #17: the client's KPI readings (the same ones the board and KPI targets show).
-  const kw = pacing ? await kpiWorld(deps, { world, clientId: client.id }) : null;
+  const worldAndKpis = pacingWorld(deps, { clientId: client.id }).then(async (world) => ({ world, kw: world.clients[0] ? await kpiWorld(deps, { world, clientId: client.id }) : null }));
+  const [history, mtd, openAlerts, { world, kw }, t, ew, failedWrites, [heldHere, scheduledEdits, people]] = await Promise.all([
+    deps.changeLog.list({ clientIds: [client.id, ...mergedFrom.map((c) => c.id)], limit: 100 }),
+    monthToDate(deps, client.id),
+    deps.alerts.list({ status: ["open", "known"], clientId: client.id }),
+    worldAndKpis,
+    clientThresholds(deps, client),
+    // Ticket #13: Edit budget, the split badge and any HubSpot write that failed.
+    v.active ? editWorld(deps, client) : Promise.resolve(null),
+    deps.budgetEdits.list({ clientId: client.id, statuses: ["failed"] }),
+    // Ticket #14: a big HubSpot change (or one that clashes with a scheduled change) waiting, with Confirm.
+    Promise.all([
+      deps.budgetEdits.held({ status: "waiting" }).then((hs) => hs.filter((h) => h.clientId === client.id)),
+      deps.budgetEdits.list({ clientId: client.id, statuses: ["scheduled"] }),
+      deps.users.list(),
+    ]),
+  ]);
+  const waiting = v.liveLines.filter((d) => lineState(client, d, { today, hasLinkedAccount: linked.has(d.id) }).waitingForData);
+  const pacing = world.clients[0] ?? null;
   const ck = kw?.clients[0] ?? null;
   const editor = ck && kw ? editorOf(ck, kw.rules) : null;
   const mainTile = ck ? mainKpiTile(ck) : null;
@@ -154,16 +168,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const reading = overall ? forecastReading(overall.forecast, overall.budget, t) : null;
   const monthEnd = new Date(`${monthOf(world.today).end}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 
-  // Ticket #13: Edit budget, the split badge and any HubSpot write that failed.
   const canEdit = can(user.role, "budgets.write");
-  const ew = v.active ? await editWorld(deps, client) : null;
-  const failedWrites = await deps.budgetEdits.list({ clientId: client.id, statuses: ["failed"] });
-  // Ticket #14: a big HubSpot change (or one that clashes with a scheduled change) waiting, with Confirm.
-  const [heldHere, scheduledEdits, people] = await Promise.all([
-    deps.budgetEdits.held({ status: "waiting" }).then((hs) => hs.filter((h) => h.clientId === client.id)),
-    deps.budgetEdits.list({ clientId: client.id, statuses: ["scheduled"] }),
-    deps.users.list(),
-  ]);
   const contacts = people.filter((u) => u.active && u.isEscalationContact).map((u) => u.name ?? u.email);
   const heldViews = heldHere.map((h) => heldView(h, client, deals, scheduledEdits));
   // Ticket #15: the client total against its active channels (F-08), and what last night's reconcile found (F-09).
@@ -187,7 +192,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   // Ticket #16: the Flight planner's channels, this month's Extras on each, and what the engine made of them.
   const month = monthOf(world.today);
   // A flight is tied to the campaigns that run it (Austin, 17 Dec): each channel's campaigns this month, with their spend by day for the preview.
-  const campaignRows = await deps.metrics.campaignSpend(month.start);
+  // Only this client's channels' campaigns (speed, 17 Dec); the same request pacingWorld made, so it is shared.
+  const campaignRows = await deps.metrics.campaignSpend(month.start, deals.filter((d) => d.clientId === client.id).map((d) => d.id));
   const campaignsOf = (dealId: string) => {
     const byId = new Map<string, { id: string; name: string; spend: Record<string, number> }>();
     for (const r of campaignRows) {

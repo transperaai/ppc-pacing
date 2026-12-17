@@ -15,7 +15,7 @@ import { resolveSetting } from "@/lib/settings/resolve";
 import { pageUserWith } from "@/server/page-access";
 import { can } from "@/lib/auth/permissions";
 import { SERVICE_LABELS, type OutboundCall } from "@/server/outbound/http";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 import { seedCheck } from "@/server/test-mode/seed-check";
 import { KPI_SCENARIOS, PACING_SCENARIOS, TEST_RESPONSES } from "@/server/windsor/handlers";
 import { LATER_WINDSOR_ACCOUNTS } from "@/lib/test-mode/seed";
@@ -66,7 +66,7 @@ function answer(c: OutboundCall) {
 
 export default async function SystemHealthPage() {
   const user = await pageUserWith("systemHealth.view");
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const [stored, testMode, panel, reports] = await Promise.all([deps.settingsStore.list(), deps.testMode(), healthPanel(deps), deps.problemReports.list(10)]);
   const [runs, calls, slackCalls, routerCalls, clients, deals] = await Promise.all([
     deps.runs.list(50),

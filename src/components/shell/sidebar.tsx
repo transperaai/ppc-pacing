@@ -29,7 +29,8 @@ function NavLink({ item, path, extra, rail }: { item: Pick<MenuItem, "href" | "l
   const Icon = ICONS[item.href] ?? LayoutGrid;
   const active = isActive(path, item.href);
   const link = (
-    <Link href={item.href} className={cx(styles.link, active && styles.active)} aria-current={active ? "page" : undefined} aria-label={rail ? item.label : undefined}>
+    // Speed (17 Dec): each menu page is fetched with its figures in the background, so a click shows it at once.
+    <Link href={item.href} prefetch className={cx(styles.link, active && styles.active)} aria-current={active ? "page" : undefined} aria-label={rail ? item.label : undefined}>
       <Icon size={18} aria-hidden />
       <span className={styles.label}>{item.label}</span>
       {extra}

@@ -9,7 +9,7 @@ import { heldView } from "@/lib/hubspot-changes";
 import type { BudgetEdit, HeldChange } from "@/server/deps";
 import { writeBackOff } from "@/server/budget/edit";
 import { pageUserWith } from "@/server/page-access";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 import { RetryWrite } from "../clients/[id]/retry-write";
 import { ConfirmHeld } from "./confirm-held";
 import { TimeTravel } from "./time-travel";
@@ -43,7 +43,7 @@ export default async function BudgetChangesPage({ searchParams }: { searchParams
   const user = await pageUserWith("board.view");
   const q = await searchParams;
   const tab: Tab = TABS.find((t) => t.id === q.tab)?.id ?? "waiting";
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const [clients, deals, edits, held, off, users, testMode] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.budgetEdits.list(), deps.budgetEdits.held(), writeBackOff(deps), deps.users.list(), deps.testMode()]);
   const now = deps.now();
   const canEdit = can(user.role, "budgets.write");

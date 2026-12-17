@@ -24,3 +24,9 @@ export function pausedDecision(path: string, state: PausedState | null, user: { 
 }
 
 export const PAUSED_MESSAGE = "PPC Pacing is paused (emergency cut-off). Only the approver can switch it back on.";
+
+/** When this session signed in: the newest sign-in method time in the token (seconds), as an ISO time. */
+export function sessionSignedInAt(claims: { amr?: unknown } | null): string | null {
+  const times = Array.isArray(claims?.amr) ? claims.amr.map((a) => (a && typeof a === "object" ? Number((a as { timestamp?: unknown }).timestamp) : NaN)).filter((t) => Number.isFinite(t)) : [];
+  return times.length ? new Date(Math.max(...times) * 1000).toISOString() : null;
+}

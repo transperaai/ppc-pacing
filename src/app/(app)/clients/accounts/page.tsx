@@ -8,7 +8,7 @@ import { CHANNEL_LABELS, type Channel } from "@/lib/clients";
 import { formatDay, formatWhen } from "@/lib/format";
 import { accountLabel, channelOfConnector, dealChoices, IGNORE_DAYS, ignoredAccounts, ignoredUntil, nothingToPace, suggestionFor, unmappedAccounts } from "@/lib/linking";
 import { pageUserWith } from "@/server/page-access";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 import { loadToday } from "@/server/windsor/daily-load";
 import { ClientsHead } from "../clients-head";
 import styles from "../clients.module.css";
@@ -25,7 +25,7 @@ type Params = { ch?: string; q?: string };
 export default async function AdAccountsPage({ searchParams }: { searchParams: Promise<Params> }) {
   const user = await pageUserWith("board.view");
   const p = await searchParams;
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const [clients, deals, links, accounts, testMode] = await Promise.all([
     deps.clients.list(),
     deps.deals.list(),

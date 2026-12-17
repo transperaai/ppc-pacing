@@ -15,3 +15,4 @@ export { cx } from "./cx";
 export { TrendChart, TrendExtrasKey, TrendLegend, type TrendExtra, type TrendPoint } from "./trend-chart";
 export { KpiCard, KpiCardGrid } from "./kpi-card";
 export { RowCheckbox } from "./row-checkbox";
+export { PageSkeleton } from "./page-skeleton";

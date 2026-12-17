@@ -77,7 +77,7 @@ export async function editWorld(deps: Deps, client: Client, today?: string): Pro
     deps.settingsStore.list(),
     deps.budgetChanges.list(m.start),
     deps.budgetEdits.lines(m.start),
-    deps.metrics.dailySpend(m.start),
+    deps.metrics.dailySpend(m.start, client.id),
     deps.budgetEdits.held({ status: "waiting" }),
     writeBackOff(deps),
   ]);

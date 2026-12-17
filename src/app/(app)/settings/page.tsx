@@ -12,7 +12,7 @@ import { resolveSetting, SOURCE_LABELS, targetKey, type StoredSetting, type Targ
 import { changedOrExcepted, CLIENT_SCOPED, currentAt, exceptionOwner, exceptionsOf, isChangedFromDefault, matchesSearch, valueWithout } from "@/lib/settings/view";
 import { formatWhen } from "@/lib/format";
 import { pageUserWith } from "@/server/page-access";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 import { SettingDialog, type DialogSetting, type DialogTarget } from "@/components/setting-dialog";
 import { ChangeDetails } from "../change-log/change-details";
 import { canRestoreChange, changeView } from "../change-log/view";
@@ -58,7 +58,7 @@ type Params = { group?: string; q?: string; changed?: string; client?: string; c
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Params> }) {
   const user = await pageUserWith("settings.view");
   const admin = can(user.role, "settings.write");
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const [stored, clients, changes] = await Promise.all([deps.settingsStore.list(), deps.clients.list(), deps.changeLog.list()]);
   const byId = new Map(clients.map((c) => [c.id, c]));
   const changeById = new Map(changes.map((e) => [e.id, e]));
