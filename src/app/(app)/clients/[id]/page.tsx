@@ -18,6 +18,8 @@ import { PlanPacing } from "./plan-pacing";
 import { MuteDialog } from "./mute-dialog";
 import { EditBudget, type EditBudgetProps } from "./edit-budget";
 import { RetryWrite } from "./retry-write";
+import { ConfirmHeld } from "../../budget-changes/confirm-held";
+import { heldView } from "@/lib/hubspot-changes";
 import { editWorld } from "@/server/budget/edit";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { ClientSettings } from "./client-settings";
@@ -155,10 +157,18 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const canEdit = can(user.role, "budgets.write");
   const ew = v.active ? await editWorld(deps, client) : null;
   const failedWrites = await deps.budgetEdits.list({ clientId: client.id, statuses: ["failed"] });
+  // Ticket #14: a big HubSpot change (or one that clashes with a scheduled change) waiting, with Confirm.
+  const [heldHere, scheduledEdits, people] = await Promise.all([
+    deps.budgetEdits.held({ status: "waiting" }).then((hs) => hs.filter((h) => h.clientId === client.id)),
+    deps.budgetEdits.list({ clientId: client.id, statuses: ["scheduled"] }),
+    deps.users.list(),
+  ]);
+  const contacts = people.filter((u) => u.active && u.isEscalationContact).map((u) => u.name ?? u.email);
+  const heldViews = heldHere.map((h) => heldView(h, client, deals, scheduledEdits));
   // Ticket #15: the client total against its active channels (F-08), and what last night's reconcile found (F-09).
   const mismatch = v.active ? budgetMismatch(client, deals) : null;
   const drift = openAlerts.filter((a) => a.type === RECONCILE_DRIFT);
-  const attention = failedWrites.length > 0 || mismatch !== null || drift.length > 0;
+  const attention = failedWrites.length > 0 || mismatch !== null || drift.length > 0 || heldViews.length > 0;
   const editProps: Omit<EditBudgetProps, "place"> | null =
     ew && ew.ctx.deals.length
       ? {
@@ -214,6 +224,23 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         {attention && (
           <Card title="Things need attention">
             <ul className={clientStyles.attention}>
+              {heldViews.map((h) => (
+                <li key={`held-${h.id}`} className={clientStyles.attentionItem}>
+                  <div>
+                    <strong>{h.conflict ? "HubSpot change conflicts with a scheduled change" : "Big HubSpot change waiting"}</strong>
+                    <p className={clientStyles.attentionDetail}>
+                      HubSpot changed {h.label === "Monthly budget" ? "the monthly budget" : h.label} {money(h.oldValue)} → {money(h.newValue)} ({h.words}){h.changedBy ? `, by ${h.changedBy}` : ""}.{" "}
+                      {h.conflict ? `${h.conflict.by} has ${h.label} at ${money(h.conflict.amount)} scheduled for ${shortDay(h.conflict.day)}: pick which one stands.` : `Pacing stays on ${money(h.oldValue)} until it's confirmed or the old value kept.`}
+                    </p>
+                    <span className={clientStyles.tags}>
+                      <Pill status={h.escalatedAt ? "critical" : "over"}>{h.escalatedAt ? `Escalated${h.reminders ? `, reminded ${h.reminders}×` : ""}` : "Waiting"}</Pill>
+                    </span>
+                  </div>
+                  <span className={clientStyles.attentionActions}>
+                    <ConfirmHeld held={h} icon={h.channel ? CHANNEL_ICON[h.channel] : null} writeBackOff={ew?.writeBackOff ?? true} contacts={contacts} canEdit={canEdit} size="md" />
+                  </span>
+                </li>
+              ))}
               {mismatch && (
                 <li className={`${clientStyles.attentionItem} ${clientStyles.attentionStrong}`}>
                   <div>

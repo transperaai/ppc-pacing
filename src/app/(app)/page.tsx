@@ -29,13 +29,18 @@ const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("e
 export default async function BoardPage() {
   await pageUserWith("board.view");
   const deps = await supabaseDeps();
-  const [allClients, testMode, alerts, world, thresholds] = await Promise.all([
+  const [allClients, testMode, alerts, world, thresholds, held, failed] = await Promise.all([
     deps.clients.list(),
     deps.testMode(),
     deps.alerts.list({ status: "open" }),
     pacingWorld(deps),
     globalThresholds(deps),
+    deps.budgetEdits.held({ status: "waiting" }),
+    deps.budgetEdits.list({ statuses: ["failed"] }),
   ]);
+  // Ticket #14: what waits on Budget changes (big HubSpot changes and HubSpot writes that failed).
+  const waitingCount = held.length + failed.length;
+  const dealsById = new Map(world.clients.flatMap((x) => x.liveLines.map((d) => [d.id, d] as const)));
   const kw = await kpiWorld(deps, { world });
   const noData = alerts.filter((a): a is typeof a & { clientId: string } => a.type === "no_data" && a.clientId !== null);
   const day = world.today;
@@ -58,6 +63,15 @@ export default async function BoardPage() {
         alerts: (ck?.alerts ?? []).map((a) => `${a.ref} · ${a.title.replace(/^KPI alert: /, "")}`),
       },
       needsSetup: allDeals.filter((d) => !d.channel).map((d) => d.dealName.replace(`${c.name} - `, "")),
+      waiting: (() => {
+        const mine = held.filter((h) => h.clientId === c.id);
+        if (!mine.length) return null;
+        const names = mine.map((h) => {
+          const ch = h.dealId ? dealsById.get(h.dealId)?.channel : null;
+          return h.dealId ? (ch ? CHANNEL_LABELS[ch] : "Channel") : "Monthly budget";
+        });
+        return `HubSpot change waiting: ${names.join(", ")}. Confirm it on Budget changes.`;
+      })(),
       channels: paced.map(({ deal: d, pace: p }) => {
         const one = clientPace([{ channel: d.channel!, pace: p }]);
         return {
@@ -128,7 +142,7 @@ export default async function BoardPage() {
           </EmptyState>
         </Card>
       ) : (
-        <BoardView clients={rows} thresholds={thresholds} />
+        <BoardView clients={rows} thresholds={thresholds} waiting={waitingCount} />
       )}
     </>
   );

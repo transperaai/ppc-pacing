@@ -143,3 +143,62 @@ export function nextEscalation(h: { createdAt: string; escalatedAt: string | nul
   if (!h.escalatedAt) return new Date(Date.parse(h.createdAt) + HELD_ESCALATE_AFTER_HOURS * 3_600_000);
   return new Date(Date.parse(h.lastRemindedAt ?? h.escalatedAt) + HELD_REMIND_EVERY_DAYS * 86_400_000);
 }
+
+/** A held change as the Budget changes row, the client page and the Confirm pop-up show it. */
+export type HeldView = {
+  id: number;
+  clientId: string;
+  clientName: string;
+  am: string | null;
+  label: string;
+  channel: ChannelDeal["channel"];
+  oldValue: number | null;
+  newValue: number | null;
+  words: string;
+  changedBy: string | null;
+  createdAt: string;
+  escalatedAt: string | null;
+  reminders: number;
+  nextEscalation: string;
+  /** The app values Confirm would set: the monthly budget, and the channels that change. */
+  confirm: AppValues;
+  /** The scheduled app change it clashes with. */
+  conflict: { by: string; day: string; amount: number | null } | null;
+  status: "waiting" | "confirmed" | "kept";
+  resolvedBy: string | null;
+  reason: string | null;
+  resolvedAt: string | null;
+};
+
+export function heldView(
+  h: { id: number; clientId: string; dealId: string | null; oldValue: number | null; newValue: number | null; changedBy: string | null; createdAt: string; escalatedAt: string | null; lastRemindedAt: string | null; reminders: number; conflictEditId: number | null; status: HeldView["status"]; resolvedBy: string | null; reason: string | null; resolvedAt: string | null },
+  client: Client | undefined,
+  deals: ChannelDeal[],
+  edits: { id: number; actorName: string; effectiveFrom: string; totalAfter: number | null; channels: { dealId: string; after: number }[] }[],
+): HeldView {
+  const deal = h.dealId ? deals.find((d) => d.id === h.dealId) : undefined;
+  const e = h.conflictEditId ? edits.find((x) => x.id === h.conflictEditId) : undefined;
+  const now = deal ? (deal.monthlyBudget ?? null) : (client?.totalBudget ?? null);
+  return {
+    id: h.id,
+    clientId: h.clientId,
+    clientName: client?.name ?? "Unknown client",
+    am: client?.accountManager ?? null,
+    label: deal ? channelLabel(deal) : "Monthly budget",
+    channel: deal?.channel ?? null,
+    oldValue: h.oldValue,
+    newValue: h.newValue,
+    words: changeWords(h.oldValue, h.newValue),
+    changedBy: h.changedBy,
+    createdAt: h.createdAt,
+    escalatedAt: h.escalatedAt,
+    reminders: h.reminders,
+    nextEscalation: nextEscalation(h).toISOString(),
+    confirm: client ? appValuesFor(client, deals, [{ dealId: h.dealId, before: now, after: h.newValue }]) : { total: null, channels: [] },
+    conflict: e ? { by: e.actorName, day: e.effectiveFrom, amount: h.dealId ? (e.channels.find((c) => c.dealId === h.dealId)?.after ?? null) : e.totalAfter } : null,
+    status: h.status,
+    resolvedBy: h.resolvedBy,
+    reason: h.reason,
+    resolvedAt: h.resolvedAt,
+  };
+}
