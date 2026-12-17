@@ -313,7 +313,7 @@ export const decideHeld = guarded("budgets.write", async (req, { user, deps }) =
       ...(values.total && values.total.after !== null ? [{ dealId: null, label: "Monthly budget", before: values.total.before, after: values.total.after }] : []),
       ...values.channels.map((c) => ({ dealId: c.dealId, label: c.label, before: c.before, after: c.after })),
     ];
-    const out = await applyAppValues(deps, client, { changes, reason: `Confirmed the HubSpot change ${what({ label, before: h.oldValue, after: h.newValue })}: ${reason}`, actor, system: false });
+    const out = await applyAppValues(deps, client, { changes, reason: `Confirmed the HubSpot change ${what({ label, before: h.oldValue, after: h.newValue })}: ${reason}`, actor, system: false, hubspotHolds: { dealId: h.dealId, value: h.newValue } });
     if (out.status === "failed") {
       await unclaim();
       return jsonResponse({ error: out.message, status: out.status }, 502);

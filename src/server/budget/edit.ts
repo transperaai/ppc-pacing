@@ -276,6 +276,8 @@ async function commitSave(
       const objectId = c.dealId ? d?.hubspotDealId : w.client.hubspotCompanyId;
       if (!objectId) return [];
       const seen = o.hsSeen ? (c.dealId ? o.hsSeen.deals[c.dealId] : o.hsSeen.total) : c.before;
+      // HubSpot already holds the app's new value (a confirmed HubSpot change): nothing to keep apart.
+      if (kind === "local" && sameMoney(seen ?? null, c.after)) return [];
       return [{ kind, objectType: c.dealId ? ("deal" as const) : ("company" as const), objectId, appValue: c.after, hubspotValue: seen ?? null, clientId: w.client.id, dealId: c.dealId, editId }];
     });
   const replaceMarks = async (objectIds: string[]) => {
@@ -342,7 +344,15 @@ async function commitSave(
 export async function applyAppValues(
   deps: Deps,
   client: Client,
-  o: { changes: { dealId: string | null; label: string; before: number | null; after: number }[]; reason: string; actor: { id: string | null; name: string }; system: boolean; respread?: string[] },
+  o: {
+    changes: { dealId: string | null; label: string; before: number | null; after: number }[];
+    reason: string;
+    actor: { id: string | null; name: string };
+    system: boolean;
+    respread?: string[];
+    /** What HubSpot holds now, where it isn't the change's `before` (a confirmed HubSpot change already holds its new value). */
+    hubspotHolds?: { dealId: string | null; value: number | null };
+  },
 ): Promise<Outcome> {
   const w = await editWorld(deps, client);
   const today = w.ctx.today;
@@ -371,7 +381,14 @@ export async function applyAppValues(
   };
   const base: Base = { total: client.totalBudget ?? null, deals: w.deals.map((d) => ({ dealId: d.id, budget: d.monthlyBudget })) };
   const channelOnly = o.changes.length === 1 && o.changes[0].dealId !== null;
-  return commit(deps, { w, plan, mode: channelOnly ? "channel" : "client", dealId: channelOnly ? o.changes[0].dealId : null, reason: o.reason, clientApproved: false, actor: o.actor, system: o.system, base, hsSeen: null, lines: null });
+  let hsSeen: HsValues | null = null;
+  if (o.hubspotHolds) {
+    const held = o.hubspotHolds;
+    hsSeen = { total: total ? total.before : (client.totalBudget ?? null), deals: Object.fromEntries(o.changes.flatMap((c) => (c.dealId ? [[c.dealId, c.before]] : []))) };
+    if (held.dealId) hsSeen.deals[held.dealId] = held.value;
+    else hsSeen.total = held.value;
+  }
+  return commit(deps, { w, plan, mode: channelOnly ? "channel" : "client", dealId: channelOnly ? o.changes[0].dealId : null, reason: o.reason, clientApproved: false, actor: o.actor, system: o.system, base, hsSeen, lines: null });
 }
 
 /**

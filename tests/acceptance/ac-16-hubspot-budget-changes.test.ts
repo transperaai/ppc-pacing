@@ -248,7 +248,7 @@ describe("Story 2 · a held change that sits gets escalated", () => {
 
 describe("Conflicts with a scheduled change", () => {
   it("scenario 5: White & Co. Meta has $4,000 scheduled for 20 Dec; Meta to $6,300 in HubSpot (small) is held as a conflict so Sophie picks", async () => {
-    const { deps, as, joe } = await world();
+    const { deps, as, joe } = await world({ writeBack: false }); // as on the preview
     await as("Sophie");
     const c = await appClient(deps, "White & Co.");
     const w = await editWorld(deps, c);
@@ -269,5 +269,9 @@ describe("Conflicts with a scheduled change", () => {
     expect((await decide(deps, { heldId: h.id, action: "confirm", reason: "Client asked in HubSpot", retype: "6300" })).status).toBe(201);
     expect((await appDeal(deps, "White & Co.", "meta")).monthlyBudget).toBe(6300);
     expect((await deps.budgetEdits.get(h.conflictEditId!))!.status).toBe("cancelled");
+    // HubSpot already holds $6,300, so a later HubSpot change back to $6,000 still comes through.
+    deps.signInAs(joe);
+    await setDeal(deps, "White & Co.", "meta", 6000);
+    expect((await appDeal(deps, "White & Co.", "meta")).monthlyBudget).toBe(6000);
   });
 });
