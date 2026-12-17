@@ -175,8 +175,8 @@ describe("AC-03 · scenario 2: missing data is never silent", () => {
     expect(text).toContain(alerts[0].ref);
     expect(text).toContain("@Wendlley");
     expect(text).toContain("out of date");
-    // The Slack summary marks it too.
-    expect(await summaryText(deps)).toContain("Google Ads $15,000 (out of date)");
+    // The Slack summary marks it too (ticket #12: as the board says it, in Wendlley's thread).
+    expect(await summaryText(deps)).toContain("*Bargain Car Rentals* · Google Ads · No data");
 
     // A second failed load doesn't open a duplicate or post again.
     await runDailyLoad(deps, { userId: null, fakeVariant: `missing:${googleAccount("Bargain Car Rentals")}` });

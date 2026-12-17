@@ -269,7 +269,8 @@ describe("Story 1 · an Extra on top of the normal budget for set dates", () => 
     const { deps } = await world();
     await addExtra(deps, { start: "2026-12-10", end: "2026-12-24" , retype: "2000" });
     const s = await buildSummary(deps);
-    expect(s.threads.find((t) => t.am === "Sophie")!.text).toContain("Meta $6,000 · Extra: Boxing Day push $2,000 (10–24 Dec), Boxing Day sale agreed with the client");
+    expect(s.threads.find((t) => t.am === "Sophie")!.text).toContain("Meta · Critical −29.2%");
+    expect(s.threads.find((t) => t.am === "Sophie")!.text).toContain("· Extra: Boxing Day push $2,000 (10–24 Dec), Boxing Day sale agreed with the client");
     expect(flightStatusSuffix([])).toBe("");
   });
 });

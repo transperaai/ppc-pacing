@@ -7,6 +7,9 @@ import type { FakeAnswer, OutboundCall, OutboundRequest } from "./http";
 // can make has an answer here; anything else gets none, and the HTTP layer refuses it.
 
 let slackTs = 0;
+/** The router's channels for this build (aperitif-shared-services wrangler.toml BUILDS). */
+export const ROUTER_CHANNEL = "#ppc-pacing";
+export const ROUTER_TEST_CHANNEL = "#ppc-pacing-test";
 
 export type ConnectedLater = { connector: string; accountId: string; accountName: string };
 
@@ -66,6 +69,12 @@ export function fakeResponse(req: OutboundRequest, portal: PortalObject[] = [], 
  */
 export function fakeRouter(req: OutboundRequest, earlierCalls: OutboundCall[], now: string): FakeAnswer | null {
   const path = new URL(req.url).pathname;
+  if (req.method === "POST" && path === "/v1/messages") {
+    // As the router: a plain message to the build's channel, or its test channel.
+    const m = (req.body ?? {}) as { test?: boolean };
+    const ts = `${Math.floor(Date.now() / 1000)}.${String(++slackTs % 1_000_000).padStart(6, "0")}`;
+    return { status: 201, body: { ok: true, ts, channel: m.test ? ROUTER_TEST_CHANNEL : ROUTER_CHANNEL } };
+  }
   const body = (req.body ?? {}) as Partial<RouterAlert> & { reason?: string | null };
   const ref = body.ref ?? "";
   const mine = earlierCalls.filter((c) => c.service === "router" && c.status !== null && (c.requestBody as { ref?: string } | null)?.ref === ref);
