@@ -55,6 +55,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          package-manager-cache: false
       - name: Code changes have their register or doc changes
         env:
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
