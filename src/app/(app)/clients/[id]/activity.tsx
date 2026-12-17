@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { ArrowRight, Bell, Building2, History, Settings2, User } from "lucide-react";
-import { Card, EmptyState, Pill, Tag, TabCount, type Status } from "@/components/ui";
+import { Card, EmptyState, Pill, Tag, TabCount } from "@/components/ui";
 import { SEVERITY_LABELS, ageOf, ordinal } from "@/lib/alerts";
-import { BUDGET_MISMATCH } from "@/lib/budget-check";
 import { describeChange } from "@/lib/settings/describe";
+import { alertLevel, levelWord, toneRank } from "@/lib/alert-level";
 import type { Alert, ChangeEntry, ChangeSource } from "@/server/deps";
 import { AlertActions } from "../../alerts/alert-actions";
 import styles from "./client.module.css";
@@ -18,7 +18,6 @@ const SOURCE: Record<ChangeSource, { label: string; icon: typeof User }> = {
   system: { label: "Automatic", icon: Settings2 },
 };
 const VERB: Record<ChangeEntry["action"], string> = { changed: "changed", removed: "set back to normal", restored: "restored" };
-const SEVERITY_TONE: Record<Alert["severity"], Status> = { critical: "critical", high: "critical", warn: "over", info: "neutral" };
 const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
 const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -28,7 +27,9 @@ const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("e
  * each with its note, reminders and Mark known / Resolve. Closed ones are on the Alerts log.
  */
 export function ClientAlerts({ name, alerts: all, now, canEdit, focusRef }: { name: string; alerts: Alert[]; now: Date; canEdit: boolean; focusRef?: string }) {
-  const alerts = [...all].sort((a, b) => (a.status === b.status ? 0 : a.status === "open" ? -1 : 1) || SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.openedAt.localeCompare(b.openedAt));
+  // Colour and order come from one rule (alert colours, 17 Dec): red only for act-today, amber that escalates.
+  const level = new Map(all.map((a) => [a.ref, alertLevel(a, now)]));
+  const alerts = [...all].sort((a, b) => (a.status === b.status ? 0 : a.status === "open" ? -1 : 1) || toneRank(level.get(a.ref)!.tone) - toneRank(level.get(b.ref)!.tone) || SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.openedAt.localeCompare(b.openedAt));
   return (
     <>
       <Card title={<>Needs attention <TabCount>{alerts.length}</TabCount></>} description={`What is still open for ${name} right now. Closed alerts are on the Alerts log.`}>
@@ -48,10 +49,10 @@ export function ClientAlerts({ name, alerts: all, now, canEdit, focusRef }: { na
                     </p>
                   )}
                   <span className={styles.tags}>
-                    {a.status === "known" ? <Pill status="neutral">Known</Pill> : <Pill status={SEVERITY_TONE[a.severity]} strong={a.type === BUDGET_MISMATCH}>{SEVERITY_LABELS[a.severity]}</Pill>}
+                    {a.status === "known" ? <Pill status="neutral">Known</Pill> : <Pill status={level.get(a.ref)!.tone}>{levelWord(level.get(a.ref)!, SEVERITY_LABELS[a.severity])}</Pill>}
                     {a.reminders > 0 && (
-                      <Pill status={a.escalatedAt ? "critical" : "over"} dot={false}>
-                        {ordinal(a.reminders)} reminder{a.escalatedAt ? " · escalated" : ""}
+                      <Pill status="neutral" dot={false}>
+                        {ordinal(a.reminders)} reminder
                       </Pill>
                     )}
                     <Tag>Open {ageOf(a.openedAt, now)}</Tag>

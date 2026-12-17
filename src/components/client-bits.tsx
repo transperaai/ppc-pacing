@@ -29,7 +29,7 @@ const LINE_PILL: Record<LineLabel, Status> = {
   "Needs setup": "over",
   Paused: "under",
   Ended: "neutral",
-  "Removed in HubSpot": "critical",
+  "Removed in HubSpot": "neutral",
 };
 
 export function LinePill({ label }: { label: LineLabel }) {

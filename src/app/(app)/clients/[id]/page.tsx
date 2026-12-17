@@ -27,6 +27,7 @@ import { editorOf, kpiWorld, type ClientKpis } from "@/server/kpis";
 import { chipsOf } from "@/lib/kpi-view";
 import { changeWords, formatKpi, KPIS, OVERALL, overallMain } from "@/lib/kpis";
 import { KpisTab } from "./kpis-tab";
+import { worstTone } from "@/lib/alert-level";
 
 /** The Main KPI tile: the client's overall main KPI (or its type's), its value, target and change. */
 function mainKpiTile(ck: ClientKpis) {
@@ -183,7 +184,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             {v.active && pacing && pacing.overall.worst && <Pill status={pacing.overall.tone}>{pacing.overall.label}</Pill>}
             {openAlerts.length > 0 && (
               <Link href={`/clients/${client.id}?tab=alerts`} className={styles.alertLink}>
-                <Pill status="critical">{openAlerts.length} open alert{openAlerts.length === 1 ? "" : "s"}</Pill>
+                <Pill status={worstTone(openAlerts, deps.now())}>{openAlerts.length} open alert{openAlerts.length === 1 ? "" : "s"}</Pill>
               </Link>
             )}
           </span>
@@ -213,14 +214,14 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <Card title="Things need attention">
             <ul className={clientStyles.attention}>
               {mismatch && (
-                <li className={clientStyles.attentionItem}>
+                <li className={`${clientStyles.attentionItem} ${clientStyles.attentionStrong}`}>
                   <div>
                     <strong>Client total and channels don&apos;t add up</strong>
                     <p className={clientStyles.attentionDetail}>
                       Client Total Budget {money(mismatch.total)} vs channels {money(mismatch.channels)}: {money(Math.abs(mismatch.gap))} {mismatch.gap > 0 ? "not given to any channel" : "more than the total"}. Pacing uses the channel budgets. Fix either side, in HubSpot or with Edit budget.
                     </p>
                     <span className={clientStyles.tags}>
-                      <Pill status="critical" strong>Budget mismatch</Pill>
+                      <Pill status="critical-strong">Budget mismatch</Pill>
                     </span>
                   </div>
                 </li>
@@ -308,7 +309,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
         {tab === "campaigns" && (v.active ? <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} pacing={pacing} /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
 
-        {tab === "kpis" && (ck && editor && kw ? <KpisTab ck={ck} rules={kw.rules} editor={editor} canEdit={can(user.role, "kpiTargets.write")} scope={scope} /> : <Notice tone="neutral">Not active, so no KPIs are checked.</Notice>)}
+        {tab === "kpis" && (ck && editor && kw ? <KpisTab now={deps.now()} ck={ck} rules={kw.rules} editor={editor} canEdit={can(user.role, "kpiTargets.write")} scope={scope} /> : <Notice tone="neutral">Not active, so no KPIs are checked.</Notice>)}
 
         {tab === "alerts" && <ClientAlerts name={client.name} alerts={openAlerts} now={deps.now()} canEdit={can(user.role, "alerts.write")} focusRef={focusRef} />}
 

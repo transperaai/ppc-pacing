@@ -25,7 +25,7 @@ const ago = (iso: string, now: Date) => {
 const what = (e: BudgetEdit) =>
   [...(e.totalAfter !== null ? [`Monthly budget ${money(e.totalBefore ?? 0)} → ${money(e.totalAfter)}`] : []), ...e.channels.map((c) => `${c.label} ${money(c.before ?? 0)} → ${money(c.after)}`)].join(", ") || "Dated lines";
 
-type Row = { key: string; clientId: string; client: string; am: string | null; tone: "critical" | "under" | "on-track" | "neutral"; title: string; detail: string; tag?: string; when: string; action: React.ReactNode };
+type Row = { key: string; clientId: string; client: string; am: string | null; tone: "critical" | "over" | "under" | "on-track" | "neutral"; title: string; detail: string; tag?: string; when: string; action: React.ReactNode };
 
 /**
  * Budget changes, laid out as the prototype's: Waiting / Scheduled / Done tabs with counts,
@@ -51,7 +51,7 @@ export default async function BudgetChangesPage({ searchParams }: { searchParams
       clientId: h.clientId,
       client: c?.name ?? "Unknown client",
       am: c?.accountManager ?? null,
-      tone: h.status === "waiting" ? "critical" : "neutral",
+      tone: h.status === "waiting" ? "over" : "neutral",
       title: `HubSpot changed ${d?.channel ? d.dealName.split(" - ").at(-1) : "the monthly budget"} ${money(h.oldValue ?? 0)} → ${money(h.newValue ?? 0)}`,
       detail: `${h.changedBy ? `by ${h.changedBy} in HubSpot` : "in HubSpot"} · pacing stays on ${money(h.oldValue ?? 0)} until it's confirmed`,
       when: ago(h.createdAt, now),

@@ -6,14 +6,15 @@ import styles from "./kpi.module.css";
 /**
  * One KPI on the client page's KPIs tab (ticket #17): its name (with "Main" on the main KPI),
  * the value, a line or two on what it's compared with, then its status pills. A KPI on alert
- * gets the critical border and tint, one being watched the over border. Lay several out in
+ * gets the amber tint (a warning), red once its alert has escalated; one being watched the
+ * amber border (alert colours, 17 Dec). Lay several out in
  * a `KpiCardGrid`.
  */
-export function KpiCard({ name, main, value, lines = [], muted = [], pills, state, action }: { name: ReactNode; main?: boolean; value: ReactNode; lines?: ReactNode[]; muted?: ReactNode[]; pills?: ReactNode; state?: "breach" | "watch" | null; action?: ReactNode }) {
+export function KpiCard({ name, main, value, lines = [], muted = [], pills, state, action }: { name: ReactNode; main?: boolean; value: ReactNode; lines?: ReactNode[]; muted?: ReactNode[]; pills?: ReactNode; state?: "escalated" | "breach" | "watch" | null; action?: ReactNode }) {
   return (
-    <div className={cx(styles.card, state === "breach" && styles.breach, state === "watch" && styles.watch)}>
+    <div className={cx(styles.card, state === "escalated" && styles.escalated, state === "breach" && styles.breach, state === "watch" && styles.watch)}>
       <span className={styles.label}>
-        {state === "breach" && <CircleAlert size={16} aria-label="On alert" />}
+        {(state === "breach" || state === "escalated") && <CircleAlert size={16} aria-label={state === "escalated" ? "On alert, escalated" : "On alert"} />}
         {main && <span className={styles.main}>Main</span>}
         {name}
       </span>

@@ -8,6 +8,7 @@ import { agencyToday, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
 import { ALERT_TYPES, alertTypeName } from "@/lib/alerts";
+import { noticeTone, worstTone } from "@/lib/alert-level";
 import { addDays, budgetBasis, feedLabel, hubspotPacingLine } from "@/lib/windsor-load";
 import { dailySuggestion, forecastReading } from "@/lib/pacing";
 import type { BudgetChange, Deps } from "@/server/deps";
@@ -53,7 +54,7 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
     <>
       {/* One line for all of the client's open alerts; the alerts themselves live on Activity (Austin's QA, 17 Dec: a stack of banners here was overwhelming). */}
       {alerts.length > 0 && (
-        <Notice tone={alerts.some((a) => a.severity === "critical" || a.type === "no_data") ? "critical" : "info"} role="status">
+        <Notice tone={noticeTone(worstTone(alerts, now))} role="status">
           <strong>
             {alerts.length} open alert{alerts.length === 1 ? "" : "s"}
             {critical > 0 ? `, ${critical} critical` : ""}
@@ -76,7 +77,7 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
             ) : left > 0 ? (
               <Pill status="over">{money(left)} left to allocate</Pill>
             ) : (
-              <Pill status="critical">{money(-left)} over-allocated</Pill>
+              <Pill status="over">{money(-left)} over-allocated</Pill>
             )}
             <span className={styles.spacer} />
             {editBudget ?? <Button size="sm" icon={<Pencil size={14} />} disabled title="Viewers can't change budgets">Edit budget</Button>}
@@ -177,7 +178,7 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
                       max={budget || spent}
                       plan={paced && p ? p.expected : undefined}
                       planLabel={paced && p ? `Plan for today ${k(p.expected)}` : undefined}
-                      status={feed.outOfDate ? "critical" : paced && cp ? cp.tone : "neutral"}
+                      status={feed.outOfDate ? feed.tone : paced && cp ? cp.tone : "neutral"}
                       label={`${CHANNEL_LABELS[d.channel!]}: ${money(p?.spent ?? spent)} spent of ${money(budget)}${paced && p ? `, plan for today ${money(p.expected)}` : ""}`}
                     />
                     <div className={styles.sumLine}>

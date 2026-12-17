@@ -1,4 +1,5 @@
 import { Info, LayoutGrid, Target } from "lucide-react";
+import { alertLevel } from "@/lib/alert-level";
 import { ChannelIcon, EmptyState, KpiCard, KpiCardGrid, LinkTabs, Pill, StatusDot, Tooltip, buttonClass, type Status } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { KpiEditButton } from "@/components/kpi-editor";
@@ -14,27 +15,28 @@ const day = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateSt
 const lc = (t: string) => (/^[0-9]/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));
 
 /** How a scope's KPIs stand, for the tab dot and the heading. */
-function standing(rs: readonly KpiReading[], alerting: number, overall = false): { status: Status; text: string } {
+function standing(rs: readonly KpiReading[], alerting: number, overall = false, escalated = 0): { status: Status; text: string } {
   if (!rs.length) return { status: "neutral", text: "Pacing only, no KPIs" };
   const b = Math.max(alerting, rs.filter((r) => r.state === "breach").length);
   const w = rs.filter((r) => r.state === "watch").length;
   if (b && overall) return { status: "over", text: `${b} KPI${b === 1 ? "" : "s"} off target` };
-  if (b) return { status: "critical", text: `${b} KPI${b === 1 ? "" : "s"} on alert` };
+  // KPI alerts are warnings (amber); red once one has escalated (alert colours, 17 Dec).
+  if (b) return { status: escalated ? "critical" : "over", text: `${b} KPI${b === 1 ? "" : "s"} on alert${escalated ? `, ${escalated} escalated` : ""}` };
   if (w) return { status: "over", text: `${w} KPI${w === 1 ? "" : "s"} being watched` };
   return { status: "on-track", text: "All KPIs within threshold" };
 }
 
-function Pills({ r, rules, alerting, overall }: { r: KpiReading; rules: KpiRules; alerting: boolean; overall?: boolean }) {
+function Pills({ r, rules, alerting, escalated, overall }: { r: KpiReading; rules: KpiRules; alerting: boolean; escalated?: boolean; overall?: boolean }) {
   const c = changeWords(r, "word");
   // Overall KPIs never alert: past the threshold they read "Off target".
   const st = alerting ? "breach" : overall && (r.state === "breach" || r.state === "watch") ? "off" : r.state;
   return (
     <>
-      {c && st !== "low" && <Pill status={st === "breach" ? "critical" : st === "watch" || st === "off" ? "over" : c.good ? "on-track" : "neutral"}>{c.text}</Pill>}
+      {c && st !== "low" && <Pill status={st === "breach" || st === "watch" || st === "off" ? "over" : c.good ? "on-track" : "neutral"}>{c.text}</Pill>}
       {st === "off" ? (
         <Pill status="over">Off target</Pill>
       ) : st === "breach" ? (
-        <Pill status="critical">On alert {rules.daysInRow} days</Pill>
+        <Pill status={escalated ? "critical" : "over"}>{escalated ? "Escalated" : `On alert ${rules.daysInRow} days`}</Pill>
       ) : st === "watch" ? (
         <Pill status="over">Watching 1 of {rules.daysInRow} days</Pill>
       ) : st === "low" ? (
@@ -48,7 +50,7 @@ function Pills({ r, rules, alerting, overall }: { r: KpiReading; rules: KpiRules
   );
 }
 
-function Card({ r, rules, main, alerting, overall }: { r: KpiReading; rules: KpiRules; main: boolean; alerting: boolean; overall?: boolean }) {
+function Card({ r, rules, main, alerting, escalated, overall }: { r: KpiReading; rules: KpiRules; main: boolean; alerting: boolean; escalated?: boolean; overall?: boolean }) {
   const noTarget = r.target === null;
   const low =
     r.state === "low"
@@ -61,7 +63,7 @@ function Card({ r, rules, main, alerting, overall }: { r: KpiReading; rules: Kpi
       name={KPIS[r.kpi].name}
       main={main}
       value={formatKpi(r.kpi, r.value)}
-      state={alerting ? "breach" : r.state === "watch" && !overall ? "watch" : null}
+      state={alerting ? (escalated ? "escalated" : "breach") : r.state === "watch" && !overall ? "watch" : null}
       lines={[noTarget ? `vs 4-wk avg ${formatKpi(r.kpi, r.baseline)}` : `Target ${formatKpi(r.kpi, r.target)}`]}
       muted={[
         noTarget ? "No target set" : `4-wk avg ${formatKpi(r.kpi, r.baseline)}`,
@@ -69,7 +71,7 @@ function Card({ r, rules, main, alerting, overall }: { r: KpiReading; rules: Kpi
         KPIS[r.kpi].worse === "higher" ? "Lower is better" : "Higher is better",
         ...(low ? [low] : []),
       ]}
-      pills={<Pills r={r} rules={rules} alerting={alerting} overall={overall} />}
+      pills={<Pills r={r} rules={rules} alerting={alerting} escalated={escalated} overall={overall} />}
     />
   );
 }
@@ -80,12 +82,13 @@ function Card({ r, rules, main, alerting, overall }: { r: KpiReading; rules: Kpi
  * scope's KPIs as cards (main first, then those on alert), and the rule under them. Overall
  * KPIs show how the money works across channels and don't raise alerts.
  */
-export function KpisTab({ ck, rules, editor, canEdit, scope: asked }: { ck: ClientKpis; rules: KpiRules; editor: KpiEditorClient; canEdit: boolean; scope?: string }) {
+export function KpisTab({ ck, rules, editor, canEdit, scope: asked, now }: { ck: ClientKpis; rules: KpiRules; editor: KpiEditorClient; canEdit: boolean; scope?: string; now: Date }) {
   const id = ck.client.id;
   const channels = ck.channels.map((c) => c.channel);
   const scope: KpiScope = asked && (channels as string[]).includes(asked) ? (asked as Channel) : OVERALL;
   const hasAny = ck.overall.length > 0 || ck.channels.some((c) => c.readings.length > 0);
   const alertsOn = (ch: Channel) => ck.alerts.filter((a) => a.channel === ch).map((a) => a.type.slice(4));
+  const escalatedOn = (ch: Channel) => ck.alerts.filter((a) => a.channel === ch && alertLevel(a, now).level === "critical").map((a) => a.type.slice(4));
 
   if (!hasAny) {
     const t = ck.setup.clientType ? TEMPLATES[ck.setup.clientType] : null;
@@ -102,7 +105,7 @@ export function KpisTab({ ck, rules, editor, canEdit, scope: asked }: { ck: Clie
   const tabs = [
     { href: `/clients/${id}?tab=kpis`, label: <><LayoutGrid size={16} aria-hidden="true" />Overall<span title={overallStanding.text} aria-label={overallStanding.text}><StatusDot status={overallStanding.status} /></span></>, current: scope === OVERALL },
     ...ck.channels.map((c) => {
-      const s = standing(c.readings, alertsOn(c.channel).length);
+      const s = standing(c.readings, alertsOn(c.channel).length, false, escalatedOn(c.channel).length);
       return {
         href: `/clients/${id}?tab=kpis&scope=${c.channel}`,
         label: <><ChannelIcon channel={CHANNEL_ICON[c.channel]} size={18} label={CHANNEL_LABELS[c.channel]} />{CHANNEL_LABELS[c.channel]}<span title={s.text} aria-label={s.text}><StatusDot status={s.status} /></span></>,
@@ -117,7 +120,7 @@ export function KpisTab({ ck, rules, editor, canEdit, scope: asked }: { ck: Clie
         <LinkTabs label="KPI scope" tabs={tabs} />
         <KpiEditButton client={editor} canEdit={canEdit} startOn={scope} />
       </div>
-      {scope === OVERALL ? <Overall ck={ck} rules={rules} text={overallStanding.text} /> : <ChannelScope ck={ck} channel={scope} alerting={alertsOn(scope)} />}
+      {scope === OVERALL ? <Overall ck={ck} rules={rules} text={overallStanding.text} /> : <ChannelScope ck={ck} channel={scope} alerting={alertsOn(scope)} escalated={escalatedOn(scope)} />}
     </div>
   );
 }
@@ -155,10 +158,10 @@ function Overall({ ck, rules, text }: { ck: ClientKpis; rules: KpiRules; text: s
   );
 }
 
-function ChannelScope({ ck, channel, alerting }: { ck: ClientKpis; channel: Channel; alerting: string[] }) {
+function ChannelScope({ ck, channel, alerting, escalated }: { ck: ClientKpis; channel: Channel; alerting: string[]; escalated: string[] }) {
   const ch = ck.channels.find((c) => c.channel === channel)!;
   const name = CHANNEL_LABELS[channel];
-  const s = standing(ch.readings, alerting.length);
+  const s = standing(ch.readings, alerting.length, false, escalated.length);
   const to = day(ch.dataTo);
   if (!ch.readings.length)
     return (
@@ -182,7 +185,7 @@ function ChannelScope({ ck, channel, alerting }: { ck: ClientKpis; channel: Chan
           {ch.stale ? " Figures are out of date, so alerts wait for fresh data." : ""}
         </p>
       </header>
-      <KpiCardGrid>{rs.map((r) => <Card key={r.kpi} r={r} rules={ch.rules} main={r.kpi === ch.main} alerting={alerting.includes(r.kpi)} />)}</KpiCardGrid>
+      <KpiCardGrid>{rs.map((r) => <Card key={r.kpi} r={r} rules={ch.rules} main={r.kpi === ch.main} alerting={alerting.includes(r.kpi)} escalated={escalated.includes(r.kpi)} />)}</KpiCardGrid>
       <Note>{`${ruleWords(ch.rules)} Figures are as reported by ${name}.`}</Note>
     </section>
   );

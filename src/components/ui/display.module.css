@@ -1,19 +1,19 @@
 /* Pills: status always pairs colour with a word and a mark, never colour alone. */
 .pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: var(--radius-pill); font: 500 12px/16px var(--font-sans); white-space: nowrap; }
 .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.criticalStrong { background: var(--critical-strong); color: var(--on-critical-strong); font-weight: 600; }
 .critical { background: var(--critical-tint); color: var(--critical-ink); }
-.pill.criticalStrong { background: var(--danger); color: var(--on-danger); font-weight: 600; }
 .over { background: var(--over-tint); color: var(--over-ink); }
 .under { background: var(--under-tint); color: var(--under-ink); }
 .onTrack { background: var(--on-track-tint); color: var(--on-track-ink); }
 .neutral { background: var(--surface-sunken); color: var(--ink-muted); }
 .brand { background: var(--brand-tint); color: var(--brand-ink); }
 
-.badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font: 600 11px/1 var(--font-sans); }
+.badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); font: 600 11px/1 var(--font-sans); }
 
 .kpi { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); font: var(--text-small); color: var(--ink-muted); white-space: nowrap; }
 .kpi strong { color: var(--ink); font-weight: 600; }
-.kpiAlert { border-color: var(--critical-tint); background: var(--critical-tint); color: var(--critical-ink); }
+.kpiAlert { border-color: var(--over-tint); background: var(--over-tint); color: var(--over-ink); }
 .kpiAgainst { font-size: 11px; color: var(--ink-muted); }
 .good { color: var(--on-track-ink); }
 .bad { color: var(--critical-ink); }
@@ -49,7 +49,10 @@ button.tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset
 .notice { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); font: var(--text-body); text-align: left; }
 .notice svg { flex: none; margin-top: 2px; }
 .noticeInfo { background: var(--under-tint); color: var(--under-ink); }
+.noticeWarn { background: var(--over-tint); color: var(--over-ink); }
 .noticeCritical { background: var(--critical-tint); color: var(--critical-ink); }
+.noticeCriticalStrong { background: var(--critical-strong); color: var(--on-critical-strong); }
+.noticeCriticalStrong a { color: inherit; }
 .noticeSuccess { background: var(--on-track-tint); color: var(--on-track-ink); }
 .noticeNeutral { background: var(--surface-sunken); color: var(--ink); }
 
@@ -67,6 +70,7 @@ button.tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset
 .marker { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); }
 @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .fillCritical { background: var(--critical); }
+.fillCriticalStrong { background: var(--critical-strong); }
 .fillOver { background: var(--over); }
 .fillUnder { background: var(--under); }
 .fillOnTrack { background: var(--on-track); }
@@ -125,6 +129,7 @@ button.tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset
 
 /* StatusDot: the pill's dot on its own, in the status's solid colour. */
 .statusDot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; vertical-align: middle; }
+.statusDot.criticalStrong { background: var(--critical-strong); }
 .statusDot.critical { background: var(--critical); }
 .statusDot.over { background: var(--over); }
 .statusDot.under { background: var(--under); }
