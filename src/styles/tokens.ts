@@ -59,6 +59,13 @@ export const COLOR_GROUPS: { title: string; tokens: TokenDoc[] }[] = [
       { name: "on-danger", usage: "Text on danger buttons." },
     ],
   },
+  {
+    title: "Series",
+    tokens: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+      name: `series-${n}`,
+      usage: n === 1 ? "Parts of a whole (budget split), in this order, never cycled. Not a status. Always with a label beside it." : `Series slot ${n}.`,
+    })),
+  },
 ];
 
 export const TYPE_SCALE: { name: string; sample: string; usage: string }[] = [
