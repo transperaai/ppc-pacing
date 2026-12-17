@@ -11,7 +11,13 @@ type Props = { name: string; version: string; fromSlack?: boolean };
 
 /** Where the person is: the page's heading and its path. */
 function currentPage() {
-  const heading = document.querySelector("main h1")?.textContent?.replace(/\s+/g, " ").trim() || document.title || null;
+  // The heading's own words, without the status pills inside it (e.g. "Aussie Buckets", not "Aussie Buckets Active 2 open alerts").
+  const ownText = (el: Element | null | undefined): string => {
+    if (!el) return "";
+    const own = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? "").join(" ").trim();
+    return own || ownText(el.firstElementChild) || (el.textContent ?? "");
+  };
+  const heading = ownText(document.querySelector("main h1")).replace(/\s+/g, " ").trim() || document.title || null;
   return { url: window.location.href, title: heading, path: `${window.location.pathname}${window.location.search}` };
 }
 
