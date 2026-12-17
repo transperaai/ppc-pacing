@@ -25,6 +25,7 @@ import { editWorld } from "@/server/budget/edit";
 import { FlightPlanner, type PlannerChannel } from "./flight-planner";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { ClientSettings } from "./client-settings";
+import { settingsFor } from "@/lib/settings/view";
 import { clientThresholds, pacingWorld } from "@/server/pacing";
 import { forecastReading, formatVariance, monthOf } from "@/lib/pacing";
 import { overallPace, PACE_TONE, paceWords } from "@/lib/pacing-view";
@@ -385,7 +386,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             ) : <Notice tone="neutral">Not active, so no figures load.</Notice>,
             kpis: ck && editor && kw ? <KpisTab now={deps.now()} ck={ck} rules={kw.rules} editor={editor} canEdit={can(user.role, "kpiTargets.write")} scope={scope} /> : <Notice tone="neutral">Not active, so no KPIs are checked.</Notice>,
             alerts: <ClientAlerts name={client.name} alerts={openAlerts} now={deps.now()} canEdit={can(user.role, "alerts.write")} focusRef={focusRef} />,
-            settings: <ClientSettings client={client} stored={stored} role={user.role} only={only === "1"} />,
+            settings: <ClientSettings client={client} stored={settingsFor(stored, client.id)} role={user.role} only={only === "1"} />,
             activity: <Activity name={client.name} history={history} today={today} />,
             plan: <>
         {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} linked={linked} pacing={pacing} changes={world.changes} trend={trend} planner={planner} editBudget={canEdit && editProps ? <EditBudget {...editProps} place="split" /> : null} kpis={ck ? Object.fromEntries(ck.channels.map((c) => [c.dealId, c.readings.length ? chipsOf(c.readings, ck.alerts.filter((a) => a.channel === c.channel).map((a) => a.type)) : null])) : {}} />}

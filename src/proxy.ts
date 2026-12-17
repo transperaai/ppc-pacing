@@ -14,6 +14,17 @@ const PUBLIC_PATHS = ["/sign-in", "/auth/", "/api/hubspot/webhook", "/api/cron/"
  * and in every guarded API handler.
  */
 export async function proxy(request: NextRequest) {
+  const started = performance.now();
+  const res = await decide(request);
+  try {
+    res.headers.append("server-timing", `proxy;dur=${Math.round(performance.now() - started)}`);
+  } catch {
+    // Immutable response: nothing to add.
+  }
+  return res;
+}
+
+async function decide(request: NextRequest) {
   let response = NextResponse.next({ request });
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     cookies: {

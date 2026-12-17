@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { env } from "@/lib/env";
+import { timedFetch } from "./timed-fetch";
 
 /** Supabase client acting as the signed-in user (reads the session cookie). */
 export async function supabaseForRequest() {
@@ -25,5 +26,6 @@ export async function supabaseForRequest() {
 export function supabaseAdmin() {
   return createClient(env.supabaseUrl(), env.supabaseServiceRoleKey(), {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: timedFetch },
   });
 }
