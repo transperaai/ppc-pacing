@@ -40,25 +40,29 @@ afterAll(() => {
 });
 
 describe("ticket #25 scenario 1: the watchdog pulls the plug", () => {
-  it("a signed test-mode call pauses the app, signs everyone out and disables the AI key (fake), without a second Slack post", async () => {
+  it("a signed test-mode call is a drill: recorded, nothing paused, nobody signed out (production shares the database)", async () => {
     const { deps, now } = await world();
     const res = await watchdogCutOff(await fromWatchdog({ test: true, reason: "Watchdog: AI calls at 3,000 an hour, 50× normal." }, { now }), deps, SECRET);
-    expect(res.status).toBe(201);
-    expect(await res.json()).toMatchObject({ paused: true, message: "Paused; everyone is signed out." });
-    const state = await deps.systemState.get();
-    expect(state).toMatchObject({ paused: true, pausedByName: "Watchdog", pausedById: null, pausedInTestMode: true });
-    expect(state.keys[0]).toMatchObject({ vendor: "OpenRouter", result: "disabled" });
-    expect(deps.records.sessionsEnded).toHaveLength(1);
-    // The watchdog posts its own SEC alert, so the app doesn't announce a CUT one.
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ paused: false, drill: true });
+    expect(await deps.systemState.get()).toMatchObject({ paused: false, signedOutBefore: null });
+    expect(deps.records.sessionsEnded).toHaveLength(0);
+    expect((await deps.healthChecks.latest()).find((c) => c.checkName === "watchdog_drill")).toMatchObject({ status: "green" });
+    expect(await deps.outboundLog.list({ service: "openrouter" })).toEqual([]);
     expect(await deps.outboundLog.list({ service: "router" })).toEqual([]);
     expect(deps.network).toEqual([]);
   });
 
-  it("nothing switches back on by itself: only the approver does, in the app", async () => {
-    const { deps, now, joe, austin } = await world();
-    await watchdogCutOff(await fromWatchdog({ test: true, reason: "spike" }, { now }), deps, SECRET);
-    // A second watchdog call can't do anything else.
-    expect((await watchdogCutOff(await fromWatchdog({ test: true, reason: "spike" }, { now }), deps, SECRET)).status).toBe(409);
+  it("a signed live call pauses the app as Watchdog, signs everyone out and disables the AI key, without a second Slack post; only the approver switches back on", async () => {
+    const { deps, now, joe, austin } = await world(false);
+    const res = await watchdogCutOff(await fromWatchdog({ test: false, reason: "Watchdog: AI spend at US$40 an hour." }, { now }), deps, SECRET);
+    expect(res.status).toBe(201);
+    const state = await deps.systemState.get();
+    expect(state).toMatchObject({ paused: true, pausedByName: "Watchdog", pausedById: null, pausedInTestMode: false });
+    expect(deps.records.sessionsEnded).toHaveLength(1);
+    expect(await deps.outboundLog.list({ service: "router" })).toEqual([]);
+    // A second call can't do anything else; nothing switches back on by itself.
+    expect((await watchdogCutOff(await fromWatchdog({ test: false, reason: "again" }, { now }), deps, SECRET)).status).toBe(409);
     deps.signInAs(austin);
     expect((await switchBackOn(new Request("http://test/api/system/resume", { method: "POST" }), deps)).status).toBe(403);
     deps.signInAs(joe);

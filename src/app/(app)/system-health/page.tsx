@@ -301,8 +301,8 @@ export default async function SystemHealthPage() {
               <h3 className={styles.sectionTitle}>Watchdog: AI spike drill</h3>
               <p className={styles.muted}>
                 Tells Aperitif&apos;s watchdog (outside Vercel) that AI calls are running at {WATCHDOG_SPIKE.callsPerHour.toLocaleString("en-US")} an hour for {WATCHDOG_SPIKE.minutes} minutes, many
-                times normal. Within a minute it cuts the app off: everyone, you included, is signed out and the app shows paused, and the alert goes to the Slack test channel. The real AI key
-                isn&apos;t touched. Only the approver can switch it back on.
+                times normal. Within a minute the watchdog fires its cut-off as a drill: the alert goes to the Slack test channel with what it would do, and the app records that the drill
+                reached it. Nothing is paused and nobody is signed out (production shares this database), and the real AI key isn&apos;t touched.
               </p>
               <TestModeButtons actions={[{ label: "Start an AI spike", url: "/api/test-mode/watchdog-spike", icon: <ShieldAlert size={14} />, done: "AI spike started" }]} />
             </div>

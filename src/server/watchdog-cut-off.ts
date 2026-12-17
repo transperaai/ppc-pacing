@@ -4,7 +4,8 @@ import { runCutOff } from "./cut-off";
 import { guarded, jsonResponse } from "./guard";
 import { ROUTER_BUILD_HEADER, routerSignature } from "./outbound/http";
 
-// The watchdog's way in (ticket #25, F-28, maintenance kit A17). Aperitif's watchdog runs
+// The watchdog's way in (ticket #25, F-28, maintenance kit A17). A test-mode drill only
+// records that it arrived (System health checks, "watchdog_drill"): it never pauses. Aperitif's watchdog runs
 // on Cloudflare, outside Vercel. When AI spend or calls run many times normal it disables
 // the OpenRouter key itself, then calls this to pause the app and sign everyone out. The
 // call is signed like the app's own calls to the alert router (same secret, same
@@ -42,10 +43,15 @@ export async function watchdogCutOff(req: Request, deps: Deps, secret = env.conn
     }
   })();
   const testMode = await deps.testMode();
-  // A test-mode drill must never cut off the app while it's live.
-  if (payload.test === true && !testMode) return jsonResponse({ error: "This was a test-mode cut-off, but the app is live. Nothing was done." }, 409);
-  if ((await deps.systemState.get()).paused) return jsonResponse({ error: "The app is already cut off.", paused: true }, 409);
   const reason = typeof payload.reason === "string" && payload.reason.trim() ? payload.reason.trim().slice(0, 300) : "Watchdog rule broken.";
+  // A drill never pauses anything. The paused flag and the sessions are shared by every
+  // preview and production (one database), so a test-mode cut-off is recorded, not done.
+  if (payload.test === true) {
+    if (!testMode) return jsonResponse({ error: "This was a test-mode cut-off, but the app is live. Nothing was done." }, 409);
+    await deps.healthChecks.record({ checkName: "watchdog_drill", status: "green", detail: `Watchdog drill reached the app: ${reason} Live, the app would be paused and everyone signed out; nothing was paused.`, data: { reason } });
+    return jsonResponse({ paused: false, drill: true, message: "Drill: live, the app would now be paused and everyone signed out. Nothing was paused (production shares the database)." }, 200);
+  }
+  if ((await deps.systemState.get()).paused) return jsonResponse({ error: "The app is already cut off.", paused: true }, 409);
   const { keys, sessions } = await runCutOff(deps, { by: { id: null, name: "Watchdog" }, announce: false, reason });
   await deps.signInLog.write({ userId: null, email: "watchdog", event: "forced_sign_out", reason: `Watchdog cut-off: everyone signed out. ${reason}`, by: null });
   return jsonResponse(
@@ -82,7 +88,7 @@ export async function startWatchdogSpike(deps: Deps, by: string, f: typeof fetch
     const answer = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) return jsonResponse({ error: `The watchdog refused: ${answer.error ?? res.status}` }, 502);
     return jsonResponse(
-      { ...answer, message: `AI spike started (${WATCHDOG_SPIKE.callsPerHour.toLocaleString("en-US")} calls an hour). Within a minute the watchdog cuts the app off and posts to the test channel.` },
+      { ...answer, message: `AI spike started (${WATCHDOG_SPIKE.callsPerHour.toLocaleString("en-US")} calls an hour). Within a minute the watchdog runs its cut-off as a drill and posts to the Slack test channel. Nothing is paused.` },
       201,
     );
   } catch (e) {

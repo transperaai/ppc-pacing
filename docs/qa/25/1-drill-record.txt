@@ -22,3 +22,7 @@ Watchdog's record of what it did (D1 watchdog_trips):
 App's system_state (shared Supabase) after the drill:
   paused_at 05:24:21.531 · paused_by_name Watchdog · paused_in_test_mode true
   resumed_at 05:25:53.045 · resumed_by_name Joe (QA)
+
+Later on 17 Dec: because previews and production share the database, the drill above also paused production for 92 seconds.
+The drill was changed so the app only records it (System health check "watchdog_drill") and pauses nothing.
+The live path (paused as "Watchdog", everyone signed out) is unchanged and covered by tests/acceptance/ac-13-watchdog-cut-off.test.ts.
