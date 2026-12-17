@@ -307,3 +307,14 @@ describe("AC-03: every check from ticket #5 applies per channel", () => {
     expect(checkResponse(200, bing, "campaign", "microsoft")).toMatchObject({ ok: true });
   });
 });
+
+describe("Real Windsor rows (live test, 17 Dec 2026)", () => {
+  it("Performance Max rows at ad group and ad level, with no ad group or ad id, don't fail the check", () => {
+    const base = { date: "2026-12-16", account_id: "1", account_currency_code: "AUD", campaign_id: "9", campaign: "PMax", spend: 1 };
+    const pmax = { ...base, campaign_type: "PERFORMANCE_MAX", ad_group_id: null, ad_id: null };
+    const search = { ...base, campaign_id: "8", campaign: "Search", campaign_type: "SEARCH", ad_group_id: "7", ad_id: "6" };
+    expect(checkResponse(200, { data: [pmax, search] }, "ad_group", "google_ads")).toMatchObject({ ok: true });
+    expect(checkResponse(200, { data: [pmax, search] }, "ad", "google_ads")).toMatchObject({ ok: true });
+    expect(checkResponse(200, { data: [{ ...search, ad_group_id: null }] }, "ad_group", "google_ads")).toMatchObject({ ok: false, kind: "fields" });
+  });
+});

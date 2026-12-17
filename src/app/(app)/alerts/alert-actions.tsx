@@ -1,7 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Dialog, DialogClose, Field, Notice, Segmented, Textarea, useToast } from "@/components/ui";
+import Link from "next/link";
+import { Button, buttonClass, Dialog, DialogClose, Field, Notice, Segmented, Textarea, useToast } from "@/components/ui";
 import { REMIND_DAYS, type RemindDays } from "@/lib/alerts";
 import { agencyToday } from "@/lib/client-state";
 import { addDays } from "@/lib/windsor-load";
@@ -18,7 +19,7 @@ const NOT_ALLOWED = "Editors and Admins can mark alerts known or resolve them";
  * Mark known (open alerts only; needs a note and when to remind again: it stays open and
  * quiet until then, then comes back to Open and the AM is reminded) and Resolve (closes it now).
  */
-export function AlertActions({ id, alertRef, status, canEdit }: { id: number; alertRef: string; status: "open" | "known"; canEdit: boolean }) {
+export function AlertActions({ id, alertRef, status, canEdit, type }: { id: number; alertRef: string; status: "open" | "known"; canEdit: boolean; type?: string }) {
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -48,6 +49,15 @@ export function AlertActions({ id, alertRef, status, canEdit }: { id: number; al
     toast(what === "known" ? `${alertRef} marked known. You'll be reminded in ${days === 1 ? "1 day" : `${days} days`} if it's still there.` : `${alertRef} resolved`);
     router.refresh();
   };
+
+  // Ticket #14: a held HubSpot change is decided on Budget changes (Confirm or Keep old), not resolved here.
+  if (type === "hubspot_change_held") {
+    return (
+      <span className={styles.actionsInner} onClick={(e) => e.stopPropagation()}>
+        <Link href="/budget-changes" className={buttonClass("primary", "sm")}>Confirm</Link>
+      </span>
+    );
+  }
 
   return (
     <span className={styles.actionsInner} onClick={(e) => e.stopPropagation()}>

@@ -24,6 +24,7 @@ Status as of 16 Dec 2026 (read-only check of Aperitif's HubSpot, `docs/reference
 - [ ] Upload the HubSpot app into Aperitif's account and put the token, client secret and pipeline id `62725408` in Vercel (runbook part B, steps 2, 3 and 5).
 - [ ] Check the webhook and run the 15-minute check with test mode off (runbook part B, steps 6 and 7).
 - [ ] **Windsor:** Wendlley and Sophie have joined the Windsor account and connected the 5 pilot clients' ad accounts for each of their channels. The Windsor API key is in Vercel. In the app, every pilot channel deal has its linked account confirmed.
+- [ ] **Flight Extras:** before the 5-client pilot, Austin to check with Joe that he's happy Extras live only in the app (not in HubSpot). HubSpot keeps the normal monthly budget; each Extra, with its reason and sign-off, is kept in the app and its Activity log (Austin, 17 Dec 2026).
 - [ ] Turn test mode off on production and check the board shows the 5 pilots with today's figures.
 
 ## After go-live

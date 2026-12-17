@@ -7,6 +7,7 @@ import { seedLinks, seedRows } from "@/lib/test-mode/seed";
 import { SEED_KPIS } from "@/lib/test-mode/seed-kpis";
 import { WINDSOR_CONNECTORS } from "@/lib/windsor";
 import { feedLabel } from "@/lib/windsor-load";
+import { flightStatusSuffix, runningOn } from "@/lib/flights";
 import { hubspot, slack } from "../connectors";
 import type { AppUser, Deps } from "../deps";
 import { guarded, jsonResponse } from "../guard";
@@ -16,6 +17,7 @@ import { checkWindsorAccounts } from "../windsor/accounts";
 import { loadToday } from "../windsor/daily-load";
 import { winnersForThread, winnersScan } from "../winners";
 import { scanWindow } from "@/lib/winners";
+import { summaryFlights } from "../flights";
 
 // Test mode (F-29, maintenance kit A8): load or reset the seed, try the calls that
 // would leave the app, and replay any logged call. All Admin only, all refused unless
@@ -30,6 +32,8 @@ const NOT_ON = "Switch test mode on first.";
 export async function loadSeed(deps: Deps, userId: string | null, o: { without?: string[] } = {}) {
   const rows = seedRows(o.without);
   return recordRun(deps, { name: SEED_JOB, expectsRecords: true, isTest: true, userId }, async () => {
+    // Ticket #16: back to the seed's today (15 Dec) after any time travel.
+    await deps.testClock.set(null);
     // The fake HubSpot portal starts as the seed too, so the app and "HubSpot" agree.
     await deps.testPortal.replace(seedPortal(o.without));
     const n = await deps.testSeed.load(rows);
@@ -76,6 +80,8 @@ export type Summary = {
   threads: { am: string; text: string }[];
   /** "Removed in HubSpot" lines listed in this summary; each is listed once. */
   removals: { clientIds: string[]; dealIds: string[] };
+  /** Ended Extras listed in this summary (ticket #16); each is listed once. */
+  extrasEnded: string[];
 };
 
 /** The practice 9:00 summary. Ticket #12 posts the real one with pacing figures; the grouping and the removed list are the same. */
@@ -89,6 +95,9 @@ export async function buildSummary(deps: Deps, today = agencyToday()): Promise<S
     return label.outOfDate || label.label === "Needs setup: currency" ? ` (${label.label.toLowerCase()})` : "";
   };
   const views = clients.map((c) => ({ c, v: clientView(c, deals, today, linked) }));
+  // Ticket #16: Extras ended since the last summary, Budget missing, and the Extra running on each channel.
+  const flights = await summaryFlights(deps);
+  const running = (dealId: string) => runningOn(flights.extras.filter((x) => x.dealId === dealId), flights.today);
   const live = views.filter((x) => x.v.active);
 
   const removedClients = clients.filter((c) => c.removedInHubspotAt && !c.removalReportedAt);
@@ -109,6 +118,8 @@ export async function buildSummary(deps: Deps, today = agencyToday()): Promise<S
     ...(needsSetup.length ? [`Needs setup in HubSpot (not paced): ${needsSetup.join(", ")}`] : []),
     ...(unmapped.length ? [`Unmapped Windsor accounts (spend not paced, link or ignore on Clients & accounts > Ad accounts): ${unmapped.join(", ")}`] : []),
     ...(noAccount.length ? [`Budget but nothing to pace (no Windsor account linked): ${noAccount.join(", ")}`] : []),
+    ...(flights.ended.length ? [`Extras ended: ${flights.ended.map((e) => e.text).join("; ")}`] : []),
+    ...(flights.missing.length ? [`Budget missing (spent last month, no budget this month): ${flights.missing.join(", ")}`] : []),
     "Pacing figures arrive with the pacing board.",
   ].join("\n");
 
@@ -117,9 +128,10 @@ export async function buildSummary(deps: Deps, today = agencyToday()): Promise<S
     const am = c.accountManager ?? "No AM";
     const ch = v.liveLines
       .filter((d) => d.channel)
-      .map((d) => `${CHANNEL_LABELS[d.channel!]} ${money(d.monthlyBudget ?? 0)}${lineState(c, d, { today, hasLinkedAccount: linked.has(d.id) }).nothingToPace ? " (budget but nothing to pace)" : feedFlag(c.id, d.channel!)}${d.ppcStatus === "paused" || v.status === "paused" ? " (paused, no alerts)" : ""}`)
+      .map((d) => `${CHANNEL_LABELS[d.channel!]} ${money(d.monthlyBudget ?? 0)}${lineState(c, d, { today, hasLinkedAccount: linked.has(d.id) }).nothingToPace ? " (budget but nothing to pace)" : feedFlag(c.id, d.channel!)}${d.ppcStatus === "paused" || v.status === "paused" ? " (paused, no alerts)" : ""}${flightStatusSuffix(running(d.id))}`)
       .join(", ");
-    byAm.set(am, [...(byAm.get(am) ?? []), `• ${c.name} (AM ${am}): ${money(c.totalBudget ?? 0)}/month. ${ch}${v.muted ? " Muted." : ""}`]);
+    const ended = flights.ended.filter((e) => e.clientId === c.id).map((e) => `   ${e.text}`);
+    byAm.set(am, [...(byAm.get(am) ?? []), [`• ${c.name} (AM ${am}): ${money(c.totalBudget ?? 0)}/month. ${ch}${v.muted ? " Muted." : ""}`, ...ended].join("\n")]);
   }
   // Ticket #18 (F-19): on Mondays, each AM's thread ends with their clients' winners.
   const scan = scanWindow(today).scanDate === today ? await winnersScan(deps, { today }) : null;
@@ -127,7 +139,7 @@ export async function buildSummary(deps: Deps, today = agencyToday()): Promise<S
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([am, lines]) => ({ am, text: [`${am}: your clients (${lines.length})`, ...lines, ...(scan ? winnersForThread(scan, am) : [])].join("\n") }));
 
-  return { main, threads, removals: { clientIds: removedClients.map((c) => c.id), dealIds: removedDeals.map((d) => d.id) } };
+  return { main, threads, removals: { clientIds: removedClients.map((c) => c.id), dealIds: removedDeals.map((d) => d.id) }, extrasEnded: flights.ended.map((e) => e.id) };
 }
 
 /** The whole summary as one text (main message, then each thread). */
@@ -163,6 +175,8 @@ async function trySlackSummary(deps: Deps, user: AppUser, o: { monday?: boolean 
   }
   // Each "Removed in HubSpot" line is listed once.
   if (s.removals.clientIds.length || s.removals.dealIds.length) await deps.hubspotSync.markRemovalsReported({ ...s.removals, at: new Date().toISOString() });
+  // Each "Extra ended" line is listed once too (ticket #16).
+  await deps.extras.markReported(s.extrasEnded, new Date().toISOString());
   return jsonResponse(res.call, 201);
 }
 
