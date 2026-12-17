@@ -5,7 +5,7 @@ import { ChannelMark, ClientPill, LinePill, money, shortDate } from "@/component
 import { agencyToday, clientView, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, REMOVED_REASON_LABELS, SIZE_BAND_LABELS } from "@/lib/clients";
 import { pageUserWith } from "@/server/page-access";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 import { unmappedAccounts } from "@/lib/linking";
 import { ClientsHead } from "./clients-head";
 import styles from "./clients.module.css";
@@ -28,7 +28,7 @@ type Params = { am?: string; status?: string; q?: string };
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<Params> }) {
   await pageUserWith("board.view");
   const p = await searchParams;
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const [clients, deals, testMode, links, accounts] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.testMode(), deps.linkedAccounts.list(), deps.windsorAccounts.list()]);
   const linked = new Set(links.map((l) => l.dealId));
   const today = agencyToday();

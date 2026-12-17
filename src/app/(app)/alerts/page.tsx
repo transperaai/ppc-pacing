@@ -27,7 +27,7 @@ import { CHANNEL_LABELS, type Channel } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
 import type { Alert, AlertStatus } from "@/server/deps";
 import { pageUserWith } from "@/server/page-access";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 import { AlertActions } from "./alert-actions";
 import { ClickRow } from "./alert-row";
 import styles from "./alerts.module.css";
@@ -59,7 +59,7 @@ const hrefFor = (a: Alert) => (a.clientId ? `/clients/${a.clientId}?tab=alerts&a
 export default async function AlertsLogPage({ searchParams }: { searchParams: Promise<Params> }) {
   const user = await pageUserWith("board.view");
   const p = await searchParams;
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const [all, clients] = await Promise.all([deps.alerts.list(), deps.clients.list()]);
   const now = deps.now();
   const canEdit = can(user.role, "alerts.write");

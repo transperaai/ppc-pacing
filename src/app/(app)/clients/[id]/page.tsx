@@ -7,7 +7,7 @@ import { can } from "@/lib/auth/permissions";
 import { agencyToday, clientView, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, PPC_STATUS_LABELS, REMOVED_REASON_LABELS, SIZE_BAND_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { pageUserWith } from "@/server/page-access";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 import styles from "../clients.module.css";
 import clientStyles from "./client.module.css";
 import { budgetMismatch, RECONCILE_DRIFT } from "@/lib/budget-check";
@@ -131,7 +131,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const { tab: asked, ch, trend, alert: focusRef, scope, only, focus } = await searchParams;
   // Links to one alert sent before alerts had their own tab (Slack, 16-17 Dec) said tab=activity.
   const tab = TABS.find((t) => t.id === (asked === "activity" && focusRef ? "alerts" : asked))?.id ?? "plan";
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const [client, all, deals, links] = await Promise.all([deps.clients.get(id), deps.clients.list(), deps.deals.list(), deps.linkedAccounts.list()]);
   const linked = new Set(links.map((l) => l.dealId));
   if (!client) notFound();

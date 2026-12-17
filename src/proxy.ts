@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { PAUSED_MESSAGE, pausedDecision, type PausedState } from "@/lib/paused";
+import { PAUSED_MESSAGE, pausedDecision, sessionSignedInAt, type PausedState } from "@/lib/paused";
 
 // The HubSpot webhook and the scheduled check are called by HubSpot and Vercel, not a
 // person: they check HubSpot's signature or the schedule's secret themselves.
@@ -26,11 +26,21 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const { data } = await supabase.auth.getUser();
+  // Speed (17 Dec): the session token is checked locally against Supabase's published signing key
+  // (no round trip to Supabase Auth), and the paused flag is read at the same time, not after it.
+  const [claims, paused] = await Promise.all([supabase.auth.getClaims().then(({ data }) => data?.claims ?? null), readPausedState()]);
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(p));
+  const signedIn = !!claims?.sub;
 
-  const decision = pausedDecision(path, await readPausedState(), data.user ? { lastSignInAt: data.user.last_sign_in_at ?? null } : null);
+  // The cut-off signs out anyone who signed in before it. This session's sign-in time is in the token;
+  // only when that is before the cut-off is Supabase asked for the person's last sign-in (as before).
+  let lastSignInAt: string | null = sessionSignedInAt(claims);
+  if (signedIn && paused?.signedOutBefore && (!lastSignInAt || Date.parse(lastSignInAt) < Date.parse(paused.signedOutBefore))) {
+    const { data } = await supabase.auth.getUser();
+    lastSignInAt = data.user?.last_sign_in_at ?? null;
+  }
+  const decision = pausedDecision(path, paused, signedIn ? { lastSignInAt } : null);
   if (decision === "sign-out" || decision === "sign-out-to-paused") {
     // Signed in before the cut-off: that sign-in no longer counts. Clear the session cookie here.
     await supabase.auth.signOut({ scope: "local" });
@@ -43,7 +53,7 @@ export async function proxy(request: NextRequest) {
   if (decision === "paused-503") return NextResponse.json({ error: PAUSED_MESSAGE, paused: true }, { status: 503 });
   if (decision === "to-paused") return NextResponse.redirect(new URL("/paused", request.url));
 
-  if (!data.user && !isPublic) {
+  if (!signedIn && !isPublic) {
     if (path.startsWith("/api/")) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
     return NextResponse.redirect(new URL("/sign-in", request.url));
   }

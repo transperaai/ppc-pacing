@@ -14,7 +14,7 @@ import { NoDataModal } from "./no-data-modal";
 import { alertLevel, noticeTone, worstTone } from "@/lib/alert-level";
 import { pageUserWith } from "@/server/page-access";
 import { flightTag, flightTip, runningOn } from "@/lib/flights";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 
 const longDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 /** "6:04 am", Melbourne time. */
@@ -29,7 +29,7 @@ const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("e
  */
 export default async function BoardPage() {
   await pageUserWith("board.view");
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const [allClients, testMode, alerts, world, thresholds, held, failed] = await Promise.all([
     deps.clients.list(),
     deps.testMode(),
