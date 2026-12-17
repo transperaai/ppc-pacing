@@ -40,7 +40,8 @@ export const DAILY_HEALTH_CHECK = "maintenance_daily";
 async function sentryIssues(deps: Deps, testMode: boolean, notes: string[]): Promise<DailyInputs["sentryIssues"]> {
   const org = env.sentryOrg();
   if (!testMode && !env.sentryApiConfigured()) {
-    notes.push("Sentry issues not checked: SENTRY_ORG and SENTRY_AUTH_TOKEN aren't set.");
+    const missing = [!org && "SENTRY_ORG", !env.connectorCredentials().sentry && "SENTRY_AUTH_TOKEN"].filter(Boolean).join(" and ");
+    notes.push(`Sentry issues not checked: ${missing} ${missing.includes(" and ") ? "aren't" : "isn't"} set.`);
     return null;
   }
   try {
