@@ -24,6 +24,7 @@ import { CHANNEL_LABELS } from "@/lib/clients";
 import { MONTH_END, TIME_TRAVEL } from "@/server/test-mode/flights";
 import { loadToday } from "@/server/windsor/daily-load";
 import { CalendarClock } from "lucide-react";
+import { SlackText } from "./slack-text";
 import { TestModeButtons } from "./test-mode-actions";
 import { DAILY_HEALTH_CHECK, DAILY_SCENARIOS, type DailyResult } from "@/server/maintenance/daily";
 import { WEEKLY_HEALTH_CHECK } from "@/lib/maintenance/weekly";
@@ -73,8 +74,8 @@ export default async function SystemHealthPage() {
   const [runs, calls, slackCalls, routerCalls, clients, deals] = await Promise.all([
     deps.runs.list(50),
     deps.outboundLog.list({ limit: 25, testMode }),
-    deps.outboundLog.list({ service: "slack", limit: 10, testMode: true }),
-    deps.outboundLog.list({ service: "router", limit: 25, testMode }),
+    deps.outboundLog.list({ service: "slack", limit: 20, testMode: true }),
+    deps.outboundLog.list({ service: "router", limit: 40, testMode }),
     deps.clients.list(),
     deps.deals.list(),
   ]);
@@ -85,18 +86,32 @@ export default async function SystemHealthPage() {
   const def = settingDef(TEST_MODE_KEY)!;
   const visibleRuns = runs.filter((r) => r.isTest === testMode);
   // What reached "Slack" in test mode: direct posts, and the alert router's posts with the four lines it posted.
-  const slackMessages = [
+  // A summary's thread replies sit straight under it, in the order they were posted, as in Slack.
+  // The 9:00 summary and its AM threads go through the router's /v1/messages; the router picks the channel.
+  const isMessage = (url: string) => url.endsWith("/v1/messages");
+  const direct = [
     ...slackCalls.map((m) => {
       const b = (m.requestBody ?? {}) as { channel?: string; text?: string; thread_ts?: string };
-      return { id: m.id, at: m.at, to: `to ${b.channel}${b.thread_ts ? " · in the summary's thread" : ""}`, text: b.text };
+      return { id: m.id, at: m.at, channel: b.channel, text: b.text, threadTs: b.thread_ts ?? null, ts: (m.responseBody as { ts?: string } | null)?.ts ?? null };
     }),
     ...routerCalls
+      .filter((m) => m.testMode && isMessage(m.url))
+      .map((m) => {
+        const b = (m.requestBody ?? {}) as { text?: string; threadTs?: string };
+        const r = (m.responseBody ?? {}) as { ts?: string; channel?: string };
+        return { id: m.id, at: m.at, channel: r.channel ? `${r.channel} through the alert router` : "the alert router", text: b.text, threadTs: b.threadTs ?? null, ts: r.ts ?? null };
+      }),
+  ].map((m) => ({ ...m, to: `to ${m.channel}${m.threadTs ? " · reply in the summary's thread" : ""}`, reply: Boolean(m.threadTs) }));
+  const tops = [
+    ...direct.filter((m) => !m.threadTs || !direct.some((p) => p.ts === m.threadTs)),
+    ...routerCalls
       .filter((m) => m.testMode && (m.responseBody as { status?: string } | null)?.status === "posted")
-      .map((m) => ({ id: m.id, at: m.at, to: "through the alert router", text: (m.responseBody as { text?: string }).text })),
+      .map((m) => ({ id: m.id, at: m.at, to: "through the alert router", text: (m.responseBody as { text?: string }).text, ts: null, threadTs: null, reply: false })),
   ]
     .sort((a, b) => b.id - a.id)
-    .slice(0, 10);
-  const lastRouterCall = routerCalls.find((c) => !c.url.endsWith("/close"));
+    .slice(0, 12);
+  const slackMessages = tops.flatMap((t) => [t, ...(t.ts ? direct.filter((r) => r.threadTs === t.ts).sort((a, b) => a.id - b.id) : [])]);
+  const lastRouterCall = routerCalls.find((c) => !c.url.endsWith("/close") && !isMessage(c.url));
   const routerReady = env.alertRouterConfigured();
   // Ticket #24: the last daily and weekly maintenance checks.
   const dailyRow = healthRows.find((r) => r.checkName === DAILY_HEALTH_CHECK);
@@ -331,20 +346,14 @@ export default async function SystemHealthPage() {
             <div className={styles.section}>
               <h3 className={styles.sectionTitle}>Try what would leave the app</h3>
               <p className={styles.muted}>
-                Each one runs the real code path. In test mode the answer comes from a saved fake response and shows in the log below. Monday&apos;s summary is sent as if
-                today were Monday 14 Dec, so each AM&apos;s thread ends with their winners from that morning&apos;s scan.
+                Each one runs the real code path. In test mode the answer comes from a saved fake response and shows in the log below. The 9:00 summary is sent for test
+                mode&apos;s today, exactly as 9:00 would send it: once a day, weekdays only. On a Monday (time travel below) it ends each AM&apos;s thread with their winners
+                and, with the weekend recap on (Settings → Slack and alerts), covers Saturday and Sunday. Resetting the seed lets a day be sent again.
               </p>
               <TestModeButtons
                 actions={[
                   { label: "Save a budget to HubSpot", url: "/api/test-mode/try", body: { action: "budget_save" }, icon: <Upload size={14} />, done: "Budget save tried. See the HTTP log." },
-                  { label: "Send the Slack summary", url: "/api/test-mode/try", body: { action: "slack_summary" }, icon: <Send size={14} />, done: "Slack summary sent to the test log" },
-                  {
-                    label: "Send Monday's Slack summary (14 Dec)",
-                    url: "/api/test-mode/try",
-                    body: { action: "slack_summary_monday" },
-                    icon: <Send size={14} />,
-                    done: "Monday's summary sent to the test log, with each AM's winners",
-                  },
+                  { label: "Send the 9:00 summary", url: "/api/test-mode/try", body: { action: "slack_summary" }, icon: <Send size={14} />, done: "Summary sent to the Slack test log" },
                 ]}
               />
             </div>
@@ -441,12 +450,18 @@ export default async function SystemHealthPage() {
         description={
           <>
             Every alert goes out through Aperitif&apos;s shared alert router on Cloudflare, so alerts still get out if this app is down. It posts each one to Slack once, in the
-            same four lines. Send the test alert twice: Slack shows one message.
+            same four lines. Send the test alert twice: Slack shows one message. The 9:00 summary and its AM threads go through it too; outside test mode, Post today&apos;s summary now posts it straight away if today&apos;s hasn&apos;t gone out yet.
           </>
         }
         actions={
           can(user.role, "jobs.runTest") ? (
-            <TestModeButtons actions={[{ label: "Send a test alert", url: "/api/alert-router/test", icon: <BellRing size={14} />, variant: "primary", done: "Test alert sent" }]} />
+            <TestModeButtons
+              actions={[
+                { label: "Send a test alert", url: "/api/alert-router/test", icon: <BellRing size={14} />, variant: "primary", done: "Test alert sent" },
+                // Live only: test mode has its own "Send the 9:00 summary" above. Posts once a day at most.
+                ...(testMode ? [] : [{ label: "Post today's summary now", url: "/api/slack/summary", icon: <Send size={14} />, done: "Summary posted" }]),
+              ]}
+            />
           ) : undefined
         }
       >
@@ -598,11 +613,11 @@ export default async function SystemHealthPage() {
           ) : (
             <div className={styles.slackList}>
               {slackMessages.map((m) => (
-                <div key={m.id}>
+                <div key={m.id} className={m.reply ? styles.slackReply : undefined}>
                   <div className={styles.slackMeta}>
                     {formatWhen(m.at)} · {m.to} · call #{m.id}
                   </div>
-                  <pre className={styles.slack}>{m.text}</pre>
+                  <pre className={styles.slack}><SlackText text={m.text ?? ""} /></pre>
                 </div>
               ))}
             </div>

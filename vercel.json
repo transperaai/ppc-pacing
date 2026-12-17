@@ -4,6 +4,7 @@
     { "path": "/api/cron/hubspot-check", "schedule": "*/15 * * * *" },
     { "path": "/api/cron/windsor-daily-load", "schedule": "0 19 * * *" },
     { "path": "/api/cron/hubspot-reconcile", "schedule": "0 15 * * *" },
+    { "path": "/api/cron/slack-summary", "schedule": "*/15 * * * *" },
     { "path": "/api/cron/maintenance-daily", "schedule": "0 20 * * *" }
   ]
 }

@@ -23,6 +23,7 @@ import {
   budgetEditStore,
   extraStore,
   testClockStore,
+  slackPostStore,
   windsorAccountStore,
   kpiStore,
   systemStateStore,
@@ -197,5 +198,6 @@ export async function supabaseDeps(): Promise<Deps> {
     databaseSize: () => databaseSize(db),
     extras: extraStore(db, testMode),
     testClock: testClockStore(db),
+    slackPosts: slackPostStore(db, testMode),
   };
 }

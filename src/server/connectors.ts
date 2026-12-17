@@ -141,6 +141,18 @@ export const slack = {
 export const router = {
   send: (outbound: Outbound, a: RouterAlert, q: { purpose: string }, who: Who = {}) =>
     outbound.call({ service: "router", method: "POST", url: `${env.alertRouterUrl()}/v1/alerts`, body: a, purpose: q.purpose }, who),
+  /** A plain message (the 9:00 summary, or an AM's reply in its thread, ticket #12). The router picks the channel: #ppc-pacing, or #ppc-pacing-test when test is true. */
+  message: (outbound: Outbound, q: { text: string; test: boolean; threadTs?: string; purpose: string }, who: Who = {}) =>
+    outbound.call(
+      {
+        service: "router",
+        method: "POST",
+        url: `${env.alertRouterUrl()}/v1/messages`,
+        body: { text: q.text, test: q.test, ...(q.threadTs ? { threadTs: q.threadTs } : {}) },
+        purpose: q.purpose,
+      },
+      who,
+    ),
   close: (outbound: Outbound, q: { ref: string; test: boolean; reason: string | null }, who: Who = {}) =>
     outbound.call(
       { service: "router", method: "POST", url: `${env.alertRouterUrl()}/v1/alerts/close`, body: q, purpose: `Close alert ${q.ref} on the alert router` },

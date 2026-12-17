@@ -27,7 +27,12 @@ export const env = {
   /** The HubSpot app's client secret: checks that a webhook really came from HubSpot. */
   hubspotClientSecret: () => process.env.HUBSPOT_CLIENT_SECRET || undefined,
   /** The app's own address, for links in Slack. Vercel sets VERCEL_URL on every deployment. */
-  appUrl: () => process.env.APP_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000"),
+  /** Links in Slack: APP_URL, else the stable production or branch address (a one-off deployment URL stops working at the next push), else this deployment. */
+  appUrl: () => {
+    if (process.env.APP_URL) return process.env.APP_URL;
+    const host = (process.env.VERCEL_ENV === "production" ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_BRANCH_URL) || process.env.VERCEL_URL;
+    return host ? `https://${host}` : "http://localhost:3000";
+  },
   /** Vercel Cron sends this as a bearer token with its scheduled calls (the 15-minute HubSpot check, the 6:00 Windsor load). */
   cronSecret: () => process.env.CRON_SECRET || undefined,
   /**
