@@ -12,7 +12,7 @@ import type { Deps } from "../deps";
 
 /** Open or close each client's Budget mismatch alert to match its figures now. Returns how many are open. */
 export async function checkMismatches(deps: Deps, o: { clientIds?: string[]; runId?: number | null } = {}): Promise<number> {
-  const [clients, deals, open] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.alerts.list({ status: "open" })]);
+  const [clients, deals, open] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.alerts.list({ status: ["open", "known"] })]);
   const only = o.clientIds ? new Set(o.clientIds) : null;
   let n = 0;
   for (const c of clients) {
@@ -25,10 +25,10 @@ export async function checkMismatches(deps: Deps, o: { clientIds?: string[]; run
     }
     n++;
     const words = mismatchWords(m);
-    // The figures moved but still don't add up: the alert says the new ones.
-    if (current && current.detail !== words.detail) await deps.alerts.close({ clientId: c.id, channel: null, type: BUDGET_MISMATCH, reason: "Figures changed" });
+    // New, or the figures moved but still don't add up: open() opens it or updates the one alert in place.
+    // Prefix MM: BM is Budget missing (ticket #10). Critical: the darker red (Austin, PR 48).
     if (!current || current.detail !== words.detail) {
-      await deps.alerts.open({ type: BUDGET_MISMATCH, prefix: "BM", clientId: c.id, channel: null, accountManager: c.accountManager ?? null, ...words, runId: o.runId ?? null });
+      await deps.alerts.open({ type: BUDGET_MISMATCH, prefix: "MM", severity: "critical", clientId: c.id, channel: null, accountManager: c.accountManager ?? null, ...words, runId: o.runId ?? null });
     }
   }
   return n;

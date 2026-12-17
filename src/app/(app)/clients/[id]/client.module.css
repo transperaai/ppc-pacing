@@ -24,8 +24,12 @@
 .blockKpis { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .trend { display: flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: 160px; color: var(--ink-muted); }
 .tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.attention { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); }
-.attentionItem { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
+.attention { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+/* Each alert sits in its own padded panel, so the highlight below has room around the text (Austin's QA of PR 44). */
+.attentionItem { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); padding: var(--space-4) var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); scroll-margin-top: calc(var(--space-8) * 3); }
+/* The alert a link opened (Alerts log row, Slack link) is picked out. */
+.attentionItem:target, .attentionItem[data-focus] { background: var(--brand-tint); border-color: var(--brand-tint); }
+@media (max-width: 720px) { .attentionItem { flex-direction: column; } }
 .attentionDetail { margin: var(--space-1) 0 var(--space-2); font: var(--text-body); color: var(--ink-muted); }
 .attentionActions { display: inline-flex; gap: var(--space-2); flex: none; }
 .timeline { display: flex; flex-direction: column; gap: var(--space-5); }
@@ -70,3 +74,18 @@
 .forecast strong { color: var(--ink); }
 .trendHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
 .finding { margin: 0; font: var(--text-heading); color: var(--ink); }
+
+/* Ticket #17: the KPIs tab. */
+.kpis { display: flex; flex-direction: column; gap: var(--space-5); }
+.kpiBar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.kpiBar > nav { flex: 1 1 auto; min-width: 0; border-bottom: 0; }
+.kpiBar > button { margin-bottom: var(--space-2); }
+.kpiScope { display: flex; flex-direction: column; gap: var(--space-4); }
+.kpiHead { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: 0; font: var(--text-heading); color: var(--ink); }
+.kpiSub { margin: var(--space-1) 0 0; font: var(--text-small); color: var(--ink-muted); }
+.kpiHelp { all: unset; cursor: help; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--surface-sunken); font: 600 11px/1 var(--font-sans); color: var(--ink-muted); }
+.kpiHelp:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.kpiNote { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; font: var(--text-small); color: var(--ink-muted); }
+.kpiNote svg { flex: none; margin-top: 1px; }
+.kpiActions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
+.blockChips { display: flex; flex-wrap: wrap; gap: var(--space-1); }

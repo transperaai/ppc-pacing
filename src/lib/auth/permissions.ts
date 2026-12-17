@@ -15,6 +15,7 @@ const EDITOR_ACTIONS = [
   "clients.write",
   "links.write",
   "kpiTargets.write",
+  "alerts.write",
 ] as const;
 
 const ADMIN_ONLY_ACTIONS = [

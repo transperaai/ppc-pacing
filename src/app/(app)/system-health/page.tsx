@@ -10,7 +10,7 @@ import { can } from "@/lib/auth/permissions";
 import { SERVICE_LABELS, type OutboundCall } from "@/server/outbound/http";
 import { supabaseDeps } from "@/server/supabase-deps";
 import { seedCheck } from "@/server/test-mode/seed-check";
-import { PACING_SCENARIOS, TEST_RESPONSES } from "@/server/windsor/handlers";
+import { KPI_SCENARIOS, PACING_SCENARIOS, TEST_RESPONSES } from "@/server/windsor/handlers";
 import { LATER_WINDSOR_ACCOUNTS } from "@/lib/test-mode/seed";
 import styles from "./health.module.css";
 import { TestModeButtons } from "./test-mode-actions";
@@ -174,6 +174,24 @@ export default async function SystemHealthPage() {
                   icon: <Play size={14} />,
                   variant: spend === "2650" ? "primary" : "secondary",
                   done: `Load finished with Aussie Buckets' Google at ${label.split(" ")[0]}. See the board.`,
+                }))}
+              />
+            </div>
+            <div className={styles.section}>
+              <h3 className={styles.sectionTitle}>KPI alerts: drifts to 14 Dec</h3>
+              <p className={styles.muted}>
+                Runs the morning load again with six weeks of campaign figures, so each KPI has its 4-week average. A scenario changes one account&apos;s last 8 days (to 14 Dec)
+                and keeps its month-to-date spend; every other account gets the normal figures. Leaselab&apos;s Google CPA target is $80. Run a scenario twice to see the
+                alert counted on both loads; run Normal figures to clear it. KPI alerts show on the board, the client&apos;s KPIs tab and the Alerts log.
+              </p>
+              <TestModeButtons
+                actions={Object.entries(KPI_SCENARIOS).map(([scenario, label]) => ({
+                  label,
+                  url: "/api/test-mode/kpi-scenario",
+                  body: { scenario },
+                  icon: <Play size={14} />,
+                  variant: scenario === "normal" ? "primary" : "secondary",
+                  done: `Load finished: ${label}. See the board's KPI alerts.`,
                 }))}
               />
             </div>

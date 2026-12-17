@@ -1,8 +1,11 @@
+import Link from "next/link";
 import { ArrowRight, Bell, Building2, History, Settings2, User } from "lucide-react";
-import { Button, Card, EmptyState, Pill, Tag, TabCount } from "@/components/ui";
+import { Card, EmptyState, Pill, Tag, TabCount, type Status } from "@/components/ui";
+import { SEVERITY_LABELS, ageOf, ordinal } from "@/lib/alerts";
+import { BUDGET_MISMATCH } from "@/lib/budget-check";
 import { describeChange } from "@/lib/settings/describe";
-import { ALERT_TYPE_LABELS, BUDGET_MISMATCH } from "@/lib/budget-check";
 import type { Alert, ChangeEntry, ChangeSource } from "@/server/deps";
+import { AlertActions } from "../../alerts/alert-actions";
 import styles from "./client.module.css";
 
 const TZ = "Australia/Melbourne";
@@ -15,20 +18,67 @@ const SOURCE: Record<ChangeSource, { label: string; icon: typeof User }> = {
   system: { label: "Automatic", icon: Settings2 },
 };
 const VERB: Record<ChangeEntry["action"], string> = { changed: "changed", removed: "set back to normal", restored: "restored" };
-const SOON_ALERT_ACTIONS = "Mark known and Resolve come with ticket #10 (alerts engine and Alerts log)";
+const SEVERITY_TONE: Record<Alert["severity"], Status> = { critical: "critical", high: "critical", warn: "over", info: "neutral" };
+const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
+const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 
-function openFor(iso: string, now: Date) {
-  const mins = Math.max(0, Math.round((now.getTime() - Date.parse(iso)) / 60_000));
-  const d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60);
-  return d ? `Open ${d}d ${h}h` : h ? `Open ${h}h` : `Open ${mins}m`;
+/**
+ * The client's Alerts tab (Austin, 17 Dec: alerts get their own tab next to Activity instead
+ * of stacking on Plan & pacing). Open alerts first (worst first, then oldest), then Known,
+ * each with its note, reminders and Mark known / Resolve. Closed ones are on the Alerts log.
+ */
+export function ClientAlerts({ name, alerts: all, now, canEdit, focusRef }: { name: string; alerts: Alert[]; now: Date; canEdit: boolean; focusRef?: string }) {
+  const alerts = [...all].sort((a, b) => (a.status === b.status ? 0 : a.status === "open" ? -1 : 1) || SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.openedAt.localeCompare(b.openedAt));
+  return (
+    <>
+      <Card title={<>Needs attention <TabCount>{alerts.length}</TabCount></>} description={`What is still open for ${name} right now. Closed alerts are on the Alerts log.`}>
+        {alerts.length === 0 ? (
+          <p className={styles.muted}>Nothing open. Alerts for this client show here until they&apos;re fixed or resolved.</p>
+        ) : (
+          <ul className={styles.attention}>
+            {alerts.map((a) => (
+              <li key={a.ref} id={`alert-${a.ref}`} className={styles.attentionItem} data-focus={a.ref === focusRef || undefined}>
+                <div>
+                  <strong>{a.title}</strong>
+                  <p className={styles.attentionDetail}>{a.detail}</p>
+                  {a.knownNote && (
+                    <p className={styles.attentionDetail}>
+                      Known: &ldquo;{a.knownNote}&rdquo; · {a.knownBy}.{" "}
+                      {a.status === "known" ? `It stays open and quiet until ${a.remindOn ? shortDay(a.remindOn) : "the next load"}, then reminds the AM if it's still there.` : "It came back after its reminder day because it's still there."}
+                    </p>
+                  )}
+                  <span className={styles.tags}>
+                    {a.status === "known" ? <Pill status="neutral">Known</Pill> : <Pill status={SEVERITY_TONE[a.severity]} strong={a.type === BUDGET_MISMATCH}>{SEVERITY_LABELS[a.severity]}</Pill>}
+                    {a.reminders > 0 && (
+                      <Pill status={a.escalatedAt ? "critical" : "over"} dot={false}>
+                        {ordinal(a.reminders)} reminder{a.escalatedAt ? " · escalated" : ""}
+                      </Pill>
+                    )}
+                    <Tag>Open {ageOf(a.openedAt, now)}</Tag>
+                    <Tag>{a.ref}</Tag>
+                    {a.accountManager && <Tag icon={<Bell size={14} />}>{a.accountManager}</Tag>}
+                  </span>
+                </div>
+                <AlertActions id={a.id} alertRef={a.ref} status={a.status as "open" | "known"} canEdit={canEdit} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <p className={styles.muted}>
+        <Link href={`/alerts?who=all&tab=closed&q=${encodeURIComponent(name)}`}>See {name}&apos;s closed alerts on the Alerts log</Link>
+      </p>
+    </>
+  );
 }
 
 /**
- * The prototype's Activity tab: what is still open for the client (its open alerts), then
- * everything that has happened to it, grouped by day, newest first, with who did it, the
- * before and after, where it came from and why.
+ * The prototype's Activity tab, without the alerts (they have their own tab now): everything
+ * that has happened to the client, grouped by day, newest first, with who did it, the before
+ * and after, where it came from and why.
  */
-export function Activity({ name, alerts, history, now, today }: { name: string; alerts: Alert[]; history: ChangeEntry[]; now: Date; today: string }) {
+export function Activity({ name, history, today }: { name: string; history: ChangeEntry[]; today: string }) {
   const days: { key: string; first: string; items: ChangeEntry[] }[] = [];
   for (const e of history) {
     const k = dayKey(e.at);
@@ -41,33 +91,6 @@ export function Activity({ name, alerts, history, now, today }: { name: string; 
 
   return (
     <>
-      <Card title={<>Needs attention <TabCount>{alerts.length}</TabCount></>} description={`What is still open for ${name} right now.`}>
-        {alerts.length === 0 ? (
-          <p className={styles.muted}>Nothing open. Alerts for this client show here until they&apos;re resolved.</p>
-        ) : (
-          <ul className={styles.attention}>
-            {alerts.map((a) => (
-              <li key={a.ref} className={styles.attentionItem}>
-                <div>
-                  <strong>{a.title}</strong>
-                  <p className={styles.attentionDetail}>{a.detail}</p>
-                  <span className={styles.tags}>
-                    <Pill status="critical" strong={a.type === BUDGET_MISMATCH}>{ALERT_TYPE_LABELS[a.type] ?? a.type}</Pill>
-                    <Tag>{openFor(a.openedAt, now)}</Tag>
-                    <Tag>{a.ref}</Tag>
-                    {a.accountManager && <Tag icon={<Bell size={14} />}>{a.accountManager}</Tag>}
-                  </span>
-                </div>
-                <span className={styles.attentionActions}>
-                  <Button variant="ghost" size="sm" disabled title={SOON_ALERT_ACTIONS}>Mark known</Button>
-                  <Button size="sm" disabled title={SOON_ALERT_ACTIONS}>Resolve</Button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
       <Card
         title={<>What has happened <TabCount>{history.length}</TabCount></>}
         description={`Every budget, flight, Extra and setting change for ${name}, newest first, with who made it and why. Nothing is overwritten.`}

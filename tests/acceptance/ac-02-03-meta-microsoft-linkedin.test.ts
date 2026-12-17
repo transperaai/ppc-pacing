@@ -3,6 +3,7 @@
 //        budget match (Meta's cents converted to dollars, Microsoft's daily cap as is).
 // AC-03: every check from ticket #5 applies per channel, and one channel failing leaves
 //        the others loading.
+import { noDataAlerts } from "../support/no-data-alerts";
 import { describe, expect, it } from "vitest";
 import { fakeWindsorResponse, META_CENTS_SCENARIO, type ConnectorRow } from "@/lib/test-mode/fake-windsor";
 import { SEED } from "@/lib/test-mode/seed";
@@ -36,8 +37,9 @@ async function world() {
 
 const sum = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x * 100, 0)) / 100;
 const stored = (deps: Awaited<ReturnType<typeof world>>["deps"]) => [...deps.records.metricRows.values()];
+// Month to date (from 1 Dec): the first load also reads the earlier weeks at campaign level for KPI baselines (ticket #17).
 const campaignSpend = (deps: Awaited<ReturnType<typeof world>>["deps"], accountId: string, date?: string) =>
-  sum(stored(deps).filter((m) => m.accountId === accountId && m.level === "campaign" && (!date || m.date === date)).map((m) => m.spend));
+  sum(stored(deps).filter((m) => m.accountId === accountId && m.level === "campaign" && (date ? m.date === date : m.date >= "2026-12-01")).map((m) => m.spend));
 
 /** What Windsor itself reports, straight from the saved response, in the connector's own field names. */
 const windsorSays = (channel: NewChannel, accountId: string, from: string, to: string, level: LoadLevel = "campaign") =>
@@ -245,7 +247,7 @@ describe("AC-03 · scenario 4: a failure on one channel leaves the others runnin
     expect(easy).toEqual({ google_ads: "ok", meta: "no_data", microsoft: "ok", linkedin: "ok", chatgpt: "ok" });
     // Only that one client channel stopped; the other Meta clients loaded.
     expect(results.filter((r) => r.state === "no_data").map((r) => `${r.clientName} ${r.channel}`)).toEqual(["easyaml.com meta"]);
-    const alerts = await deps.alerts.list({ status: "open" });
+    const alerts = await noDataAlerts(deps, { status: "open" });
     expect(alerts.map((a) => [a.clientId, a.channel, a.accountManager])).toEqual([[EASYAML.id, "meta", "Shrishti"]]);
     expect(campaignSpend(deps, account("easyaml.com", "meta"))).toBe(before); // kept, labelled out of date
     const feeds = await deps.feeds.list();
@@ -289,7 +291,7 @@ describe("AC-03: every check from ticket #5 applies per channel", () => {
         expect(own.every((r) => r.state === "no_data" && r.reason!.includes(words))).toBe(true);
         expect(results.filter((r) => r.channel !== channel).every((r) => r.state === "ok")).toBe(true);
         expect(stored(deps).map(({ loadedAt: _, ...m }) => m).filter((m) => m.channel === channel)).toEqual(before.filter((m) => m.channel === channel));
-        const alerts = await deps.alerts.list({ status: "open" });
+        const alerts = await noDataAlerts(deps, { status: "open" });
         expect(alerts.every((a) => a.channel === channel)).toBe(true);
         expect(alerts).toHaveLength(own.length);
       });

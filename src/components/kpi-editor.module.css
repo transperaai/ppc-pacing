@@ -1,0 +1,40 @@
+/* The KPI targets pop-up (ticket #17). Wide dialog, a table of KPI rows per scope. Tokens only. */
+.tab { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.tabName { white-space: nowrap; }
+.body { display: flex; flex-direction: column; gap: var(--space-5); }
+.typeRow { max-width: 360px; }
+.confirm { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
+.pane { display: flex; flex-direction: column; gap: var(--space-4); }
+.title { font: var(--text-label); font-weight: 600; color: var(--ink); margin: 0; }
+.muted { font: var(--text-small); color: var(--ink-muted); }
+.sum { font: var(--text-small); color: var(--ink-muted); }
+
+/* The KPI rows: a bordered table-like list with a header row. */
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+.row, .headRow { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 176px 40px; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); }
+.headRow { background: var(--surface-sunken); border-bottom: 1px solid var(--border); font: var(--text-small); font-weight: 600; color: var(--ink-muted); }
+.row { min-height: 64px; border-bottom: 1px solid var(--border); }
+.row:last-child { border-bottom: 0; }
+.name { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; font: var(--text-body); color: var(--ink); }
+.nameLine { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.main { padding: 0 var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--radius-pill); font: var(--text-small); font-weight: 600; color: var(--ink-muted); }
+.make { all: unset; cursor: pointer; font: var(--text-small); color: var(--brand-ink); text-decoration: underline; text-underline-offset: 2px; }
+.make:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.now { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font: var(--text-body); color: var(--ink); font-variant-numeric: tabular-nums; }
+.input { display: flex; align-items: center; gap: var(--space-2); }
+.input input { text-align: right; font-variant-numeric: tabular-nums; }
+.unit { min-width: 12px; font: var(--text-body); color: var(--ink-muted); }
+.empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-5) var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); font: var(--text-body); color: var(--ink); }
+.empty p { margin: 0; }
+.add { width: 220px; align-self: flex-start; }
+.rule { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-sunken); font: var(--text-small); line-height: 1.5; color: var(--ink-muted); }
+.rule svg { flex: none; margin-top: 2px; }
+
+@media (max-width: 640px) {
+  .typeRow { max-width: none; }
+  .tabName { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .headRow { display: none; }
+  .row { grid-template-columns: minmax(0, 1fr) 128px 40px; gap: var(--space-2) var(--space-3); }
+  .now { grid-column: 1 / -1; grid-row: 2; }
+  .add { width: 100%; }
+}

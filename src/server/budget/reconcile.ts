@@ -45,7 +45,7 @@ export async function runReconcile(deps: Deps, who: { actorId?: string | null } 
       deps.deals.list(),
       deps.budgetEdits.held({ status: "waiting" }),
       deps.budgetEdits.marks(),
-      deps.alerts.list({ status: "open" }),
+      deps.alerts.list({ status: ["open", "known"] }),
       stages(deps, who),
     ]);
     const clients = allClients.filter((c) => inScope(c.id));
@@ -64,16 +64,15 @@ export async function runReconcile(deps: Deps, who: { actorId?: string | null } 
       deals.find((d) => d.clientId === clientId && d.channel === channel && d.accountManager)?.accountManager ?? clients.find((c) => c.id === clientId)?.accountManager ?? null;
     const key = (a: { clientId: string; channel: string | null }) => `${a.clientId}|${a.channel ?? ""}`;
     const found = new Map(alerts.map((a) => [key(a), a]));
-    const openDrift = open.filter((a: Alert) => a.type === RECONCILE_DRIFT && inScope(a.clientId));
+    const openDrift = open.filter((a: Alert): a is Alert & { clientId: string } => a.type === RECONCILE_DRIFT && a.clientId !== null && inScope(a.clientId));
 
-    // Differences gone since last night: their alerts close.
+    // Differences gone since the last check: their alerts close (open or known).
     for (const a of openDrift) {
-      const now = found.get(key(a));
-      if (!now) await deps.alerts.close({ clientId: a.clientId, channel: a.channel, type: RECONCILE_DRIFT, reason: `App and HubSpot match again (${source})` });
-      else if (now.detail !== a.detail) await deps.alerts.close({ clientId: a.clientId, channel: a.channel, type: RECONCILE_DRIFT, reason: `Values changed (${source})` });
+      if (!found.has(key(a))) await deps.alerts.close({ clientId: a.clientId, channel: a.channel, type: RECONCILE_DRIFT, reason: `App and HubSpot match again (${source})` });
     }
+    // Still different: the one alert per client and channel stays, with today's values (open() updates it in place).
     for (const a of alerts) {
-      await deps.alerts.open({ type: RECONCILE_DRIFT, prefix: "OS", clientId: a.clientId, channel: a.channel, accountManager: am(a.clientId, a.channel), title: a.title, detail: a.detail, runId: run.id });
+      await deps.alerts.open({ type: RECONCILE_DRIFT, prefix: "OS", severity: "high", clientId: a.clientId, channel: a.channel, accountManager: am(a.clientId, a.channel), title: a.title, detail: a.detail, runId: run.id });
     }
     await checkMismatches(deps, { runId: run.id, clientIds: opts.clientIds });
     // The record count is the number of records compared (A2: 0 while the app has clients means something broke).
@@ -104,7 +103,7 @@ export async function checkAfterWrite(deps: Deps, clientId: string, who: { actor
   } catch (e) {
     deps.errors.report(e, { step: `job:${WRITE_CHECK_JOB}`, userId: who.actorId, input: { clientId } });
   }
-  const drift = (await deps.alerts.list({ status: "open" }).catch(() => [] as Alert[])).filter((a) => a.type === RECONCILE_DRIFT && a.clientId === clientId);
+  const drift = (await deps.alerts.list({ status: ["open", "known"] }).catch(() => [] as Alert[])).filter((a) => a.type === RECONCILE_DRIFT && a.clientId === clientId);
   return { run, drift };
 }
 

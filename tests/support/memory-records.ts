@@ -39,7 +39,9 @@ import type {
   StoredBudgetLine,
   LinkLogLine,
   Actor,
+  KpiStore,
 } from "@/server/deps";
+import { kpiDays, type ClientKpiSetup } from "@/lib/kpis";
 import { StaleBudget } from "@/server/deps";
 import type { WindsorAccount } from "@/lib/linking";
 import type { OutboundCall, OutboundLog } from "@/server/outbound/http";
@@ -64,6 +66,8 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
   const feeds = new Map<string, ChannelFeed & { isTest: boolean }>();
   const alerts: (Alert & { isTest: boolean })[] = [];
   let alertSeq = 1000;
+  // Ticket #17: each client's KPI setup, tagged with its world.
+  const kpiSetups = new Map<string, ClientKpiSetup & { isTest: boolean }>();
   const clock = { now: new Date("2026-12-15T07:00:00+11:00") };
 
   const withRestoredBy = (e: ChangeEntry): ChangeEntry => ({ ...e, restoredById: log.find((r) => r.restoresId === e.id)?.id ?? null });
@@ -153,6 +157,7 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       for (const [k, f] of feeds) if (f.isTest) feeds.delete(k);
       for (let i = alerts.length - 1; i >= 0; i--) if (alerts[i].isTest) alerts.splice(i, 1);
       for (let i = budgetChangeRows.length - 1; i >= 0; i--) if (budgetChangeRows[i].isTest) budgetChangeRows.splice(i, 1);
+      for (const [k, x] of kpiSetups) if (x.isTest) kpiSetups.delete(k);
       for (const rows of [editRows, lineRows, markRows, heldRows] as { isTest: boolean }[][]) for (let i = rows.length - 1; i >= 0; i--) if (rows[i].isTest) rows.splice(i, 1);
       for (const r of rows.clients as ClientSeedRow[]) {
         clients.set(r.id, {
@@ -516,6 +521,49 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       }
       return [...sums.values()];
     },
+    kpiFigures: async (from) => {
+      const t = await testMode();
+      return kpiDays(
+        [...metrics.values()]
+          .filter((m) => m.isTest === t && m.level === "campaign" && m.date >= from)
+          .map((m) => ({ clientId: m.clientId, channel: m.channel, date: m.date, spend: m.spend, impressions: m.impressions, clicks: m.clicks, conversions: m.conversions, conversionValue: m.conversionValue, budgetLostImpressionShare: m.budgetLostImpressionShare, frequency: m.frequency })),
+      );
+    },
+  };
+
+  const kpiStore: KpiStore = {
+    list: async () => {
+      const t = await testMode();
+      return [...kpiSetups.values()].filter((x) => x.isTest === t).map(({ isTest: _, ...x }) => structuredClone(x));
+    },
+    save: async ({ setup, actor, reason, log: lines }) => {
+      const t = await testMode();
+      if (lines.length && !reason.trim()) throw new Error("reason required");
+      kpiSetups.set(setup.clientId, { ...structuredClone(setup), isTest: t });
+      return lines.map((l) => {
+        const entry: ChangeEntry = {
+          id: log.length + 1,
+          at: new Date((tick += 60_000)).toISOString(),
+          source: "app",
+          actorId: actor?.id ?? null,
+          actorName: actor?.name ?? "System",
+          kind: "kpi",
+          action: "changed",
+          subject: l.subject,
+          scopeLabel: l.scopeLabel,
+          clientId: setup.clientId,
+          before: l.before,
+          after: l.after,
+          reason,
+          settingKey: null,
+          settingTarget: null,
+          restoresId: null,
+          restoredById: null,
+        };
+        log.push(entry);
+        return entry;
+      });
+    },
   };
 
   const feedStore: FeedStore = {
@@ -532,44 +580,93 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
   const alertStore: AlertStore = {
     open: async (a) => {
       const t = await testMode();
-      const existing = alerts.find((x) => x.isTest === t && x.clientId === a.clientId && x.channel === a.channel && x.type === a.type && x.status !== "closed");
+      const existing = alerts.find(
+        (x) => x.isTest === t && x.clientId === a.clientId && x.channel === a.channel && (x.accountId ?? null) === (a.accountId ?? null) && x.type === a.type && x.status !== "closed",
+      );
       if (existing) {
-        existing.detail = a.detail;
-        const { isTest: _, ...rest } = existing;
-        return { alert: rest, created: false };
+        Object.assign(existing, {
+          detail: a.detail,
+          title: a.title,
+          accountManager: a.accountManager,
+          route: a.route ?? "immediate",
+          severity: a.severity ?? "high",
+          lastSeenAt: clock.now.toISOString(),
+          timesSeen: existing.timesSeen + 1,
+        });
+        return { alert: strip(existing), created: false };
       }
-      const alert = {
+      const alert: Alert & { isTest: boolean } = {
         id: alerts.length + 1,
         ref: `${a.prefix}-${++alertSeq}`,
         type: a.type,
         clientId: a.clientId,
         channel: a.channel,
+        accountId: a.accountId ?? null,
         accountManager: a.accountManager,
         title: a.title,
         detail: a.detail,
-        status: "open" as const,
+        status: "open",
+        route: a.route ?? "immediate",
+        severity: a.severity ?? "high",
         openedAt: clock.now.toISOString(),
+        lastSeenAt: clock.now.toISOString(),
+        timesSeen: 1,
+        knownAt: null,
+        knownBy: null,
+        knownNote: null,
+        remindOn: null,
+        reminders: 0,
+        lastRemindedAt: null,
+        escalatedAt: null,
         closedAt: null,
         closedReason: null,
+        closedBy: null,
         isTest: t,
       };
       alerts.push(alert);
-      const { isTest: _, ...rest } = alert;
-      return { alert: rest, created: true };
+      return { alert: strip(alert), created: true };
     },
     close: async (q) => {
       const t = await testMode();
       const a = alerts.find((x) => x.isTest === t && x.clientId === q.clientId && x.channel === q.channel && x.type === q.type && x.status !== "closed");
       if (!a) return null;
       Object.assign(a, { status: "closed", closedAt: clock.now.toISOString(), closedReason: q.reason });
-      const { isTest: _, ...rest } = a;
-      return rest;
+      return strip(a);
+    },
+    closeById: async (id, q) => {
+      const t = await testMode();
+      const a = alerts.find((x) => x.isTest === t && x.id === id && x.status !== "closed");
+      if (!a) return null;
+      Object.assign(a, { status: "closed", closedAt: clock.now.toISOString(), closedReason: q.reason, closedBy: q.by });
+      return strip(a);
+    },
+    markKnown: async (id, q) => {
+      const t = await testMode();
+      const a = alerts.find((x) => x.isTest === t && x.id === id && x.status === "open");
+      if (!a) return null;
+      if (!q.note.trim()) throw new Error("note required");
+      Object.assign(a, { status: "known", knownAt: clock.now.toISOString(), knownBy: q.by, knownNote: q.note, remindOn: q.remindOn });
+      return strip(a);
+    },
+    remind: async (id, q) => {
+      const t = await testMode();
+      const a = alerts.find((x) => x.isTest === t && x.id === id && x.status === "known");
+      if (!a) return null;
+      const now = clock.now.toISOString();
+      Object.assign(a, { status: "open", remindOn: null, reminders: a.reminders + 1, lastRemindedAt: now, escalatedAt: a.escalatedAt ?? (q.escalated ? now : null) });
+      return strip(a);
+    },
+    get: async (id) => {
+      const t = await testMode();
+      const a = alerts.find((x) => x.isTest === t && x.id === id);
+      return a ? strip(a) : null;
     },
     list: async (f = {}) => {
       const t = await testMode();
+      const statuses = f.status === undefined ? null : Array.isArray(f.status) ? f.status : [f.status];
       return alerts
-        .filter((a) => a.isTest === t && (!f.status || a.status === f.status) && (!f.clientId || a.clientId === f.clientId))
-        .map(({ isTest: _, ...a }) => a)
+        .filter((a) => a.isTest === t && (!statuses || statuses.includes(a.status)) && (!f.clientId || a.clientId === f.clientId))
+        .map(strip)
         .reverse();
     },
   };
@@ -678,12 +775,14 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       windsorAccounts,
       testWindsor,
       budgetChanges,
+      kpis: kpiStore,
       budgetEdits,
     },
     /** Move the test clock (for the 30-hour stale rule). */
     clock,
     metricRows: metrics,
     alertRows: alerts,
+    kpiSetups,
     portal,
     linkRows: links,
     windsorRows,

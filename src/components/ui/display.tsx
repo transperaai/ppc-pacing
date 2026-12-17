@@ -95,12 +95,16 @@ export function Badge({ children, label }: { children: ReactNode; label?: string
   return <span className={styles.badge} aria-label={label}>{children}</span>;
 }
 
-/** One KPI against its target. `change` is the percentage vs target; `good` says which way is better. */
-export function KpiChip({ name, value, change, good, alert }: { name: string; value: string; change?: string; good?: boolean; alert?: boolean }) {
+/**
+ * One KPI against its target. `change` is the percentage vs target; `good` says which way is
+ * better; `against` says what it's compared with ("vs target", "vs 4-wk avg"). `title` explains it on hover.
+ */
+export function KpiChip({ name, value, change, good, alert, against, title }: { name: string; value: string; change?: string; good?: boolean; alert?: boolean; against?: string; title?: string }) {
   return (
-    <span className={cx(styles.kpi, alert && styles.kpiAlert)}>
+    <span className={cx(styles.kpi, alert && styles.kpiAlert)} title={title}>
       {name} <strong>{value}</strong>
       {change && <span className={good ? styles.good : styles.bad}>{change}</span>}
+      {against && <span className={styles.kpiAgainst}>{against}</span>}
     </span>
   );
 }
