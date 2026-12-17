@@ -1,5 +1,6 @@
-import { AlertTriangle, ArrowRight, CheckCircle2, ChevronRight, Folder, Trophy } from "lucide-react";
-import { Card, ChannelIcon, LinkTabs, Notice, Pill, ProgressBar, StatusDot, Tag, type Status } from "@/components/ui";
+import type { ReactNode } from "react";
+import { AlertTriangle, ArrowRight, CheckCircle2, ChevronRight, Folder, Image as ImageIcon, Layers, Trophy } from "lucide-react";
+import { Card, ChannelIcon, LinkTabs, Notice, Pill, ProgressBar, StatusDot, Tag, TreeTable, type Status, type TreeColumn, type TreeRow } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
@@ -225,6 +226,81 @@ export async function Campaigns({ deps, client, deals, channel, pacing, focus }:
   const tone: Status = v ? (v.kind !== "about_right" && pace?.tone === "critical" ? "critical" : VERDICT_TONE[v.kind]) : "neutral";
   const diff = ok && ok.currentTotal > 0 ? Math.abs(ok.needed / ok.currentTotal - 1) : 0;
 
+  /**
+   * A campaign's ad sets (or ad groups) and their ads as one table: names indented under
+   * their parent, and spend, budget, suggestion and figures in aligned columns, so they read
+   * straight down. Budget and suggestion columns appear only where budgets are set on the ad
+   * sets; the last-figure column only where the platform reports it.
+   */
+  const AdSetTable = ({ c, kids }: { c: StoredMetric; kids: { g: StoredMetric; t: Totals }[] }) => {
+    const budgets = kids.some(({ g }) => holderOf(g));
+    const extraLabel = LAST_COLUMN[pch] === "frequency" ? "Frequency" : null;
+    const anyValue = kids.some(({ t }) => t.value > 0);
+    const columns: TreeColumn[] = [
+      { key: "name", label: `${names.ad_group} / ${names.ad.toLowerCase()}` },
+      { key: "spend", label: "Spent this month", num: true },
+      ...(budgets ? [{ key: "budget", label: "Budget in platform", num: true }, { key: "suggested", label: "Suggested daily", num: true }] : []),
+      { key: "cpa", label: "CPA", num: true },
+      { key: "conv", label: "Conv.", num: true },
+      { key: "ctr", label: "CTR", num: true },
+      ...(anyValue ? [{ key: "value", label: "Conv. value", num: true }] : []),
+      ...(extraLabel ? [{ key: "extra", label: extraLabel, num: true }] : []),
+    ];
+    const figures = (r: StoredMetric, t: Totals, withExtra: boolean): ReactNode[] => [
+      t.conversions > 0 ? money(t.spend / t.conversions, true) : "—",
+      num(t.conversions),
+      t.impressions > 0 ? `${((t.clicks / t.impressions) * 100).toFixed(2)}%` : "—",
+      ...(anyValue ? [t.value > 0 ? money(t.value, true) : "—"] : []),
+      ...(extraLabel ? [withExtra ? (lastFigure(r)?.value ?? "—") : ""] : []),
+    ];
+    const name = (text: string | null, r: StoredMetric, icon: ReactNode, st?: string | null) => {
+      const shown = st ? status(st) : null;
+      return (
+        <>
+          <span className={styles.treeName}>{icon}{text}</span>
+          <WinnerTag w={winOf(r)} scanDate={scan.scanDate} />
+          {shown && !LIVE.has(shown) && <Tag>{shown}</Tag>}
+        </>
+      );
+    };
+    const rowsOf: TreeRow[] = kids.map(({ g, t: gt }) => {
+      const h = holderOf(g);
+      return {
+        key: g.entityId,
+        id: isFocus(g) ? "focus" : `row-ad_group-${g.entityId}`,
+        focused: isFocus(g),
+        open: holds(g, "ad_group"),
+        name: g.adGroupName ?? names.ad_group,
+        cells: [
+          name(g.adGroupName, g, <Layers size={14} aria-label={names.ad_group} />, g.adGroupStatus),
+          <strong key="s">{money(gt.spend)}</strong>,
+          ...(budgets
+            ? [
+                h ? (
+                  <span key="b" className={styles.cellStack}>
+                    <strong>{budgetText(g)}</strong>
+                    <span className={styles.figLabel}>{budgetType(g)}{g.dailyBudget === null && perDayText(g) ? ` · ${perDayText(g)}` : ""}</span>
+                  </span>
+                ) : (
+                  <span key="b" className={styles.figLabel}>—</span>
+                ),
+                <span key="g" className={styles.cellStack}>{suggestedFor(g) ?? <span className={styles.figLabel}>—</span>}</span>,
+              ]
+            : []),
+          ...figures(g, gt, true),
+        ],
+        children: adsOf(g).map(({ a, t: at }) => ({
+          key: a.entityId,
+          id: isFocus(a) ? "focus" : `row-ad-${a.entityId}`,
+          focused: isFocus(a),
+          name: a.adName ?? names.ad,
+          cells: [name(a.adName, a, <ImageIcon size={14} aria-label={names.ad} />), money(at.spend), ...(budgets ? ["", ""] : []), ...figures(a, at, false)],
+        })),
+      };
+    });
+    return <TreeTable label={`${c.campaignName}: ${names.ad_group.toLowerCase()}s and ${names.ad.toLowerCase()}s`} columns={columns} rows={rowsOf} />;
+  };
+
   return (
     <>
       {tabs}
@@ -353,49 +429,9 @@ export async function Campaigns({ deps, client, deals, channel, pacing, focus }:
                 {kids.length > 0 && (
                   <details className={styles.kids} open={holds(c, "campaign") || undefined}>
                     <summary><ChevronRight size={14} aria-hidden="true" />Show {kids.length} {names.ad_group.toLowerCase()}{kids.length === 1 ? "" : "s"}</summary>
-                    {kids.map(({ g, t: gt }) => (
-                      <div key={g.entityId} {...focusProps(g, styles.kid)}>
-                        <div className={styles.campaignTop}>
-                          <div className={styles.campaignName}>
-                            <Tag>{names.ad_group}</Tag>
-                            <span>{g.adGroupName}</span>
-                            {(g.adGroupStatus || winOf(g)) && (
-                              <span className={styles.tags}>
-                                <WinnerTag w={winOf(g)} scanDate={scan.scanDate} />
-                                {g.adGroupStatus && <Pill status={LIVE.has(status(g.adGroupStatus)) ? "on-track" : "neutral"}>{status(g.adGroupStatus)}</Pill>}
-                              </span>
-                            )}
-                          </div>
-                          <div className={styles.figure}><span className={styles.figLabel}>Spent this month</span><strong>{money(gt.spend)}</strong></div>
-                          <div className={styles.figure}>
-                            {holderOf(g) && <span className={styles.figLabel}>Budget in platform</span>}
-                            {holderOf(g) && <strong>{budgetText(g)}</strong>}
-                            {holderOf(g) && <span className={styles.figLabel}>{budgetType(g)} {names.ad_group} budget</span>}
-                            {holderOf(g) && g.dailyBudget === null && perDayText(g) && <span className={styles.figLabel}>{perDayText(g)}</span>}
-                          </div>
-                          <div className={styles.figure}>
-                            {(suggestedFor(g) || !canSuggest) && <span className={styles.figLabel}>Suggested daily</span>}
-                            {suggestedFor(g)}
-                          </div>
-                        </div>
-                        <Chips t={gt} extra={LAST_COLUMN[pch] === "frequency" ? lastFigure(g) : undefined} />
-                        {adsOf(g).length > 0 && (
-                          <details className={styles.kids} open={holds(g, "ad_group") || undefined}>
-                            <summary><ChevronRight size={14} aria-hidden="true" />Show {adsOf(g).length} {names.ad.toLowerCase()}{adsOf(g).length === 1 ? "" : "s"}</summary>
-                            <ul className={styles.ads}>
-                              {adsOf(g).map(({ a, t: at }) => (
-                                <li key={a.entityId} {...focusProps(a, styles.ad)}>
-                                  <Tag>{names.ad}</Tag>
-                                  <span className={styles.adName}>{a.adName} <WinnerTag w={winOf(a)} scanDate={scan.scanDate} /></span>
-                                  <Chips t={at} short />
-                                  <strong>{money(at.spend)}</strong>
-                                </li>
-                              ))}
-                            </ul>
-                          </details>
-                        )}
-                      </div>
-                    ))}
+                    <div className={styles.tree}>
+                      <AdSetTable c={c} kids={kids} />
+                    </div>
                   </details>
                 )}
               </div>
