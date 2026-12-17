@@ -67,6 +67,8 @@ export function withReadCache(deps: Deps): Deps {
       dailySpend: shared(deps.metrics.dailySpend),
       campaignSpend: shared(deps.metrics.campaignSpend),
       kpiFigures: shared(deps.metrics.kpiFigures),
+      forClient: shared(deps.metrics.forClient),
+      windowTotals: shared(deps.metrics.windowTotals),
     },
     budgetChanges: { ...deps.budgetChanges, list: shared(deps.budgetChanges.list) },
     budgetEdits: { ...deps.budgetEdits, list: shared(deps.budgetEdits.list), held: shared(deps.budgetEdits.held), lines: shared(deps.budgetEdits.lines) },
