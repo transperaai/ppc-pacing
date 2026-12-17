@@ -50,6 +50,10 @@ export function paceWords(p: Pick<Pacing, "status" | "variance" | "criticalBecau
   return `${PACE_LABELS[p.status]} ${formatVariance(p.variance)}`;
 }
 
+/** "On track", "Under −12%": an Extra's own pace in words (Austin, 17 Dec). */
+export const ownWords = (o: Pick<Pacing["extras"][number]["own"], "status" | "variance" | "criticalBecause" | "forecast">, amount: number) =>
+  paceWords({ status: o.status, variance: o.variance, criticalBecause: o.criticalBecause, forecast: o.forecast, budget: amount });
+
 /** "forecast 116%": the month-end forecast as a share of budget. */
 const forecastShare = (p: Pick<Pacing, "forecast" | "budget">) => `forecast ${p.budget > 0 ? Math.round((p.forecast / p.budget) * 100) : 0}%`;
 

@@ -15,7 +15,8 @@ import type { ClientPacing } from "@/server/pacing";
 import type { KpiChipView } from "@/lib/kpi-view";
 import { loadToday } from "@/server/windsor/daily-load";
 import styles from "./client.module.css";
-import { PlanParts, ownWords, type PlannerChannel } from "./flight-planner";
+import { PlanParts, type PlannerChannel } from "./flight-planner";
+import { ownWords } from "@/lib/pacing-view";
 import { extraDates, moneyWhole } from "@/lib/flights";
 
 const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;

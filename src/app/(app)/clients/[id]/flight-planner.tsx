@@ -23,7 +23,7 @@ import {
 } from "@/components/ui";
 import { extraDates, extraProblem, moneyCents, moneyWhole, parseAmount, type ExtraInput } from "@/lib/flights";
 import { pace, type ExtraOwnPace, type PacingInput } from "@/lib/pacing";
-import { PACE_TONE, paceWords } from "@/lib/pacing-view";
+import { PACE_TONE, ownWords, paceWords } from "@/lib/pacing-view";
 import styles from "./client.module.css";
 
 export type PlannerExtra = { id: string; name: string; amount: number; start: string; end: string; reason: string; ended: boolean; spent: number | null; unspent: number | null };
@@ -598,9 +598,6 @@ export function FlightPlanner({
  * Spend is only ever shown combined, so each part's bar is how much of it is planned by today;
  * an ended Extra shows what it spent (combined) and what was left, greyed.
  */
-/** "On track", "Under −12%": an Extra's own pace in words. */
-export const ownWords = (o: ExtraOwnPace, amount: number) => paceWords({ status: o.status, variance: o.variance, criticalBecause: o.criticalBecause, forecast: o.forecast, budget: amount });
-
 export function PlanParts({
   normal,
   extras,
