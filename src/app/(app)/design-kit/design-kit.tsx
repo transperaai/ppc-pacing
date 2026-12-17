@@ -325,6 +325,20 @@ export function DesignKit() {
             description="They are signed out within a minute and can&apos;t sign back in. You can reactivate them later with the same role."
             footer={<><DialogClose asChild><Button>Cancel</Button></DialogClose><Button variant="danger" onClick={() => { setDialog(false); toast("Sam Lee deactivated"); }}>Deactivate</Button></>}
           />
+          <Dialog
+            size="wide"
+            trigger={<Button>Open wide dialog</Button>}
+            title="Mark PA-1030 known"
+            description="A short form: wider, with room between the fields."
+            footer={<><DialogClose asChild><Button variant="ghost">Cancel</Button></DialogClose><DialogClose asChild><Button variant="primary">Mark known</Button></DialogClose></>}
+          >
+            <Field label="Why it's known" hint="Shown on the alert with your name.">
+              {(fid, d) => <Textarea id={fid} aria-describedby={d} rows={3} placeholder="Client approved a push week" />}
+            </Field>
+            <Field label="Remind me again in" hint="If it's still there then, it comes back to Open and the AM is reminded.">
+              {() => <Segmented label="Remind me again in" items={[{ label: "1 day", current: true }, { label: "3 days", current: false }, { label: "7 days", current: false }]} />}
+            </Field>
+          </Dialog>
         </div>
         <p className={styles.note}>A detail list shows one record&apos;s fields, such as a change in the change log.</p>
         <DetailList items={[{ label: "Where", value: "MUJI: Meta only" }, { label: "Before", value: "20%" }, { label: "After", value: <strong>35%</strong> }, { label: "Why", value: "Sale month, bigger swings are normal." }]} />

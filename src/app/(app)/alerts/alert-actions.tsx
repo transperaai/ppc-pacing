@@ -3,7 +3,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Dialog, DialogClose, Field, Notice, Segmented, Textarea, useToast } from "@/components/ui";
 import { REMIND_DAYS, type RemindDays } from "@/lib/alerts";
+import { agencyToday } from "@/lib/client-state";
+import { addDays } from "@/lib/windsor-load";
 import styles from "./alerts.module.css";
+
+/** "Fri 18 Dec": the agency day (Melbourne) a Known alert comes back, as Mark known sets it on the server. */
+const remindDay = (days: number) =>
+  new Date(`${addDays(agencyToday(), days)}T00:00:00Z`).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 const NOT_ALLOWED = "Editors and Admins can mark alerts known or resolve them";
 
@@ -54,8 +60,9 @@ export function AlertActions({ id, alertRef, status, canEdit }: { id: number; al
               Mark known
             </Button>
           }
+          size="wide"
           title={`Mark ${alertRef} known`}
-          description="It stays open with your note and goes quiet until the day you choose. If it's still there then, it comes back to Open and the AM is reminded. From the 2nd reminder the escalation contacts are tagged too."
+          description="It stays open with your note and goes quiet until the day you pick."
           footer={
             <>
               <DialogClose asChild>
@@ -67,10 +74,10 @@ export function AlertActions({ id, alertRef, status, canEdit }: { id: number; al
             </>
           }
         >
-          <Field label="Note" hint="Shown on the alert with your name.">
-            {(fid, d) => <Textarea id={fid} aria-describedby={d} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Client approved a push week" />}
+          <Field label="Why it's known" hint="Shown on the alert with your name.">
+            {(fid, d) => <Textarea id={fid} aria-describedby={d} rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Client approved a push week" />}
           </Field>
-          <Field label="Remind me again in" hint="Checked on the morning load that day.">
+          <Field label="Remind me again in" hint={`If it's still there on ${remindDay(days)}, it comes back to Open and the AM is reminded. From the 2nd reminder, the escalation contacts are tagged too.`}>
             {() => (
               <Segmented
                 label="Remind me again in"

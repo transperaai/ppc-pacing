@@ -34,16 +34,19 @@ export const MenuLabel = ({ children }: { children: ReactNode }) => <DropdownMen
 export const MenuSeparator = () => <DropdownMenu.Separator className={styles.menuSep} />;
 
 /* ---------- Dialog ---------- */
-type DialogProps = { open?: boolean; onOpenChange?: (open: boolean) => void; trigger?: ReactNode; title: string; description?: ReactNode; children?: ReactNode; footer?: ReactNode };
+type DialogProps = { open?: boolean; onOpenChange?: (open: boolean) => void; trigger?: ReactNode; title: string; description?: ReactNode; children?: ReactNode; footer?: ReactNode; size?: "md" | "wide" };
 
-/** A focused task or a confirmation. Title says what it's for; the footer has Cancel and one primary action. */
-export function Dialog({ open, onOpenChange, trigger, title, description, children, footer }: DialogProps) {
+/**
+ * A focused task or a confirmation. Title says what it's for; the footer has Cancel and one primary action.
+ * `size="wide"` is for a short form (two or more fields): wider, roomier, with space between the fields.
+ */
+export function Dialog({ open, onOpenChange, trigger, title, description, children, footer, size = "md" }: DialogProps) {
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       {trigger && <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>}
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={styles.scrim} />
-        <RadixDialog.Content className={styles.dialog} {...(description ? {} : { "aria-describedby": undefined })}>
+        <RadixDialog.Content className={cx(styles.dialog, size === "wide" && styles.dialogWide)} {...(description ? {} : { "aria-describedby": undefined })}>
           <RadixDialog.Title className={styles.dialogTitle}>{title}</RadixDialog.Title>
           {description && <RadixDialog.Description className={styles.dialogText}>{description}</RadixDialog.Description>}
           {children && <div className={styles.dialogBody}>{children}</div>}

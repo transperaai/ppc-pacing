@@ -10,7 +10,6 @@ import {
   PageHeader,
   Pill,
   SearchField,
-  Segmented,
   Select,
   StatusDot,
   SubText,
@@ -67,14 +66,15 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
   const canEdit = can(user.role, "alerts.write");
   const tab: Tab = TABS.some((t) => t.key === p.tab) ? (p.tab as Tab) : "open";
   // Staff's to-do list (Austin, 17 Dec): AMs and escalation contacts open on their own open alerts.
-  const who = p.who === "mine" || p.who === "all" ? p.who : defaultWho(user);
+  // Whose alerts: mine, all, or one AM, from the same account manager dropdown as the board (Austin, 17 Dec).
+  const who = p.who?.trim() ? p.who.trim() : defaultWho(user);
   const clientName = new Map(clients.map((c) => [c.id, c.name]));
 
   const isMine = (a: Alert) => isMineAlert(a, user);
   const q = (p.q ?? "").trim().toLowerCase();
   const narrowed = all.filter(
     (a) =>
-      (who === "all" || isMine(a)) &&
+      (who === "all" || (who === "mine" ? isMine(a) : a.accountManager === who)) &&
       (!p.type || a.type === p.type) &&
       (!p.ch || a.channel === p.ch) &&
       (!q || `${a.clientId ? clientName.get(a.clientId) : a.title} ${a.ref} ${alertTypeName(a.type)}`.toLowerCase().includes(q)),
@@ -87,6 +87,7 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
         : SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.openedAt.localeCompare(b.openedAt),
     );
 
+  const ams = [...new Set(all.map((a) => a.accountManager).filter((a): a is string => !!a))].sort();
   const types = [...new Set(all.map((a) => a.type))].sort((a, b) => alertTypeName(a).localeCompare(alertTypeName(b)));
   const channels = [...new Set(all.map((a) => a.channel).filter((c): c is string => !!c))] as Channel[];
   const keep = { who: who === defaultWho(user) ? undefined : who, type: p.type, ch: p.ch, route: p.route, q: p.q };
@@ -110,19 +111,17 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
             current: t.key === tab,
           }))}
         />
-        <Segmented
-          label="Whose alerts"
-          items={[
-            { label: "Mine", current: who === "mine", href: href({ who: defaultWho(user) === "mine" ? undefined : "mine" }) },
-            { label: "All AMs", current: who === "all", href: href({ who: defaultWho(user) === "all" ? undefined : "all" }) },
-          ]}
-        />
       </div>
-      <FilterForm action="/alerts" keep={{ tab: tab === "open" ? undefined : tab, who: keep.who }}>
+      <FilterForm action="/alerts" keep={{ tab: tab === "open" ? undefined : tab }}>
         <Toolbar
           className={styles.toolbar}
           start={
             <>
+              <Select name="who" defaultValue={who} aria-label="Account manager" className={styles.select}>
+                <option value="mine">My alerts</option>
+                <option value="all">All account managers</option>
+                {ams.map((a) => <option key={a} value={a}>{a}</option>)}
+              </Select>
               <Select name="type" defaultValue={p.type ?? ""} aria-label="Alert type" className={styles.select}>
                 <option value="">All alert types</option>
                 {types.map((t) => <option key={t} value={t}>{alertTypeName(t)}</option>)}
@@ -152,7 +151,7 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
           <EmptyState
             icon={<BellRing size={22} />}
             title={tab === "open" ? (who === "mine" && !(p.type || p.ch || p.route || q) ? "Nothing needs you right now" : "No open alerts match") : tab === "known" ? "Nothing marked as known" : "No closed alerts match"}
-            action={who === "mine" ? <Link href={href({ who: defaultWho(user) === "all" ? undefined : "all" })} className={buttonClass("secondary", "sm")}>See all AMs</Link> : undefined}
+            action={who === "mine" ? <Link href={href({ who: defaultWho(user) === "all" ? undefined : "all" })} className={buttonClass("secondary", "sm")}>See all account managers</Link> : undefined}
           >
             {tab === "open"
               ? "Alerts open here after the morning load, one per problem, and close themselves when it's fixed."

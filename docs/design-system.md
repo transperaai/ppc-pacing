@@ -100,7 +100,7 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 | `SectionNav` | A page split into groups, such as Settings | Groups on the left (links, so the choice survives a reload), the chosen group on the right. Becomes a row of links on phones. |
 | `LinkTabs` | A filter kept in the address, such as the Change log's source filter | It looks like `Tabs`, but each tab is a link, so the filter survives a reload and can be shared. |
 | `Menu`, `MenuItem`, … | Short action lists, the avatar menu | Built on Radix, so keyboard support comes with it. |
-| `Dialog` | A focused task or a confirmation | Cancel plus one primary action. |
+| `Dialog` | A focused task or a confirmation | Cancel plus one primary action. `size="wide"` (600px, roomier padding, space between fields, a rule above the footer) for a short form with two or more fields, such as Mark known; added after Austin's QA of #10 (17 Dec) found the narrow one squished. |
 | `Tooltip` | Explaining a term or an icon-only button | Never use it to hide something the person needs. |
 | `useToast()` | Confirming something just happened | Past tense, e.g. "Role changed". Gone after 4 s. |
 | `DetailList` | One record's fields, such as a change's before, after and reason | Labels are muted on the left. |
