@@ -190,7 +190,6 @@ export const CATALOGUE: readonly SettingDef[] = [
     label: "HubSpot write-back off",
     help: "On: budgets changed in the app are saved here only and not written to HubSpot (the pilot). Off: each save writes Client Channel Budget and Client Total Budget to HubSpot and reads them back.",
     group: "connections",
-    group: "connections",
     section: "HubSpot",
     kind: "onOff",
     default: true,
