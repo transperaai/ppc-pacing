@@ -8,6 +8,8 @@ import { guarded, jsonResponse } from "../guard";
 import { loadSeed } from "../test-mode/handlers";
 import { affected, type HubspotEvent } from "./webhook";
 import { runCheck, syncChanged } from "./sync";
+import { applyDueEdits, holdBigChange } from "../budget/edit";
+import { REJECT_WRITES } from "@/lib/test-mode/fake-hubspot";
 
 // What people do around the HubSpot sync: run the 15-minute check now, mute a
 // client's alerts (app only), and, in test mode, change the fake HubSpot portal the
@@ -22,7 +24,9 @@ export async function scheduledCheck(req: Request, deps: Deps): Promise<Response
     return jsonResponse({ ok: true, skipped: "HubSpot is not connected yet." });
   }
   const run = await runCheck(deps);
-  return jsonResponse({ ok: run.result === "succeeded", run: run.id });
+  // Ticket #13: budget changes scheduled for today are written and applied.
+  const scheduled = await applyDueEdits(deps);
+  return jsonResponse({ ok: run.result === "succeeded", run: run.id, scheduled });
 }
 
 export const checkNow = guarded("jobs.runTest", async (_req, { user, deps }) => {
@@ -81,6 +85,10 @@ const portalBody = z.discriminatedUnion("action", [
     })
     .strict(),
   z.object({ action: z.literal("reset_without"), clientIds: z.array(z.string()) }).strict(),
+  // Ticket #13: make the fake portal refuse the app's writes to a deal or company, to see a failed write.
+  z.object({ action: z.literal("reject_writes"), objectType: z.enum(["company", "deal"]), id: z.string(), reject: z.boolean() }).strict(),
+  // Ticket #13 (Given for scenario 5): a big HubSpot change, held as ticket #14's rule will hold it.
+  z.object({ action: z.literal("hold_big_change"), dealId: z.string(), budget: z.number().positive() }).strict(),
 ]);
 
 type PortalBody = z.infer<typeof portalBody>;
@@ -89,7 +97,7 @@ const nextId = (portal: PortalObject[], type: "company" | "deal") =>
   String(Math.max(type === "company" ? 31_800_000_500 : 41_900_005_000, ...portal.filter((o) => o.type === type).map((o) => Number(o.id))) + 1);
 
 /** Make the change in the fake portal; returns the webhook events HubSpot would send for it. */
-function change(portal: PortalObject[], b: Exclude<PortalBody, { action: "reset_without" }>): { save: PortalObject[]; events: HubspotEvent[] } | string {
+function change(portal: PortalObject[], b: Exclude<PortalBody, { action: "reset_without" | "reject_writes" | "hold_big_change" }>): { save: PortalObject[]; events: HubspotEvent[] } | string {
   const find = (type: "company" | "deal", id: string) => portal.find((o) => o.type === type && o.id === id && !o.deletedAt);
   const now = new Date().toISOString();
   switch (b.action) {
@@ -207,6 +215,22 @@ export const portalAction = guarded("jobs.runTest", async (req, { user, deps }) 
   const b = parsed.data;
   if (b.action === "reset_without") {
     return jsonResponse({ run: await loadSeed(deps, user.id, { without: b.clientIds }) }, 201);
+  }
+  if (b.action === "reject_writes") {
+    const o = (await deps.testPortal.list()).find((x) => x.type === b.objectType && x.id === b.id && !x.deletedAt);
+    if (!o) return jsonResponse({ error: "That isn't in the test portal." }, 409);
+    await deps.testPortal.save([{ ...o, properties: { ...o.properties, [REJECT_WRITES]: b.reject ? "true" : null } }]);
+    return jsonResponse({ rejectWrites: b.reject }, 201);
+  }
+  if (b.action === "hold_big_change") {
+    const o = (await deps.testPortal.list()).find((x) => x.type === "deal" && x.id === b.dealId && !x.deletedAt);
+    if (!o) return jsonResponse({ error: "That deal isn't in the test portal." }, 409);
+    const problem = await holdBigChange(deps, user, { dealId: b.dealId, amount: b.budget });
+    if (problem) return jsonResponse({ error: problem }, 409);
+    // HubSpot now says the new amount; the app holds it (pacing stays on the old budget).
+    await deps.testPortal.save([{ ...o, properties: { ...o.properties, [DEAL_PROPS.budget]: String(b.budget) } }]);
+    await syncChanged(deps, { companyIds: [], dealIds: [b.dealId] }, { actorId: user.id });
+    return jsonResponse({ held: true }, 201);
   }
   const done = change(await deps.testPortal.list(), b);
   if (typeof done === "string") return jsonResponse({ error: done }, 409);

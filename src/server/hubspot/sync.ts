@@ -11,6 +11,7 @@ import type { BudgetChange, Deps, Run } from "../deps";
 import { loadToday } from "../windsor/daily-load";
 import { recordRun } from "../runs/record-run";
 import { readAll, readCompanies } from "./read";
+import { withoutAppValues } from "../budget/edit";
 
 // The HubSpot sync (F-01, F-04, F-05; AC-04, AC-18). A webhook brings in the changed
 // companies and deals within seconds; the 15-minute check reads everything and catches
@@ -56,7 +57,9 @@ async function stages(deps: Deps, who: { actorId?: string | null }) {
   return stageStatuses(((res.body as { stages?: PipelineStage[] }).stages ?? []));
 }
 
-export async function applySnapshot(deps: Deps, snap: Snapshot, how: SyncHow, who: { actorId?: string | null } = {}) {
+export async function applySnapshot(deps: Deps, raw: Snapshot, how: SyncHow, who: { actorId?: string | null } = {}) {
+  // Ticket #13: the app's own budget values (its write echo, or values it holds while write-back is off) aren't HubSpot changes.
+  const snap = await withoutAppValues(deps, raw);
   const [clients, deals, stored, isTest] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.settingsStore.list(), deps.testMode()]);
   const fromOwner = resolveSetting(AM_FROM_OWNER_KEY, stored).value === true;
   const plan = reconcile({

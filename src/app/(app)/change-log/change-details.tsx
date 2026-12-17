@@ -16,6 +16,8 @@ export type ChangeView = {
   reason: string;
   restorable: boolean;
   restoredNote: string | null;
+  /** Budget saves (ticket #13): what happened in HubSpot. */
+  hubspot: string | null;
 };
 
 function useRestore(id: number, what: string, before: string) {
@@ -77,6 +79,7 @@ export function ChangeDetails({ change: c, canRestore }: { change: ChangeView; c
           { label: "Who", value: c.who },
           { label: "When", value: c.when },
           { label: "Source", value: c.source },
+          ...(c.hubspot ? [{ label: "HubSpot", value: c.hubspot }] : []),
         ]}
       />
       {c.restoredNote && <Notice tone="neutral">{c.restoredNote}.</Notice>}

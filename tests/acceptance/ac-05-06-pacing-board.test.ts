@@ -77,7 +77,7 @@ describe("Story 1 · every client channel has a pacing line, a forecast and a st
     const deal = seed("Aussie Buckets").deals.find((d) => d.channel === "google_ads")!;
     const res = await portalAction(post("/api/test-mode/hubspot", { action: "update_deal", dealId: deal.hubspotDealId, budget: 7500, webhook: "send" }), deps);
     expect(res.status).toBe(201);
-    expect(await deps.budgetChanges.list("2026-12-01")).toEqual([{ dealId: deal.id, effectiveFrom: "2026-12-15", monthlyBudget: 7500, previousBudget: 6000, source: "hubspot" }]);
+    expect(await deps.budgetChanges.list("2026-12-01")).toMatchObject([{ dealId: deal.id, effectiveFrom: "2026-12-15", monthlyBudget: 7500, previousBudget: 6000, source: "hubspot" }]);
     const { pace } = await channel(deps, "Aussie Buckets", "google_ads");
     const p = pace.pacing!;
     expect(p.budget).toBe(7500);

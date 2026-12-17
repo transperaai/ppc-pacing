@@ -8,8 +8,12 @@ import {
 } from "@/components/ui";
 import styles from "./test-portal.module.css";
 
-export type PortalDeal = { id: string; name: string; channel: string; budget: string | null; status: string; am: string; inPipeline: boolean; gone: string | null };
-export type PortalCompany = { id: string; name: string; status: string; totalBudget: string | null; gone: string | null; inApp: string | null; deals: PortalDeal[] };
+export type PortalDeal = { id: string; name: string; channel: string; budget: string | null; status: string; am: string; inPipeline: boolean; gone: string | null; rejectWrites?: boolean };
+export type PortalCompany = { id: string; name: string; status: string; totalBudget: string | null; gone: string | null; inApp: string | null; deals: PortalDeal[]; rejectWrites?: boolean };
+
+/** Ticket #13: change a deal's budget in HubSpot, or hold it as a big change (ticket #14's rule). */
+type BudgetFor = { deal: PortalDeal; hold: boolean };
+const dollars = (n: number) => "$" + n.toLocaleString("en-AU");
 
 const STATUSES = [["active", "Active"], ["paused", "Paused"], ["ended", "Ended"]] as const;
 const CHANNEL_CHOICES = ["Google Ads", "Meta", "Microsoft Ads", "LinkedIn Ads", "TikTok Ads", "Pinterest Ads", "Reddit Ads", "ChatGPT Ads", "Other", ""];
@@ -25,6 +29,8 @@ export function TestPortal({ companies, missingSeed, ams }: { companies: PortalC
   const [busy, setBusy] = useState<string | null>(null);
   const [amFor, setAmFor] = useState<PortalCompany | null>(null);
   const [am, setAm] = useState("");
+  const [budgetFor, setBudgetFor] = useState<BudgetFor | null>(null);
+  const [amount, setAmount] = useState("");
 
   const send = async (key: string, body: Body, done: string, url = "/api/test-mode/hubspot") => {
     setBusy(key);
@@ -81,11 +87,51 @@ export function TestPortal({ companies, missingSeed, ams }: { companies: PortalC
           </thead>
           <tbody>
             {companies.map((c) => (
-              <CompanyRows key={c.id} c={c} busy={busy} act={act} onAm={(co) => { setAmFor(co); setAm(co.deals.find((d) => !d.gone)?.am ?? ""); }} />
+              <CompanyRows
+                key={c.id}
+                c={c}
+                busy={busy}
+                act={act}
+                send={(k, b, done) => void send(k, b, done)}
+                onAm={(co) => { setAmFor(co); setAm(co.deals.find((d) => !d.gone)?.am ?? ""); }}
+                onBudget={(deal, hold) => { setBudgetFor({ deal, hold }); setAmount(hold ? String(Math.round(Number(deal.budget ?? 0) * 1.75)) : (deal.budget ? String(Number(deal.budget)) : "")); }}
+              />
             ))}
           </tbody>
         </Table>
       </Card>
+
+      <Dialog
+        open={budgetFor !== null}
+        onOpenChange={(o) => !o && setBudgetFor(null)}
+        title={budgetFor?.hold ? "Hold a big change on " + budgetFor.deal.name : "Change the budget on " + (budgetFor?.deal.name ?? "")}
+        description={
+          budgetFor?.hold
+            ? "Changes the Client Channel Budget in HubSpot and holds it as a big change, the way ticket #14's rule will: pacing stays on the old budget and the channel can't be edited in the app until it's decided."
+            : "Changes the Client Channel Budget here, as someone would in HubSpot. The webhook follows the choice at the top of the page."
+        }
+        footer={
+          <>
+            <DialogClose asChild><Button variant="ghost">Cancel</Button></DialogClose>
+            <Button
+              variant="primary"
+              disabled={!amount || busy !== null}
+              onClick={() => {
+                const b = budgetFor!;
+                setBudgetFor(null);
+                if (b.hold) void send("deal-" + b.deal.id, { action: "hold_big_change", dealId: b.deal.id, budget: Number(amount) }, b.deal.name + ": " + dollars(Number(amount)) + " held as a big change");
+                else act("deal-" + b.deal.id, { action: "update_deal", dealId: b.deal.id, budget: Number(amount) }, b.deal.name + ": budget set to " + dollars(Number(amount)));
+              }}
+            >
+              {budgetFor?.hold ? "Hold change" : "Change budget"}
+            </Button>
+          </>
+        }
+      >
+        <Field label="Client Channel Budget a month">
+          {(id) => <Input id={id} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} />}
+        </Field>
+      </Dialog>
 
       <Dialog
         open={amFor !== null}
@@ -113,7 +159,7 @@ export function TestPortal({ companies, missingSeed, ams }: { companies: PortalC
   );
 }
 
-function CompanyRows({ c, busy, act, onAm }: { c: PortalCompany; busy: string | null; act: (k: string, b: Body, done: string) => void; onAm: (c: PortalCompany) => void }) {
+function CompanyRows({ c, busy, act, send, onAm, onBudget }: { c: PortalCompany; busy: string | null; act: (k: string, b: Body, done: string) => void; send: (k: string, b: Body, done: string) => void; onAm: (c: PortalCompany) => void; onBudget: (d: PortalDeal, hold: boolean) => void }) {
   const live = !c.gone;
   return (
     <>
@@ -128,7 +174,7 @@ function CompanyRows({ c, busy, act, onAm }: { c: PortalCompany; busy: string | 
         <td />
         <td>{c.status || "—"}</td>
         <td />
-        <td className={tableStyles.num}>{money(c.totalBudget)}<SubText>Client Total Budget</SubText></td>
+        <td className={tableStyles.num}>{money(c.totalBudget)}<SubText>Client Total Budget{c.rejectWrites ? " · refuses app writes" : ""}</SubText></td>
         <td className={tableStyles.actions}>
           {live && (
             <Menu>
@@ -142,6 +188,7 @@ function CompanyRows({ c, busy, act, onAm }: { c: PortalCompany; busy: string | 
                 ))}
                 <MenuSeparator />
                 <MenuItem onSelect={() => onAm(c)}>Change the AM…</MenuItem>
+                <MenuItem checked={c.rejectWrites} onSelect={() => send("co-" + c.id, { action: "reject_writes", objectType: "company", id: c.id, reject: !c.rejectWrites }, c.rejectWrites ? c.name + " accepts the app's writes again" : c.name + " now refuses the app's writes")}>Refuse the app&apos;s writes</MenuItem>
                 <MenuItem danger icon={<Trash2 size={14} />} onSelect={() => act(`co-${c.id}`, { action: "delete_company", companyId: c.id }, `${c.name} deleted`)}>Delete company</MenuItem>
               </MenuContent>
             </Menu>
@@ -157,7 +204,7 @@ function CompanyRows({ c, busy, act, onAm }: { c: PortalCompany; busy: string | 
           <td>{d.channel || <SubText>Empty</SubText>}</td>
           <td>{d.status || "—"}</td>
           <td>{d.am || "—"}</td>
-          <td className={tableStyles.num}>{money(d.budget)}</td>
+          <td className={tableStyles.num}>{money(d.budget)}{d.rejectWrites && <SubText>Refuses app writes</SubText>}</td>
           <td className={tableStyles.actions}>
             {live && !d.gone && (
               <Menu>
@@ -169,6 +216,10 @@ function CompanyRows({ c, busy, act, onAm }: { c: PortalCompany; busy: string | 
                   {STATUSES.map(([v, l]) => (
                     <MenuItem key={v} checked={d.status === l} onSelect={() => act(`deal-${d.id}`, { action: "update_deal", dealId: d.id, ppcStatus: v }, `${d.name} set to ${l}`)}>{l}</MenuItem>
                   ))}
+                  <MenuSeparator />
+                  <MenuItem onSelect={() => onBudget(d, false)}>Change the budget…</MenuItem>
+                  <MenuItem onSelect={() => onBudget(d, true)}>Hold a big change…</MenuItem>
+                  <MenuItem checked={d.rejectWrites} onSelect={() => send("deal-" + d.id, { action: "reject_writes", objectType: "deal", id: d.id, reject: !d.rejectWrites }, d.rejectWrites ? d.name + " accepts the app's writes again" : d.name + " now refuses the app's writes")}>Refuse the app&apos;s writes</MenuItem>
                   <MenuSeparator />
                   {d.inPipeline ? (
                     <MenuItem onSelect={() => act(`deal-${d.id}`, { action: "update_deal", dealId: d.id, pipeline: "seo" }, `${d.name} moved out of the Performance Pipeline`)}>Move out of the Performance Pipeline</MenuItem>

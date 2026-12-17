@@ -32,9 +32,15 @@ import type {
   WindsorAccountStore,
   BudgetChange,
   BudgetChangeStore,
+  BudgetEdit,
+  BudgetEditStore,
+  HeldChange,
+  HubspotMark,
+  StoredBudgetLine,
   LinkLogLine,
   Actor,
 } from "@/server/deps";
+import { StaleBudget } from "@/server/deps";
 import type { WindsorAccount } from "@/lib/linking";
 import type { OutboundCall, OutboundLog } from "@/server/outbound/http";
 
@@ -147,6 +153,7 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       for (const [k, f] of feeds) if (f.isTest) feeds.delete(k);
       for (let i = alerts.length - 1; i >= 0; i--) if (alerts[i].isTest) alerts.splice(i, 1);
       for (let i = budgetChangeRows.length - 1; i >= 0; i--) if (budgetChangeRows[i].isTest) budgetChangeRows.splice(i, 1);
+      for (const rows of [editRows, lineRows, markRows, heldRows] as { isTest: boolean }[][]) for (let i = rows.length - 1; i >= 0; i--) if (rows[i].isTest) rows.splice(i, 1);
       for (const r of rows.clients as ClientSeedRow[]) {
         clients.set(r.id, {
           id: r.id,
@@ -327,7 +334,134 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     },
     record: async (xs) => {
       const t = await testMode();
-      for (const x of xs) budgetChangeRows.push({ ...x, isTest: t });
+      const at = new Date((tick += 1000)).toISOString();
+      for (const x of xs) budgetChangeRows.push({ recordedAt: at, ...x, isTest: t });
+    },
+  };
+
+  // Ticket #13: Edit budget saves, dated lines, the app's HubSpot marks and held HubSpot changes.
+  // Same rules as save_budget_edit(): the stale check first, then everything or nothing.
+  const editRows: (BudgetEdit & { isTest: boolean })[] = [];
+  const lineRows: (StoredBudgetLine & { isTest: boolean })[] = [];
+  const markRows: (HubspotMark & { isTest: boolean })[] = [];
+  const heldRows: (HeldChange & { isTest: boolean })[] = [];
+  const strip = <T extends { isTest: boolean }>({ isTest: _, ...r }: T) => structuredClone(r);
+  const budgetEdits: BudgetEditStore = {
+    save: async (i) => {
+      const t = await testMode();
+      const c = clients.get(i.clientId);
+      if (!c) throw new Error("No such client");
+      const stale: StaleBudget["now"] = [];
+      if (i.expectTotal !== undefined && (c.totalBudget ?? null) !== (i.expectTotal ?? null)) stale.push({ field: "total", now: c.totalBudget ?? null });
+      for (const e of i.expectDeals) {
+        const d = deals.get(e.dealId);
+        if ((d?.monthlyBudget ?? null) !== (e.budget ?? null)) stale.push({ field: "channel", dealId: e.dealId, now: d?.monthlyBudget ?? null });
+      }
+      if (stale.length) throw new StaleBudget(stale);
+      const at = new Date((tick += 1000)).toISOString();
+      if (i.apply) {
+        if (i.totalAfter !== null) clients.set(c.id, { ...c, totalBudget: i.totalAfter });
+        for (const ch of i.channels) deals.set(ch.dealId, { ...deals.get(ch.dealId)!, monthlyBudget: ch.after });
+        for (const b of i.budgetChanges) budgetChangeRows.push({ ...b, source: "app", recordedAt: at, isTest: t });
+        for (const set of i.lineSets) {
+          for (let k = lineRows.length - 1; k >= 0; k--) if (lineRows[k].dealId === set.dealId && lineRows[k].month === set.month) lineRows.splice(k, 1);
+          for (const l of set.lines) lineRows.push({ ...l, dealId: set.dealId, month: set.month, savedAt: at, isTest: t });
+        }
+      }
+      let id = i.editId;
+      if (id === undefined) {
+        id = editRows.length + 1;
+        editRows.push({
+          id,
+          clientId: c.id,
+          mode: i.mode,
+          dealId: i.dealId,
+          effectiveFrom: i.effectiveFrom,
+          status: i.status,
+          resolvedFrom: null,
+          reason: i.reason,
+          clientApproved: i.clientApproved,
+          big: i.big,
+          totalBefore: i.totalBefore,
+          totalAfter: i.totalAfter,
+          channels: structuredClone(i.channels),
+          lines: structuredClone(i.lines ?? null),
+          hubspotResult: i.hubspotResult,
+          error: i.error,
+          actorId: i.actor.id,
+          actorName: i.actor.name,
+          createdAt: at,
+          resolvedAt: null,
+          isTest: t,
+        });
+      } else {
+        const e = editRows.find((r) => r.id === id)!;
+        const done = ["written", "not_written", "cancelled"].includes(i.status);
+        if (done && (e.status === "failed" || e.status === "scheduled")) e.resolvedFrom = e.status;
+        if (done) e.resolvedAt = at;
+        Object.assign(e, { status: i.status, hubspotResult: i.hubspotResult, error: i.error });
+      }
+      for (const l of i.log) {
+        log.push({
+          id: nextLogId(),
+          at,
+          source: i.system ? "system" : "app",
+          actorId: i.actor.id,
+          actorName: i.actor.name,
+          kind: "budget",
+          action: "changed",
+          subject: l.subject,
+          scopeLabel: l.scopeLabel,
+          clientId: c.id,
+          before: l.before ?? null,
+          after: l.after ?? null,
+          reason: i.reason,
+          settingKey: null,
+          settingTarget: null,
+          restoresId: null,
+          restoredById: null,
+          hubspotResult: i.hubspotResult,
+        });
+      }
+      return id;
+    },
+    list: async (f = {}) => {
+      const t = await testMode();
+      return editRows.filter((r) => r.isTest === t && (!f.clientId || r.clientId === f.clientId) && (!f.statuses || f.statuses.includes(r.status))).map(strip).reverse();
+    },
+    get: async (id) => {
+      const t = await testMode();
+      const r = editRows.find((x) => x.id === id && x.isTest === t);
+      return r ? strip(r) : null;
+    },
+    lines: async (month) => {
+      const t = await testMode();
+      return lineRows.filter((l) => l.isTest === t && l.month === month).map(strip).sort((a, b) => a.start.localeCompare(b.start));
+    },
+    marks: async () => {
+      const t = await testMode();
+      return markRows.filter((m) => m.isTest === t).map(strip);
+    },
+    addMarks: async (ms) => {
+      const t = await testMode();
+      return ms.map((m) => {
+        const id = markRows.length + 1 + Math.floor(Math.random() * 1e6);
+        markRows.push({ ...m, id, createdAt: new Date(tick).toISOString(), isTest: t });
+        return id;
+      });
+    },
+    removeMarks: async (ids) => {
+      for (let k = markRows.length - 1; k >= 0; k--) if (ids.includes(markRows[k].id)) markRows.splice(k, 1);
+    },
+    held: async (f = {}) => {
+      const t = await testMode();
+      return heldRows.filter((h) => h.isTest === t && (!f.status || h.status === f.status)).map(strip);
+    },
+    addHeld: async (h) => {
+      const t = await testMode();
+      const row = { ...h, id: heldRows.length + 1, status: "waiting" as const, createdAt: new Date(tick).toISOString(), isTest: t };
+      heldRows.push(row);
+      return strip(row);
     },
   };
 
@@ -544,6 +678,7 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       windsorAccounts,
       testWindsor,
       budgetChanges,
+      budgetEdits,
     },
     /** Move the test clock (for the 30-hour stale rule). */
     clock,

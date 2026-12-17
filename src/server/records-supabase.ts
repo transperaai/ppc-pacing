@@ -26,11 +26,17 @@ import type {
   TestSeedStore,
   TestWindsorStore,
   BudgetChangeStore,
+  BudgetEdit,
+  BudgetEditStore,
+  HeldChange,
+  HubspotMark,
+  StoredBudgetLine,
   WindsorAccountStore,
   LinkLogLine,
 } from "./deps";
 import type { WindsorAccount } from "@/lib/linking";
 import type { OutboundCall, OutboundLog } from "./outbound/http";
+import { StaleBudget } from "./deps";
 
 // Supabase adapters for ticket #2's records: clients, settings, change log, runs.
 
@@ -259,6 +265,7 @@ type ChangeRow = {
   setting_key: string | null;
   setting_target: Target | null;
   restores_id: number | null;
+  hubspot_result?: string | null;
 };
 
 const toEntry = (r: ChangeRow, restoredById: number | null): ChangeEntry => ({
@@ -279,6 +286,7 @@ const toEntry = (r: ChangeRow, restoredById: number | null): ChangeEntry => ({
   settingTarget: r.setting_target,
   restoresId: r.restores_id === null ? null : Number(r.restores_id),
   restoredById,
+  hubspotResult: r.hubspot_result ?? null,
 });
 
 async function restoredBy(db: SupabaseClient, ids: number[]): Promise<Map<number, number>> {
@@ -497,13 +505,13 @@ export function windsorAccountStore(db: SupabaseClient, testMode: () => Promise<
 }
 
 export function budgetChangeStore(db: SupabaseClient, testMode: () => Promise<boolean>): BudgetChangeStore {
-  type Row = { deal_id: string; effective_from: string; monthly_budget: number | string | null; previous_budget: number | string | null; source: "hubspot" | "app" };
+  type Row = { deal_id: string; effective_from: string; monthly_budget: number | string | null; previous_budget: number | string | null; source: "hubspot" | "app"; recorded_at: string };
   return {
     list: async (fromDate) => {
       const rows = (check(
-        await db.from("budget_changes").select("deal_id, effective_from, monthly_budget, previous_budget, source").eq("is_test", await testMode()).gte("effective_from", fromDate).order("effective_from").order("id"),
+        await db.from("budget_changes").select("deal_id, effective_from, monthly_budget, previous_budget, source, recorded_at").eq("is_test", await testMode()).gte("effective_from", fromDate).order("effective_from").order("id"),
       ) ?? []) as Row[];
-      return rows.map((r) => ({ dealId: r.deal_id, effectiveFrom: r.effective_from, monthlyBudget: num(r.monthly_budget), previousBudget: num(r.previous_budget), source: r.source }));
+      return rows.map((r) => ({ dealId: r.deal_id, effectiveFrom: r.effective_from, monthlyBudget: num(r.monthly_budget), previousBudget: num(r.previous_budget), source: r.source, recordedAt: r.recorded_at }));
     },
     record: async (changes) => {
       if (!changes.length) return;
@@ -919,4 +927,171 @@ export function testPortalStore(db: SupabaseClient): TestPortalStore {
     },
   };
   return store;
+}
+
+// ---------- Ticket #13: Edit budget ----------
+
+type EditRow = {
+  id: number | string;
+  client_id: string;
+  mode: "client" | "channel";
+  deal_id: string | null;
+  effective_from: string;
+  status: BudgetEdit["status"];
+  resolved_from: BudgetEdit["resolvedFrom"];
+  reason: string;
+  client_approved: boolean;
+  big: boolean;
+  total_before: number | string | null;
+  total_after: number | string | null;
+  channels: { deal_id: string; label: string; before: number | null; after: number }[] | null;
+  lines: unknown;
+  hubspot_result: string;
+  error: string | null;
+  actor_id: string | null;
+  actor_name: string;
+  created_at: string;
+  resolved_at: string | null;
+};
+
+const toEdit = (r: EditRow): BudgetEdit => ({
+  id: Number(r.id),
+  clientId: r.client_id,
+  mode: r.mode,
+  dealId: r.deal_id,
+  effectiveFrom: r.effective_from,
+  status: r.status,
+  resolvedFrom: r.resolved_from,
+  reason: r.reason,
+  clientApproved: r.client_approved,
+  big: r.big,
+  totalBefore: num(r.total_before),
+  totalAfter: num(r.total_after),
+  channels: (r.channels ?? []).map((c) => ({ dealId: c.deal_id, label: c.label, before: c.before === null ? null : Number(c.before), after: Number(c.after) })),
+  lines: r.lines,
+  hubspotResult: r.hubspot_result,
+  error: r.error,
+  actorId: r.actor_id,
+  actorName: r.actor_name,
+  createdAt: r.created_at,
+  resolvedAt: r.resolved_at,
+});
+
+export function budgetEditStore(db: SupabaseClient, testMode: () => Promise<boolean>): BudgetEditStore {
+  return {
+    save: async (i) => {
+      const p: Record<string, unknown> = {
+        edit_id: i.editId ?? null,
+        client_id: i.clientId,
+        mode: i.mode,
+        deal_id: i.dealId,
+        effective_from: i.effectiveFrom,
+        status: i.status,
+        reason: i.reason,
+        client_approved: i.clientApproved,
+        big: i.big,
+        total_before: i.totalBefore,
+        total_after: i.totalAfter,
+        channels: i.channels.map((c) => ({ deal_id: c.dealId, label: c.label, before: c.before, after: c.after })),
+        lines: i.lines ?? null,
+        hubspot_result: i.hubspotResult,
+        error: i.error,
+        actor_id: i.actor.id,
+        actor_name: i.actor.name,
+        system: i.system ?? false,
+        apply: i.apply,
+        expect_deals: i.expectDeals.map((d) => ({ deal_id: d.dealId, budget: d.budget })),
+        budget_changes: i.budgetChanges.map((c) => ({ deal_id: c.dealId, effective_from: c.effectiveFrom, monthly_budget: c.monthlyBudget, previous_budget: c.previousBudget })),
+        line_sets: i.lineSets.map((x) => ({
+          deal_id: x.dealId,
+          month: x.month,
+          lines: x.lines.map((l) => ({ start: l.start, end: l.end, amount: l.amount, locked_amount: l.lockedAmount, locked_through: l.lockedThrough, name: l.name ?? null })),
+        })),
+        log: i.log.map((l) => ({ subject: l.subject, scope_label: l.scopeLabel, before: l.before ?? null, after: l.after ?? null })),
+      };
+      if (i.totalAfter === null) delete p.total_after;
+      if (i.expectTotal !== undefined) p.expect_total = i.expectTotal;
+      const res = await db.rpc("save_budget_edit", { p });
+      if (res.error) {
+        const m = res.error.message.match(/STALE:(\[.*\])/);
+        if (m) {
+          const now = (JSON.parse(m[1]) as { field: "total" | "channel"; deal_id?: string; now: number | string | null }[]).map((x) => ({ field: x.field, dealId: x.deal_id, now: num(x.now) }));
+          throw new StaleBudget(now);
+        }
+        throw new Error(res.error.message);
+      }
+      return Number(res.data);
+    },
+    list: async (f = {}) => {
+      let q = db.from("budget_edits").select("*").eq("is_test", await testMode()).order("created_at", { ascending: false }).limit(200);
+      if (f.clientId) q = q.eq("client_id", f.clientId);
+      if (f.statuses) q = q.in("status", f.statuses);
+      return ((check(await q) ?? []) as EditRow[]).map(toEdit);
+    },
+    get: async (id) => {
+      const r = check(await db.from("budget_edits").select("*").eq("id", id).eq("is_test", await testMode()).maybeSingle<EditRow>());
+      return r ? toEdit(r) : null;
+    },
+    lines: async (month) => {
+      type L = { deal_id: string; month: string; start_date: string; end_date: string; amount: number | string; locked_amount: number | string; locked_through: string | null; name: string | null; saved_at: string };
+      const rows = (check(await db.from("budget_lines").select("*").eq("is_test", await testMode()).eq("month", month).order("start_date")) ?? []) as L[];
+      return rows.map((r): StoredBudgetLine => ({
+        dealId: r.deal_id,
+        month: r.month,
+        start: r.start_date,
+        end: r.end_date,
+        amount: Number(r.amount),
+        lockedAmount: Number(r.locked_amount),
+        lockedThrough: r.locked_through,
+        name: r.name,
+        savedAt: r.saved_at,
+      }));
+    },
+    marks: async () => {
+      type M = { id: number | string; kind: HubspotMark["kind"]; object_type: HubspotMark["objectType"]; object_id: string; app_value: number | string | null; hubspot_value: number | string | null; client_id: string | null; deal_id: string | null; edit_id: number | string | null; created_at: string };
+      const rows = (check(await db.from("hubspot_budget_marks").select("*").eq("is_test", await testMode()).order("id")) ?? []) as M[];
+      return rows.map((r) => ({
+        id: Number(r.id),
+        kind: r.kind,
+        objectType: r.object_type,
+        objectId: r.object_id,
+        appValue: num(r.app_value),
+        hubspotValue: num(r.hubspot_value),
+        clientId: r.client_id,
+        dealId: r.deal_id,
+        editId: r.edit_id === null ? null : Number(r.edit_id),
+        createdAt: r.created_at,
+      }));
+    },
+    addMarks: async (ms) => {
+      if (!ms.length) return [];
+      const t = await testMode();
+      const rows = (check(
+        await db
+          .from("hubspot_budget_marks")
+          .insert(ms.map((m) => ({ kind: m.kind, object_type: m.objectType, object_id: m.objectId, app_value: m.appValue, hubspot_value: m.hubspotValue, client_id: m.clientId, deal_id: m.dealId, edit_id: m.editId, is_test: t })))
+          .select("id"),
+      ) ?? []) as { id: number | string }[];
+      return rows.map((r) => Number(r.id));
+    },
+    removeMarks: async (ids) => {
+      if (ids.length) check(await db.from("hubspot_budget_marks").delete().in("id", ids));
+    },
+    held: async (f = {}) => {
+      type H = { id: number | string; client_id: string; deal_id: string | null; field: HeldChange["field"]; old_value: number | string | null; new_value: number | string | null; status: HeldChange["status"]; changed_by: string | null; created_at: string };
+      let q = db.from("held_budget_changes").select("*").eq("is_test", await testMode()).order("created_at", { ascending: false });
+      if (f.status) q = q.eq("status", f.status);
+      return ((check(await q) ?? []) as H[]).map((r) => ({ id: Number(r.id), clientId: r.client_id, dealId: r.deal_id, field: r.field, oldValue: num(r.old_value), newValue: num(r.new_value), status: r.status, changedBy: r.changed_by, createdAt: r.created_at }));
+    },
+    addHeld: async (h) => {
+      const r = checkOne(
+        await db
+          .from("held_budget_changes")
+          .insert({ client_id: h.clientId, deal_id: h.dealId, field: h.field, old_value: h.oldValue, new_value: h.newValue, changed_by: h.changedBy, is_test: await testMode() })
+          .select("*")
+          .single<{ id: number | string; created_at: string; status: HeldChange["status"] }>(),
+      );
+      return { ...h, id: Number(r.id), status: r.status, createdAt: r.created_at };
+    },
+  };
 }
