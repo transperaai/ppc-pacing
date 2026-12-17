@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ArrowRight, Bell, Building2, History, Settings2, User } from "lucide-react";
 import { Card, EmptyState, Pill, Tag, TabCount, type Status } from "@/components/ui";
 import { SEVERITY_LABELS, ageOf, ordinal } from "@/lib/alerts";
@@ -21,28 +22,17 @@ const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
 const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /**
- * The prototype's Activity tab: what is still open for the client (its open alerts), then
- * everything that has happened to it, grouped by day, newest first, with who did it, the
- * before and after, where it came from and why.
+ * The client's Alerts tab (Austin, 17 Dec: alerts get their own tab next to Activity instead
+ * of stacking on Plan & pacing). Open alerts first (worst first, then oldest), then Known,
+ * each with its note, reminders and Mark known / Resolve. Closed ones are on the Alerts log.
  */
-export function Activity({ name, alerts: all, history, now, today, canEdit, focusRef }: { name: string; alerts: Alert[]; history: ChangeEntry[]; now: Date; today: string; canEdit: boolean; focusRef?: string }) {
-  // Open first (worst first, then oldest), then Known.
+export function ClientAlerts({ name, alerts: all, now, canEdit, focusRef }: { name: string; alerts: Alert[]; now: Date; canEdit: boolean; focusRef?: string }) {
   const alerts = [...all].sort((a, b) => (a.status === b.status ? 0 : a.status === "open" ? -1 : 1) || SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.openedAt.localeCompare(b.openedAt));
-  const days: { key: string; first: string; items: ChangeEntry[] }[] = [];
-  for (const e of history) {
-    const k = dayKey(e.at);
-    const g = days.find((x) => x.key === k);
-    if (g) g.items.push(e);
-    else days.push({ key: k, first: e.at, items: [e] });
-  }
-  const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  const dayName = (k: string) => (k === today ? "Today" : k === yesterday ? "Yesterday" : null);
-
   return (
     <>
-      <Card title={<>Needs attention <TabCount>{alerts.length}</TabCount></>} description={`What is still open for ${name} right now.`}>
+      <Card title={<>Needs attention <TabCount>{alerts.length}</TabCount></>} description={`What is still open for ${name} right now. Closed alerts are on the Alerts log.`}>
         {alerts.length === 0 ? (
-          <p className={styles.muted}>Nothing open. Alerts for this client show here until they&apos;re resolved.</p>
+          <p className={styles.muted}>Nothing open. Alerts for this client show here until they&apos;re fixed or resolved.</p>
         ) : (
           <ul className={styles.attention}>
             {alerts.map((a) => (
@@ -75,6 +65,31 @@ export function Activity({ name, alerts: all, history, now, today, canEdit, focu
         )}
       </Card>
 
+      <p className={styles.muted}>
+        <Link href={`/alerts?who=all&tab=closed&q=${encodeURIComponent(name)}`}>See {name}&apos;s closed alerts on the Alerts log</Link>
+      </p>
+    </>
+  );
+}
+
+/**
+ * The prototype's Activity tab, without the alerts (they have their own tab now): everything
+ * that has happened to the client, grouped by day, newest first, with who did it, the before
+ * and after, where it came from and why.
+ */
+export function Activity({ name, history, today }: { name: string; history: ChangeEntry[]; today: string }) {
+  const days: { key: string; first: string; items: ChangeEntry[] }[] = [];
+  for (const e of history) {
+    const k = dayKey(e.at);
+    const g = days.find((x) => x.key === k);
+    if (g) g.items.push(e);
+    else days.push({ key: k, first: e.at, items: [e] });
+  }
+  const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const dayName = (k: string) => (k === today ? "Today" : k === yesterday ? "Yesterday" : null);
+
+  return (
+    <>
       <Card
         title={<>What has happened <TabCount>{history.length}</TabCount></>}
         description={`Every budget, flight, Extra and setting change for ${name}, newest first, with who made it and why. Nothing is overwritten.`}

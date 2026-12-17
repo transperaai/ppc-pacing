@@ -48,7 +48,7 @@ const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("e
 const sentLine = (a: Alert, now: Date) => (a.status === "known" ? `Known ${ageOf(a.knownAt ?? a.openedAt, now)} ago · reminds ${a.remindOn ? shortDay(a.remindOn) : "on the next load"}` : `${ageOf(a.openedAt, now)} open`);
 
 /** Where a row goes: the client's Activity tab at this alert, or Clients & accounts for an unmapped account. */
-const hrefFor = (a: Alert) => (a.clientId ? `/clients/${a.clientId}?tab=activity&alert=${a.ref}#alert-${a.ref}` : "/clients/accounts");
+const hrefFor = (a: Alert) => (a.clientId ? `/clients/${a.clientId}?tab=alerts&alert=${a.ref}#alert-${a.ref}` : "/clients/accounts");
 
 /**
  * The Alerts log, laid out as the prototype's: Open / Known / Closed tabs with counts and

@@ -63,7 +63,7 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
             {critical > 0 ? `, ${critical} critical` : ""}
           </strong>
           : {alertSummary}.{" "}
-          <Link href={`/clients/${client.id}?tab=activity`}>See them on Activity</Link>
+          <Link href={`/clients/${client.id}?tab=alerts`}>See them on the Alerts tab</Link>
         </Notice>
       )}
 
