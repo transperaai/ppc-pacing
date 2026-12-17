@@ -22,6 +22,7 @@ import {
   budgetChangeStore,
   budgetEditStore,
   windsorAccountStore,
+  kpiStore,
 } from "./records-supabase";
 import { TEST_MODE_KEY } from "@/lib/settings/catalogue";
 import { createOutbound } from "./outbound/http";
@@ -181,6 +182,7 @@ export async function supabaseDeps(): Promise<Deps> {
     windsorAccounts: windsorAccountStore(db, testMode),
     testWindsor,
     budgetChanges: budgetChangeStore(db, testMode),
+    kpis: kpiStore(db, testMode),
     budgetEdits: budgetEditStore(db, testMode),
   };
 }

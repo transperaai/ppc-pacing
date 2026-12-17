@@ -6,6 +6,7 @@ import { addDays, feedLabel } from "@/lib/windsor-load";
 import type { Alert, Deps } from "./deps";
 import { pacingWorld } from "./pacing";
 import { postAlertReminder, postImmediateAlert } from "./windsor/no-data-alert";
+import { runKpiAlerts } from "./kpis";
 
 // The alerts engine's server side (ticket #10; F-15, F-04; AC-06, AC-18). Runs straight
 // after the morning load's figures are stored, on the same figures the board shows:
@@ -152,6 +153,12 @@ export async function runAlerts(deps: Deps, o: { runId: number | null; actorId: 
     out.reminded.push(back);
     await postAlertReminder(deps, { alert: back, client: (a.clientId && clients.get(a.clientId)) || null, typeName: alertTypeName(a.type), escalate, actorId: o.actorId });
   }
+
+  // Ticket #17: KPI alerts, on the same figures (one per client + channel + KPI, in the AM's thread).
+  const kpi = await runKpiAlerts(deps, { runId: o.runId });
+  out.opened.push(...kpi.opened);
+  out.updated.push(...kpi.updated);
+  out.closed.push(...kpi.closed);
 
   return out;
 }

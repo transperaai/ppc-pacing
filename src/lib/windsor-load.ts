@@ -34,6 +34,19 @@ export function loadWindow(today: string, newestLoaded: (string | null)[]): { fr
   return { from: needsBackfill && monthStart < usual ? monthStart : usual, to: yesterday, yesterday };
 }
 
+/** Days of campaign figures KPIs need: a 7-day window, the 4 weeks before it, and the days in a row (ticket #17), with room to spare. */
+export const KPI_HISTORY_DAYS = 45;
+
+/**
+ * Where a load's campaign-level request starts (ticket #17): an account with nothing loaded
+ * yet is filled back KPI_HISTORY_DAYS, so its KPIs have their previous 4-week average from
+ * the first morning. Ad group and ad levels keep the normal window.
+ */
+export function campaignFrom(window: { from: string; yesterday: string }, newestLoaded: (string | null)[]): string {
+  const history = addDays(window.yesterday, -(KPI_HISTORY_DAYS - 1));
+  return newestLoaded.some((d) => d === null) && history < window.from ? history : window.from;
+}
+
 export type CheckFailure = {
   kind: "connection" | "empty" | "over_quota" | "fields" | "missing_account" | "stale";
   /** Plain words, shown on the alert and in Slack. */

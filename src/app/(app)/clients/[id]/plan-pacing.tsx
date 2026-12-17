@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LineChart, Pencil } from "lucide-react";
-import { Button, CHANNELS, Card, ChannelIcon, LinkTabs, Notice, Pending, Pill, ProgressBar, SplitBar, StatusDot, TrendChart, TrendLegend } from "@/components/ui";
+import { Button, CHANNELS, Card, ChannelIcon, KpiChip, LinkTabs, Notice, Pill, ProgressBar, SplitBar, StatusDot, TrendChart, TrendLegend } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { LinePill } from "@/components/client-bits";
 import { agencyToday, lineState } from "@/lib/client-state";
@@ -12,6 +12,7 @@ import { addDays, budgetBasis, feedLabel, hubspotPacingLine } from "@/lib/windso
 import { dailySuggestion, forecastReading } from "@/lib/pacing";
 import type { BudgetChange, Deps } from "@/server/deps";
 import type { ClientPacing } from "@/server/pacing";
+import type { KpiChipView } from "@/lib/kpi-view";
 import { loadToday } from "@/server/windsor/daily-load";
 import styles from "./client.module.css";
 
@@ -25,18 +26,13 @@ const sum = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x * 100, 0)) / 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 
-/* Which ticket brings each figure the prototype shows that the build can't work out yet. */
-export const SOON = {
-  kpis: "KPIs come with ticket #17 (KPI alerts and targets)",
-};
-
 /**
  * The prototype's Plan & pacing tab: how the month's budget splits between channels, then
  * one block per channel with its pace, forecast, spend against the plan and the daily spend
- * that lands on budget, then the spend trend for the channel picked (ticket #9). KPIs are
- * placeholders until ticket #17.
+ * that lands on budget, then the spend trend for the channel picked (ticket #9). Each block
+ * ends with its KPI chips vs target (ticket #17).
  */
-export async function PlanPacing({ deps, client, deals, linked, pacing, changes, trend, editBudget }: { deps: Deps; client: Client; deals: ChannelDeal[]; linked: ReadonlySet<string>; pacing: ClientPacing | null; changes: BudgetChange[]; trend?: string; /** Ticket #13: the Edit budget button (null for Viewers). */ editBudget?: ReactNode }) {
+export async function PlanPacing({ deps, client, deals, linked, pacing, changes, trend, editBudget, kpis = {} }: { deps: Deps; client: Client; deals: ChannelDeal[]; linked: ReadonlySet<string>; pacing: ClientPacing | null; changes: BudgetChange[]; trend?: string; /** Ticket #13: the Edit budget button (null for Viewers). */ editBudget?: ReactNode; kpis?: Record<string, KpiChipView[] | null> }) {
   const today = await loadToday(deps);
   const yesterday = addDays(today, -1);
   const [feeds, rows, alerts, links] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, `${yesterday.slice(0, 8)}01`), deps.alerts.list({ status: "open", clientId: client.id }), deps.linkedAccounts.list()]);
@@ -219,7 +215,13 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
                   </>
                 )}
                 <div className={styles.blockKpis}>
-                  <Pending title={SOON.kpis}>KPIs vs target</Pending>
+                  {kpis[d.id] ? (
+                    <span className={styles.blockChips}>
+                      {kpis[d.id]!.map((c) => <KpiChip key={c.kpi} name={c.name} value={c.value} change={c.change} good={c.good} against={c.against} alert={c.alert} title={c.title} />)}
+                    </span>
+                  ) : (
+                    <span className={styles.muted}>No KPIs set</span>
+                  )}
                 </div>
               </Card>
             );

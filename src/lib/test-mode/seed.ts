@@ -15,6 +15,11 @@ import { WINDSOR_CONNECTORS as CONNECTOR } from "@/lib/windsor";
 export const SEED_TODAY = "2026-12-15";
 export const SEED_SPEND_FROM = "2026-12-01";
 export const SEED_SPEND_TO = "2026-12-14";
+/**
+ * Ticket #17: Windsor also has figures for the weeks before December (each day near the
+ * account's 1–14 Dec average), so KPIs have their previous 4-week average from the start.
+ */
+export const SEED_HISTORY_FROM = "2026-10-25";
 
 export type PpcStatus = "active" | "paused" | "ended";
 

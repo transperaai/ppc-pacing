@@ -42,8 +42,9 @@ type World = Awaited<ReturnType<typeof world>>["deps"];
 
 const sum = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x * 100, 0)) / 100;
 const stored = (deps: World) => [...deps.records.metricRows.values()];
+// Month to date (from 1 Dec): the first load also reads the earlier weeks at campaign level for KPI baselines (ticket #17).
 const campaignSpend = (deps: World, accountId: string, date?: string) =>
-  sum(stored(deps).filter((m) => m.accountId === accountId && m.level === "campaign" && (!date || m.date === date)).map((m) => m.spend));
+  sum(stored(deps).filter((m) => m.accountId === accountId && m.level === "campaign" && (date ? m.date === date : m.date >= "2026-12-01")).map((m) => m.spend));
 const windsorSays = (channel: NewChannel, accountId: string, from: string, to: string, level: LoadLevel = "campaign") =>
   fakeWindsorResponse(WINDSOR_CONNECTORS[channel], { dateFrom: from, dateTo: to, accounts: [accountId], fields: CHANNEL_FIELDS[channel][level] }).data as ConnectorRow[];
 

@@ -13,7 +13,7 @@ import clientStyles from "./client.module.css";
 import { monthToDate } from "./ad-figures";
 import { Activity, ClientAlerts } from "./activity";
 import { Campaigns } from "./campaigns";
-import { PlanPacing, SOON } from "./plan-pacing";
+import { PlanPacing } from "./plan-pacing";
 import { MuteDialog } from "./mute-dialog";
 import { EditBudget, type EditBudgetProps } from "./edit-budget";
 import { RetryWrite } from "./retry-write";
@@ -22,6 +22,25 @@ import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { clientThresholds, pacingWorld } from "@/server/pacing";
 import { forecastReading, formatVariance, monthOf } from "@/lib/pacing";
 import { overallPace, PACE_TONE, paceWords } from "@/lib/pacing-view";
+import { editorOf, kpiWorld, type ClientKpis } from "@/server/kpis";
+import { chipsOf } from "@/lib/kpi-view";
+import { changeWords, formatKpi, KPIS, OVERALL, overallMain } from "@/lib/kpis";
+import { KpisTab } from "./kpis-tab";
+
+/** The Main KPI tile: the client's overall main KPI (or its type's), its value, target and change. */
+function mainKpiTile(ck: ClientKpis) {
+  const m = overallMain(ck.setup);
+  if (!m.kpi) return null;
+  const r = ck.overall.find((x) => x.kpi === m.kpi);
+  const value = r ? r.value : (ck.overallNow[m.kpi] ?? null);
+  const c = r ? changeWords(r, "word") : null;
+  return {
+    label: `Main KPI · ${KPIS[m.kpi].name}`,
+    value: formatKpi(m.kpi, value),
+    target: r?.target != null ? `Target ${formatKpi(m.kpi, r.target)}` : r ? "vs 4-wk avg" : "No overall target",
+    change: c && r && r.state !== "low" ? c : null,
+  };
+}
 
 /** "$11.9k" / "$940". */
 const k = (n: number) => (Math.abs(n) >= 1000 ? `$${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k` : `$${Math.round(n).toLocaleString("en-AU")}`);
@@ -88,7 +107,7 @@ function Lines({ client, lines, today, linked }: { client: Client; lines: Channe
 const TABS = [
   { id: "plan", label: "Plan & pacing", icon: CalendarRange },
   { id: "campaigns", label: "Campaigns", icon: LayoutGrid },
-  { id: "kpis", label: "KPIs", icon: Target, soon: "The KPIs tab comes with ticket #17 (KPI alerts and targets)" },
+  { id: "kpis", label: "KPIs", icon: Target },
   { id: "alerts", label: "Alerts", icon: Bell },
   { id: "activity", label: "Activity", icon: History },
   { id: "settings", label: "Settings", icon: Settings2, soon: "The client's Settings tab comes with ticket #22 (Settings and Team screens)" },
@@ -100,10 +119,10 @@ const TABS = [
  * on the right; the four headline figures; then the five tabs in one card. Figures and tabs a
  * later ticket builds show a dashed placeholder naming it.
  */
-export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string; trend?: string; alert?: string }> }) {
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string; trend?: string; alert?: string; scope?: string }> }) {
   const user = await pageUserWith("board.view");
   const { id } = await params;
-  const { tab: asked, ch, trend, alert: focusRef } = await searchParams;
+  const { tab: asked, ch, trend, alert: focusRef, scope } = await searchParams;
   // Links to one alert sent before alerts had their own tab (Slack, 16-17 Dec) said tab=activity.
   const tab = TABS.find((t) => t.id === (asked === "activity" && focusRef ? "alerts" : asked) && !("soon" in t))?.id ?? "plan";
   const deps = await supabaseDeps();
@@ -120,6 +139,11 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   // Ticket #9: the pacing engine's figures for this client (the same ones the board shows).
   const [world, t] = await Promise.all([pacingWorld(deps, { clientId: client.id }), clientThresholds(deps, client)]);
   const pacing = world.clients[0] ?? null;
+  // Ticket #17: the client's KPI readings (the same ones the board and KPI targets show).
+  const kw = pacing ? await kpiWorld(deps, { world, clientId: client.id }) : null;
+  const ck = kw?.clients[0] ?? null;
+  const editor = ck && kw ? editorOf(ck, kw.rules) : null;
+  const mainTile = ck ? mainKpiTile(ck) : null;
   const overall = pacing ? overallPace(pacing.channels.map((x) => x.pace), t) : null;
   const reading = overall ? forecastReading(overall.forecast, overall.budget, t) : null;
   const monthEnd = new Date(`${monthOf(world.today).end}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -233,7 +257,11 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                 : `of ${money(client.totalBudget)}`
             }
           />
-          <StatTile label="Main KPI" value={<Pending title={SOON.kpis}>Main KPI</Pending>} note={<Pending title={SOON.kpis}>Target</Pending>} />
+          <StatTile
+            label={mainTile?.label ?? "Main KPI"}
+            value={mainTile?.value ?? "—"}
+            note={mainTile ? <>{mainTile.target}{mainTile.change && <> · <span className={mainTile.change.good ? styles.good : styles.bad}>{mainTile.change.text}</span></>}</> : v.active ? "No KPIs set" : "Not active"}
+          />
         </div>
 
         <Card padded={false} className={styles.tabCard}>
@@ -254,12 +282,14 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
         {tab === "campaigns" && (v.active ? <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
 
+        {tab === "kpis" && (ck && editor && kw ? <KpisTab ck={ck} rules={kw.rules} editor={editor} canEdit={can(user.role, "kpiTargets.write")} scope={scope} /> : <Notice tone="neutral">Not active, so no KPIs are checked.</Notice>)}
+
         {tab === "alerts" && <ClientAlerts name={client.name} alerts={openAlerts} now={deps.now()} canEdit={can(user.role, "alerts.write")} focusRef={focusRef} />}
 
         {tab === "activity" && <Activity name={client.name} history={history} today={today} />}
 
         {tab === "plan" && <>
-        {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} linked={linked} pacing={pacing} changes={world.changes} trend={trend} editBudget={canEdit && editProps ? <EditBudget {...editProps} place="split" /> : null} />}
+        {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} linked={linked} pacing={pacing} changes={world.changes} trend={trend} editBudget={canEdit && editProps ? <EditBudget {...editProps} place="split" /> : null} kpis={ck ? Object.fromEntries(ck.channels.map((c) => [c.dealId, c.readings.length ? chipsOf(c.readings, ck.alerts.filter((a) => a.channel === c.channel).map((a) => a.type)) : null])) : {}} />}
 
         <Collapsible title="From HubSpot" count={v.liveLines.length} description="Each channel deal as HubSpot holds it, how the app treats it, and the company record.">
         <div className={`${styles.grid} ${styles.inCollapsible}`}>

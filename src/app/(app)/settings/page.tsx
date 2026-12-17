@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, SearchCheck, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
+import { Activity, SearchCheck, ShieldCheck, SlidersHorizontal, Target as TargetIcon, Users } from "lucide-react";
 import { Card, Collapsible, EmptyState, PageHeader, Pill, SectionNav, SubText, Table, tableStyles } from "@/components/ui";
 import { ClientLookup } from "./client-lookup";
 import styles from "./settings.module.css";
@@ -21,6 +21,7 @@ const toDialog = (d: SettingDef): DialogSetting => ({ key: d.key, label: d.label
  */
 const GROUPS = [
   { id: "pacing", name: "Pacing", about: "When a client counts as off pace, and what gets flagged.", icon: <Activity size={16} />, sections: ["Pacing thresholds"] },
+  { id: "kpis", name: "KPI alerts", about: "When a KPI counts as off target, and how much volume it needs first.", icon: <TargetIcon size={16} />, sections: ["KPI alerts"] },
   { id: "connections", name: "Connections and safety", about: "Who can sign in, how HubSpot is read, and the switches that keep things safe.", icon: <ShieldCheck size={16} />, sections: ["Sign-in", "HubSpot", "Protections and system"] },
 ] as const;
 type View = (typeof GROUPS)[number]["id"] | "overrides" | "lookup";
