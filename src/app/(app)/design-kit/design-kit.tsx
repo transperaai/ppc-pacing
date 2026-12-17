@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2, Trophy } from "lucide-react";
 import {
-  Badge, Button, ButtonTabs, KpiCard, KpiCardGrid, RowCheckbox, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, Checkbox, MoneyInput, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, DialogSection, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
+  TreeTable, Badge, Button, ButtonTabs, KpiCard, KpiCardGrid, RowCheckbox, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, Checkbox, MoneyInput, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, DialogSection, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
   MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, StatusDot, TrendChart, TrendExtrasKey, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, ChoiceCards, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
@@ -321,6 +321,20 @@ export function DesignKit() {
               {twisty && <tr><td /><td>Google Ads</td><td className={tableStyles.num}>$2,650 / $6k</td><td><Pill status="critical">Out of date</Pill></td></tr>}
             </tbody>
           </Table>
+        </Card>
+        <p className={styles.note}>Tree table: a campaign&apos;s ad sets and their ads in one table. Names indent one step per level behind a twisty; every other column stays aligned, so figures read straight down. Deeper rows are lighter. A linked-to row is outlined in gold and scrolled to (the Winners page&apos;s Show). Expand all on the Campaigns tab opens every row.</p>
+        <Card padded={false} as="div">
+          <TreeTable
+            label="Ad sets and ads (sample)"
+            columns={[{ key: "n", label: "Ad set / ad" }, { key: "s", label: "Spent this month", num: true }, { key: "cpa", label: "CPA", num: true }, { key: "c", label: "Conv.", num: true }, { key: "ctr", label: "CTR", num: true }]}
+            rows={[
+              { key: "a", name: "Lookalike 1%", open: true, cells: ["Lookalike 1%", <strong key="s">$955</strong>, "$67.46", "14.16", "2.74%"], children: [
+                { key: "a1", name: "Video 15s", cells: ["Video 15s", "$499", "$58.20", "8.57", "2.34%"] },
+                { key: "a2", name: "Carousel", focused: true, cells: ["Carousel", "$456", "$52.34", "8.72", "3.15%"] },
+              ] },
+              { key: "b", name: "Interests - Travel", cells: ["Interests - Travel", <strong key="s">$931</strong>, "$50.10", "18.42", "3.01%"], children: [{ key: "b1", name: "Static", cells: ["Static", "$931", "$50.10", "18.42", "3.01%"] }] },
+            ]}
+          />
         </Card>
         <p className={styles.note}>Split bar: how one total divides into parts (the client page&apos;s budget split). A series colour per part in a fixed order, not status colours; hover a segment to name it.</p>
         <SplitBar label="Budget split (sample)" total={10000} parts={[{ key: "g", label: "Google Ads", amount: 6000, note: <><strong>$6,000</strong> · 60%</> }, { key: "m", label: "Meta", amount: 3000, note: <><strong>$3,000</strong> · 30%</> }, { key: "ms", label: "Microsoft", amount: 1000, note: <><strong>$1,000</strong> · 10%</> }]} />

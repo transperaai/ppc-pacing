@@ -64,7 +64,6 @@
 .kids summary { display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; list-style: none; font: var(--text-label); color: var(--ink); }
 .kids summary::-webkit-details-marker { display: none; }
 .kids[open] summary svg { transform: rotate(90deg); }
-.kid { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-sunken); }
 .blockSelected { border-color: var(--border-strong); box-shadow: inset 0 0 0 1px var(--border-strong); }
 .showing { position: absolute; top: calc(-1 * var(--space-3)); right: var(--space-4); display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--surface); font: var(--text-small); color: var(--ink); }
 .blockLink { display: inline-flex; align-items: center; gap: var(--space-2); color: inherit; text-decoration: none; }
@@ -153,13 +152,15 @@
 .from { display: inline-flex; align-items: center; gap: var(--space-1); margin-right: var(--space-1); font: var(--text-body); color: var(--ink-muted); }
 .up { font: var(--text-small); color: var(--on-track-ink); }
 .down { font: var(--text-small); color: var(--over-ink); }
-.ads { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
-.ad { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface); font: var(--text-body); }
-.ad > strong { font: var(--text-label); text-align: right; }
-.adName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 800px) { .ad { grid-template-columns: auto minmax(0, 1fr) auto; } .ad .chips { grid-column: 1 / -1; } }
 .verdict svg { flex: none; }
 .verdict strong { flex: 1 1 200px; }
 
 /* Ticket #18: the campaign, ad set or ad opened from the Winners page's "Show" button. */
 .focused { outline: 2px solid var(--gold); outline-offset: 2px; scroll-margin-top: var(--space-8); }
+
+/* A campaign's ad sets and ads as one aligned table (TreeTable), in place of nested cards. */
+.tree { margin-top: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+.treeName { display: inline-flex; align-items: center; gap: var(--space-2); }
+.treeName svg { flex: none; color: var(--ink-muted); }
+.cellStack { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.cellStack strong { font: var(--text-label); }
