@@ -185,12 +185,13 @@ export function TrendChart({ points, budget, today, status, markers = [], label,
 }
 
 /** The chart's legend: Plan, Spend, Forecast, drawn as their lines. */
-export function TrendLegend({ status }: { status: Status }) {
+export function TrendLegend({ status, extras = false }: { status: Status; extras?: boolean }) {
   return (
     <span className={styles.legend}>
       <span><i className={styles.keyPlan} aria-hidden="true" />Plan</span>
       <span><i className={cx(styles.keySpent, styles[status])} aria-hidden="true" />Spend</span>
       <span><i className={cx(styles.keyForecast, styles[status])} aria-hidden="true" />Forecast</span>
+      {extras && <span><i className={styles.keyExtra} aria-hidden="true" />Extra budget</span>}
     </span>
   );
 }

@@ -232,7 +232,7 @@ export function DesignKit() {
           <StatusDot status="over" /> Over <StatusDot status="critical" /> Critical <StatusDot status="under" /> Under <StatusDot status="on-track" /> On track
           <span className={styles.muted}>Status dots beside a word (status tabs, trend tabs), never alone.</span>
         </div>
-        <TrendLegend status="over" />
+        <TrendLegend status="over" extras />
         <TrendChart
           label="Meta (sample): plan, spend and forecast for December"
           budget={4000}

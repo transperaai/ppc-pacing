@@ -288,7 +288,7 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
                     <h3 className={styles.finding}>{finding}</h3>
                     <Pill status={trendDeal.pace.tone}>{trendDeal.pace.label}</Pill>
                     <span className={styles.spacer} />
-                    <TrendLegend status={trendDeal.pace.tone} />
+                    <TrendLegend status={trendDeal.pace.tone} extras={extras.length > 0} />
                   </div>
                   <TrendChart
                     points={tp.points}
