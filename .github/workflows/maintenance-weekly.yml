@@ -1,0 +1,60 @@
+# Ticket #24 (maintenance kit A9, A15, A16, A19): the weekly checks, Monday 7:00 Melbourne.
+# Regression tests, installs from the lockfile, credentials and keys in their warning window,
+# vendor feeds and watched AI models against last week, and a vulnerability scan checked
+# against CISA's actively exploited list. A clean week: one green result on System health.
+# Findings: one alert through the shared router and the Claude maintenance task fired once.
+# Secrets: SUPABASE_ACCESS_TOKEN (results and last week's copy), ALERT_ROUTER_URL and
+# ALERT_ROUTER_SECRET (the alert), CLAUDE_TASK_FIRE_URL and CLAUDE_TASK_TOKEN (the task).
+name: Maintenance weekly
+
+on:
+  schedule:
+    - cron: "0 20 * * 0"   # Sunday 20:00 UTC = Monday 7:00 am Melbourne (AEDT)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  weekly:
+    name: Weekly checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install from the lockfile
+        id: install
+        continue-on-error: true
+        run: pnpm install --frozen-lockfile
+      - name: Regression tests
+        id: tests
+        if: steps.install.outcome == 'success'
+        continue-on-error: true
+        run: pnpm test
+      - name: pnpm audit
+        if: steps.install.outcome == 'success'
+        run: pnpm audit --json > audit.json || true
+      - name: OSV-Scanner
+        run: |
+          curl -fsSL -o osv-scanner https://github.com/google/osv-scanner/releases/latest/download/osv-scanner_linux_amd64 && chmod +x osv-scanner \
+            && ./osv-scanner scan source --lockfile pnpm-lock.yaml --format json > osv.json || true
+      - name: Check and report
+        env:
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          TESTS_OUTCOME: ${{ steps.tests.outcome }}
+          AUDIT_JSON: audit.json
+          OSV_JSON: osv.json
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: trlerrzghbznesqnhthf
+          ALERT_ROUTER_URL: ${{ secrets.ALERT_ROUTER_URL }}
+          ALERT_ROUTER_SECRET: ${{ secrets.ALERT_ROUTER_SECRET }}
+          CLAUDE_TASK_FIRE_URL: ${{ secrets.CLAUDE_TASK_FIRE_URL }}
+          CLAUDE_TASK_TOKEN: ${{ secrets.CLAUDE_TASK_TOKEN }}
+          APP_URL: https://ppc-pacing.vercel.app
+        run: node scripts/maintenance/weekly.mjs

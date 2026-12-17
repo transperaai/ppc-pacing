@@ -90,7 +90,7 @@ export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean
           faults: async () => (await records.stores.systemState.get()).testFaults,
         }),
       log: records.stores.outboundLog,
-      credentials: () => ({ hubspot: "test-hubspot-token", windsor: "test-windsor-key", slack: "test-slack-token", router: "test-router-secret", openrouter: "test-openrouter-management-key" }),
+      credentials: () => ({ hubspot: "test-hubspot-token", windsor: "test-windsor-key", slack: "test-slack-token", router: "test-router-secret", openrouter: "test-openrouter-management-key", claude: "test-claude-task-token", sentry: "test-sentry-token" }),
     }),
   };
 

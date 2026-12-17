@@ -2,6 +2,9 @@
 
 These scripts are plain code with no AI. They are written once per stack during the first build, then reused. They run in GitHub Actions on a schedule. Each one:
 
+**PPC Pacing (ticket #24):** the `daily` checks run in the app's own jobs (Vercel Cron 7:00, `src/server/maintenance/daily.ts`), because everything they read is in the app; their result is on System health → Maintenance checks. Sentry's cron monitor isn't used: the daily run's own row in the runs table and on System health is the check-in, and a missed daily run shows as a missed job the next morning. `weekly` is `scripts/maintenance/weekly.mjs` (GitHub Actions "Maintenance weekly"); the smoke test is "Maintenance smoke test". `monthly` and `quarterly` are not built yet (later tickets).
+
+
 1. Writes a start record and a finish record to the runs table.
 2. If it finds nothing: pings the Sentry cron monitor (daily check only) and exits. No message, no AI.
 3. If it finds something: sends findings to the alert router, and wakes the client's Claude scheduled task via its API trigger with `{build, run_type, findings}`. The session follows `procedures/scheduled-runs.md`.

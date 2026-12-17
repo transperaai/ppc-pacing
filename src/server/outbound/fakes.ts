@@ -98,6 +98,22 @@ export function fakeOpenRouter(req: OutboundRequest): FakeAnswer | null {
   return { status: 200, body: { data: { hash: m[1], name: "ppc-pacing (test)", disabled } } };
 }
 
+/**
+ * The Claude maintenance task's /fire endpoint in test mode (ticket #24): answers as the
+ * real one does, with a made-up session, so nothing is fired and no AI is used.
+ */
+export function fakeClaudeTask(req: OutboundRequest, now: string): FakeAnswer | null {
+  if (req.method !== "POST" || !new URL(req.url).pathname.endsWith("/fire")) return null;
+  const id = `session_test${new Date(now).getTime().toString(36)}`;
+  return { status: 200, body: { type: "routine_fire", claude_code_session_id: id, claude_code_session_url: `https://claude.ai/code/${id}` } };
+}
+
+/** Sentry's issues API in test mode: no new issues (the test world's errors aren't in Sentry). */
+export function fakeSentry(req: OutboundRequest): FakeAnswer | null {
+  if (req.method !== "GET" || !/\/api\/0\/projects\/[^/]+\/[^/]+\/issues\/$/.test(new URL(req.url).pathname)) return null;
+  return { status: 200, body: [] };
+}
+
 export async function answerFake(
   req: OutboundRequest,
   stores: {
@@ -113,6 +129,8 @@ export async function answerFake(
   if (req.service === "hubspot" && stores.faults && (await stores.faults()).includes(HUBSPOT_DOWN))
     return { status: 401, body: { status: "error", category: "INVALID_AUTHENTICATION", message: "Authentication credentials not found (test: HubSpot refusing the app's token)." } };
   if (req.service === "openrouter") return fakeOpenRouter(req);
+  if (req.service === "claude") return fakeClaudeTask(req, stores.now ? stores.now() : new Date().toISOString());
+  if (req.service === "sentry") return fakeSentry(req);
   if (req.service === "router") return fakeRouter(req, stores.routerCalls ? await stores.routerCalls() : [], stores.now ? stores.now() : new Date().toISOString());
   if (req.service === "hubspot" && req.method === "PATCH") {
     const w = fakeHubspotWrite(await stores.portal.list(), req);

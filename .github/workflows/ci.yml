@@ -4,6 +4,8 @@ name: CI
 
 on:
   pull_request:
+    # labeled: the docs check re-runs when "docs-not-needed" is added.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
 
@@ -39,3 +41,22 @@ jobs:
           SUPABASE_PROJECT_REF: trlerrzghbznesqnhthf
           OUTCOME: ${{ steps.tests.outcome }}
         run: node scripts/maintenance/report-tests.mjs
+
+  # A23 (ticket #24): a check fails if code changed and its docs didn't.
+  docs:
+    name: Docs kept current
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Code changes have their register or doc changes
+        env:
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git diff --name-only "$BASE"...HEAD | node scripts/maintenance/docs-check.mjs

@@ -1,0 +1,40 @@
+# Ticket #24, done scenario 3: the maintenance agent can actually be reached. Fires the
+# Claude maintenance task with run type "smoke"; the task posts one message to the alerts
+# channel through the shared router with the reference it was given. This workflow then
+# waits for that reference to appear in the router's open-alerts list, and closes it.
+# Runs on demand and on the 1st of each month. Secrets: CLAUDE_TASK_FIRE_URL,
+# CLAUDE_TASK_TOKEN, ALERT_ROUTER_URL, ALERT_ROUTER_SECRET.
+name: Maintenance smoke test
+
+on:
+  schedule:
+    - cron: "0 22 1 * *"   # the 1st of each month, 9:00 am Melbourne (AEDT)
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Post to the test channel (#ppc-pacing-test) instead of the alerts channel"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Fire the Claude task and wait for its message
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Fire the task and wait
+        env:
+          CLAUDE_TASK_FIRE_URL: ${{ secrets.CLAUDE_TASK_FIRE_URL }}
+          CLAUDE_TASK_TOKEN: ${{ secrets.CLAUDE_TASK_TOKEN }}
+          ALERT_ROUTER_URL: ${{ secrets.ALERT_ROUTER_URL }}
+          ALERT_ROUTER_SECRET: ${{ secrets.ALERT_ROUTER_SECRET }}
+          SMOKE_TEST: ${{ inputs.test && 'true' || 'false' }}
+          SMOKE_REF: SMOKE-${{ github.run_id }}
+        run: node scripts/maintenance/smoke-test.mjs
