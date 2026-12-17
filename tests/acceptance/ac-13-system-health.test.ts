@@ -56,7 +56,7 @@ describe("Story 2 · health at a glance (scenario 1)", () => {
     const meta = panel.channels.find((c) => c.channel === "meta")!;
     expect(meta.level).toBe("amber");
     expect(meta.status).toBe("Out of date");
-    expect(meta.reason).toMatch(/easyaml\.com|Meta|reached|connection/i);
+    expect(meta.reason).toBe("Aussie Buckets and 5 other clients: Windsor answered with an error (HTTP 503). Last good load 15 Dec, 7:00am.");
     expect(panel.hubspot.level).toBe("red");
     expect(panel.hubspot.reason).toMatch(/HubSpot 15-minute check failed .*HubSpot answered 401/);
     expect(light(panel, "freshness")).toMatchObject({ level: "amber" });

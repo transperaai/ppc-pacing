@@ -87,14 +87,16 @@ export async function channelHealth(deps: Deps, now: Date): Promise<ChannelHealt
     if (bad.length) {
       const red = bad.some((x) => x.l.tone === "critical");
       const first = bad[0];
-      const why = first.f.reason ?? `No good figures since ${first.f.lastGoodAt ? shortWhen(first.f.lastGoodAt) : "the first load"}`;
+      const why = (first.f.reason ?? `No good figures since ${first.f.lastGoodAt ? shortWhen(first.f.lastGoodAt) : "the first load"}`).replace(/\.+$/, "");
+      const names = bad.map((x) => clientName.get(x.f.clientId));
+      const who = names.length > 2 ? `${names[0]} and ${names.length - 1} other clients` : names.join(" and ");
       return {
         ...base,
         lastLoad: lastGood,
         rows: null,
         level: red ? ("red" as const) : ("amber" as const),
         status: red ? "Out of date for over a day" : "Out of date",
-        reason: `${bad.map((x) => clientName.get(x.f.clientId)).join(", ")}: ${why}.${lastGood ? ` Last good load ${shortWhen(lastGood)}.` : ""}`,
+        reason: `${who}: ${why}.${lastGood ? ` Last good load ${shortWhen(lastGood)}.` : ""}`,
       };
     }
     if (currency.length)
@@ -117,7 +119,7 @@ export function hubspotHealth(runs: Run[], o: { now: Date; testMode: boolean }):
   const at = lastRun.finishedAt ?? lastRun.startedAt;
   if (!o.testMode && o.now.getTime() - Date.parse(at) > HUBSPOT_LATE_MINUTES * 60_000)
     return { ...base, level: "amber", value: "Late", reason: `No sync since ${shortWhen(at)}; the 15-minute check should have run.`, failedSince: null };
-  return { ...base, level: "green", value: "Connected", reason: `Last sync ${shortWhen(at)} (${lastRun.job.toLowerCase()}).`, failedSince: null };
+  return { ...base, level: "green", value: "Connected", reason: `Last sync ${shortWhen(at)} (${lastRun.job}).`, failedSince: null };
 }
 
 /** Running: every scheduled job ran when it should, and nothing is stuck. */
