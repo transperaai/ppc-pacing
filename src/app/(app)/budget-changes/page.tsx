@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Inbox } from "lucide-react";
-import { Button, Card, EmptyState, LinkTabs, PageHeader, Pending, Pill, Segmented, StatusDot, SubText, TabCount } from "@/components/ui";
+import { Button, Card, EmptyState, FilterForm, LinkTabs, PageHeader, Pending, Pill, Select, StatusDot, SubText, TabCount } from "@/components/ui";
 import { can } from "@/lib/auth/permissions";
 import { money } from "@/lib/budget-edit";
 import { formatWhen } from "@/lib/format";
@@ -29,15 +29,14 @@ type Row = { key: string; clientId: string; client: string; am: string | null; t
 
 /**
  * Budget changes, laid out as the prototype's: Waiting / Scheduled / Done tabs with counts,
- * Mine / All AMs on the right, then one row per item with its action. Ticket #13 lists HubSpot
+ * the account manager dropdown on the right (a dropdown everywhere, Austin 16 Dec), then one row per item with its action. Ticket #13 lists HubSpot
  * writes that failed (Retry) and changes scheduled for a later day; ticket #14 adds Confirm and
  * Keep for big HubSpot changes (listed here already, waiting).
  */
-export default async function BudgetChangesPage({ searchParams }: { searchParams: Promise<{ tab?: string; who?: string }> }) {
+export default async function BudgetChangesPage({ searchParams }: { searchParams: Promise<{ tab?: string; am?: string }> }) {
   const user = await pageUserWith("board.view");
   const q = await searchParams;
   const tab: Tab = TABS.find((t) => t.id === q.tab)?.id ?? "waiting";
-  const mine = q.who === "mine";
   const deps = await supabaseDeps();
   const [clients, deals, edits, held] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.budgetEdits.list(), deps.budgetEdits.held()]);
   const now = deps.now();
@@ -81,9 +80,10 @@ export default async function BudgetChangesPage({ searchParams }: { searchParams
     scheduled: edits.filter((e) => e.status === "scheduled").sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom)).map(editRow),
     done: [...held.filter((h) => h.status !== "waiting").map(heldRow), ...edits.filter((e) => e.resolvedFrom !== null).map(editRow)],
   };
-  const me = (user.name ?? "").split(" ")[0].toLowerCase();
-  const filter = (rows: Row[]) => (mine ? rows.filter((r) => (r.am ?? "").toLowerCase().split(" ")[0] === me) : rows);
-  const href = (t: Tab, who = q.who) => `/budget-changes?${new URLSearchParams({ ...(t !== "waiting" ? { tab: t } : {}), ...(who ? { who } : {}) })}`.replace(/\?$/, "");
+  const ams = [...new Set(clients.map((c) => c.accountManager).filter((a): a is string => !!a))].sort();
+  const am = q.am && ams.includes(q.am) ? q.am : "";
+  const filter = (rows: Row[]) => (am ? rows.filter((r) => r.am === am) : rows);
+  const href = (t: Tab) => `/budget-changes?${new URLSearchParams({ ...(t !== "waiting" ? { tab: t } : {}), ...(am ? { am } : {}) })}`.replace(/\?$/, "");
   const rows = filter(all[tab]);
 
   return (
@@ -91,7 +91,12 @@ export default async function BudgetChangesPage({ searchParams }: { searchParams
       <PageHeader title="Budget changes" description="Big HubSpot changes waiting for confirmation, and HubSpot errors." />
       <div className={styles.tabsRow}>
         <LinkTabs label="Budget changes" tabs={TABS.map((t) => ({ href: href(t.id), label: <>{t.label} <TabCount>{filter(all[t.id]).length}</TabCount></>, current: t.id === tab }))} />
-        <Segmented label="Whose clients" items={[{ label: "Mine", current: mine, href: href(tab, "mine") }, { label: "All AMs", current: !mine, href: href(tab, "") }]} />
+        <FilterForm action="/budget-changes" keep={{ tab: tab !== "waiting" ? tab : undefined }}>
+          <Select name="am" defaultValue={am} aria-label="Account manager" className={styles.select}>
+            <option value="">All account managers</option>
+            {ams.map((a) => <option key={a} value={a}>{a}</option>)}
+          </Select>
+        </FilterForm>
       </div>
       <Card padded={false}>
         {rows.length === 0 ? (

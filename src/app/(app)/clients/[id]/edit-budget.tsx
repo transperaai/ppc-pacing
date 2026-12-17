@@ -180,7 +180,6 @@ export function EditBudget(p: EditBudgetProps) {
       </label>
       <MoneyInput
         id="eb-retype"
-        size="sm"
         noPaste
         value={retype}
         invalid={!!err("retype")}

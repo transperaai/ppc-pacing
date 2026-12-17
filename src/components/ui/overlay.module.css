@@ -19,10 +19,22 @@
 .dialogBody { margin-top: var(--space-4); }
 .dialogFoot { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); flex-wrap: wrap; }
 .dialogClose { position: absolute; top: var(--space-3); right: var(--space-3); }
-/* A longer form: wider, the body scrolls and the footer stays in view. */
-.dialogLg { width: min(640px, calc(100vw - 32px)); display: flex; flex-direction: column; overflow: hidden; padding: 0; }
-.dialogLg > .dialogEyebrow, .dialogLg > .dialogTitle, .dialogLg > .dialogText { padding: 0 var(--space-5); }
-.dialogLg > .dialogEyebrow { padding-top: var(--space-5); }
+/* A longer form: wide with room to breathe, the body scrolls and the footer stays in view. */
+.dialogLg { width: min(800px, calc(100vw - 32px)); display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.dialogLg > .dialogEyebrow, .dialogLg > .dialogTitle, .dialogLg > .dialogText { padding: 0 var(--space-6); }
+.dialogLg > .dialogEyebrow { padding-top: var(--space-6); }
+.dialogLg > .dialogTitle:first-child { padding-top: var(--space-6); }
+.dialogLg > .dialogBody { flex: 1; min-height: 0; overflow: auto; margin-top: var(--space-5); padding: 0 var(--space-6) var(--space-6); }
+.dialogLg > .dialogFoot { margin-top: 0; padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border); background: var(--surface-raised); }
+.dialogLg > .dialogClose { top: var(--space-5); right: var(--space-5); }
+@media (max-width: 560px) {
+  .dialogLg > .dialogEyebrow, .dialogLg > .dialogTitle, .dialogLg > .dialogText { padding-left: var(--space-4); padding-right: var(--space-4); }
+  .dialogLg > .dialogEyebrow, .dialogLg > .dialogTitle:first-child { padding-top: var(--space-5); }
+  .dialogLg > .dialogBody { padding: 0 var(--space-4) var(--space-5); }
+  .dialogLg > .dialogFoot { padding: var(--space-3) var(--space-4); }
+  .dialogLg > .dialogClose { top: var(--space-3); right: var(--space-3); }
+}
+.dialogEyebrow { padding-top: var(--space-5); }
 .dialogLg > .dialogTitle:first-child { padding-top: var(--space-5); }
 .dialogLg > .dialogBody { flex: 1; min-height: 0; overflow: auto; margin-top: var(--space-4); padding: 0 var(--space-5) var(--space-5); }
 .dialogLg > .dialogFoot { margin-top: 0; padding: var(--space-4) var(--space-5); border-top: 1px solid var(--border); background: var(--surface-raised); }

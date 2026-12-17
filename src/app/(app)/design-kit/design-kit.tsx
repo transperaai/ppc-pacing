@@ -337,7 +337,7 @@ export function DesignKit() {
             eyebrow="Edit budget · Client"
             trigger={<Button>Open large dialog</Button>}
             title="December budget"
-            description="Large dialogs (640 px) hold a form; the body scrolls and the footer stays put, with a summary on its left."
+            description="Large dialogs (800 px) hold a form; the body scrolls and the footer stays put, with a summary on its left."
             footerStart="Total $6,600 → $7,000"
             footer={<><DialogClose asChild><Button>Cancel</Button></DialogClose><Button variant="primary" onClick={() => { setBigDialog(false); toast("Budget saved"); }}>Save</Button></>}
           >

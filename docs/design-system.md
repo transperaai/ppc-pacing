@@ -102,7 +102,7 @@ Use a token, never a hex value. Every colour has a light and a dark value (via `
 | `SectionNav` | A page split into groups, such as Settings | Groups on the left (links, so the choice survives a reload), the chosen group on the right. Becomes a row of links on phones. |
 | `LinkTabs` | A filter kept in the address, such as the Change log's source filter | It looks like `Tabs`, but each tab is a link, so the filter survives a reload and can be shared. |
 | `Menu`, `MenuItem`, … | Short action lists, the avatar menu | Built on Radix, so keyboard support comes with it. |
-| `Dialog` | A focused task or a confirmation | Cancel plus one primary action. `size="lg"` (640 px) holds a form such as Edit budget: the body scrolls, the footer stays, `eyebrow` adds the small line above the title and `footerStart` a summary on the footer's left. Large size added in ticket #13. |
+| `Dialog` | A focused task or a confirmation | Cancel plus one primary action. `size="lg"` (800 px, 32 px side padding; Austin asked for more room on 17 Dec) holds a form such as Edit budget: the body scrolls, the footer stays, `eyebrow` adds the small line above the title and `footerStart` a summary on the footer's left. Large size added in ticket #13. |
 | `Tooltip` | Explaining a term or an icon-only button | Never use it to hide something the person needs. |
 | `useToast()` | Confirming something just happened | Past tense, e.g. "Role changed". Gone after 4 s. |
 | `DetailList` | One record's fields, such as a change's before, after and reason | Labels are muted on the left. |
