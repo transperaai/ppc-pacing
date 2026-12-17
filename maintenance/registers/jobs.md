@@ -20,3 +20,5 @@ Every scheduled job, including the kit's own checks and the watchdog. Each job w
 | backup-check (ticket #23) | GitHub Actions "Backups", daily 20:30 UTC (07:30 Melbourne summer) | 08:00 | 5 min | 1 result in health_checks ("backups") | yes |
 | weekly-copy and restore-test (ticket #23) | GitHub Actions "Backups", Sunday 16:00 UTC | Sunday 06:00 | 30 min | 1 artifact; 1 result each ("weekly_copy", "restore_test") | yes (restore uses a throwaway schema) |
 | tests-on-main (ticket #23) | GitHub Actions "CI", every push to main | n/a | 15 min | 1 result in health_checks ("tests") | yes |
+| watchdog (ticket #25) | every minute, Cloudflare Worker `aperitif-alert-router` (shared services) | n/a | seconds | 1 verdict per build, live and test (`GET /v1/watchdog` on the router) | yes (fires once until readings are back to normal; never switches anything on) |
+| sentry-poller (ticket #25) | every 5 min, same Worker | n/a | seconds | 1 poll per build, live (production) and test (preview, development) | yes (each Sentry issue posts once as new, once more if it comes back) |
