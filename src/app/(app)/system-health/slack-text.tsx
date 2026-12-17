@@ -12,8 +12,11 @@ const here = (url: string) => {
 
 export function SlackText({ text }: { text: string }) {
   const unescape = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  // Slack links a bare address too (the alert router's third line).
+  const plain = (s: string, key: string): ReactNode[] =>
+    s.split(/(https?:\/\/[^\s<>]+)/g).map((part, i) => (/^https?:\/\//.test(part) ? <a key={`${key}u${i}`} href={here(part)}>{part}</a> : <Fragment key={`${key}t${i}`}>{unescape(part)}</Fragment>));
   const bold = (s: string, key: string): ReactNode[] =>
-    s.split(/(\*[^*\n]+\*)/g).map((part, i) => (/^\*[^*\n]+\*$/.test(part) ? <strong key={`${key}b${i}`}>{unescape(part.slice(1, -1))}</strong> : <Fragment key={`${key}t${i}`}>{unescape(part)}</Fragment>));
+    s.split(/(\*[^*\n]+\*)/g).flatMap((part, i): ReactNode[] => (/^\*[^*\n]+\*$/.test(part) ? [<strong key={`${key}b${i}`}>{unescape(part.slice(1, -1))}</strong>] : plain(part, `${key}p${i}`)));
   const out: ReactNode[] = [];
   const re = /<([^>|]+)(?:\|([^>]*))?>/g;
   let last = 0;
