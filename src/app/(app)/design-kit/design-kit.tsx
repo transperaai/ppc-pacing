@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2, Trophy } from "lucide-react";
 import {
   TreeTable, Badge, Button, ButtonTabs, KpiCard, KpiCardGrid, RowCheckbox, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, Checkbox, MoneyInput, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, DialogSection, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
-  MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, StatusDot, TrendChart, TrendExtrasKey, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, ChoiceCards, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
+  MenuLabel, MenuSeparator, MenuTrigger, Notice, PageSkeleton, Pill, StatusDot, TrendChart, TrendExtrasKey, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, ChoiceCards, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
 import { TestModeBanner } from "@/components/test-mode-banner";
@@ -438,7 +438,7 @@ export function DesignKit() {
         <DetailList items={[{ label: "Where", value: "MUJI: Meta only" }, { label: "Before", value: "20%" }, { label: "After", value: <strong>35%</strong> }, { label: "Why", value: "Sale month, bigger swings are normal." }]} />
       </Section>
 
-      <Section title="Feedback" description="Toasts confirm what just happened, in past tense. Notices sit in the page. Skeletons hold space while data loads. Empty states say what will appear. The test mode banner sits on top of every screen while test mode is on.">
+      <Section title="Feedback" description="Toasts confirm what just happened, in past tense. Notices sit in the page. Skeletons hold space while data loads; a page skeleton shows a whole page's outline the moment a link is clicked. Empty states say what will appear. The test mode banner sits on top of every screen while test mode is on.">
         <div className={styles.col}>
           <div className={styles.row}>
             <Button onClick={() => toast("Budget saved")}>Show success toast</Button>
@@ -453,6 +453,9 @@ export function DesignKit() {
           <div className={styles.col} style={{ gap: 8, maxWidth: 420 }}>
             <Skeleton width="80%" /><Skeleton width="60%" /><Skeleton width="70%" />
           </div>
+          <p className={styles.note}>A page skeleton is the page&apos;s outline, shown the moment a link is clicked while its figures load. The list one is every page; the client one adds the four tiles and the tab bar.</p>
+          <div style={{ border: "1px dashed var(--border)", borderRadius: "var(--radius-md)", padding: "var(--space-4)" }}><PageSkeleton rows={3} /></div>
+          <div style={{ border: "1px dashed var(--border)", borderRadius: "var(--radius-md)", padding: "var(--space-4)" }}><PageSkeleton variant="client" rows={2} /></div>
           <p className={styles.note}>A task row is one item on a short to-do list in the page, such as an ad account waiting to be linked. Warn when a suggestion is ready, info when someone has to decide.</p>
           <TaskRow
             icon={<ChannelIcon channel="google" size={20} />}

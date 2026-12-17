@@ -18,6 +18,8 @@ export function ClickRow({ href, label, className, children }: { href: string; l
       tabIndex={0}
       title={label}
       onClick={(e) => go(e.target)}
+      // Fetch the page's outline on hover, so the click shows it at once (speed, 17 Dec).
+      onMouseEnter={() => router.prefetch(href)}
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target === e.currentTarget) router.push(href);
       }}
