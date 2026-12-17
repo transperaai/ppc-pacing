@@ -5,7 +5,7 @@ import type { Target } from "@/lib/settings/resolve";
 import styles from "./setting-dialog.module.css";
 import { Button, Dialog, DialogClose, Field, Input, Notice, Select, Textarea, useToast, type ButtonVariant } from "@/components/ui";
 
-export type DialogSetting = { key: string; label: string; kind: "percent" | "count" | "dollars" | "domains" | "onOff" };
+export type DialogSetting = { key: string; label: string; kind: "percent" | "count" | "dollars" | "domains" | "words" | "onOff" };
 export type DialogTarget = { id: string; label: string; target: Target; current: Record<string, string | null> };
 
 /** Change a setting at one scope, with a required reason (F-22). */
@@ -149,7 +149,7 @@ export function SettingDialog(props: {
             )}
           </Field>
         )}
-        <div className={setting.kind === "domains" ? styles.stack : styles.pair}>
+        <div className={setting.kind === "domains" || setting.kind === "words" ? styles.stack : styles.pair}>
         {!useNormal && props.targets.length > 1 && (
           <Field label="Where">
             {(id) => (
@@ -161,7 +161,7 @@ export function SettingDialog(props: {
             )}
           </Field>
         )}
-        {!useNormal && <Field label={percent ? "New value (%)" : dollars ? "New value ($)" : "New value"} hint={percent || onOff || count || dollars ? undefined : "Separate domains with commas."}>
+        {!useNormal && <Field label={percent ? "New value (%)" : dollars ? "New value ($)" : "New value"} hint={percent || onOff || count || dollars ? undefined : setting.kind === "words" ? "Separate words with commas." : "Separate domains with commas."}>
           {(id, d) =>
             onOff ? (
               <Select id={id} aria-describedby={d} value={value} onChange={(e) => setValue(e.target.value)}>
@@ -176,7 +176,7 @@ export function SettingDialog(props: {
               value={value}
               onChange={(e) => setValue(e.target.value)}
               inputMode={percent || dollars ? "decimal" : count ? "numeric" : undefined}
-              placeholder={percent ? "e.g. 20" : count ? "e.g. 2" : dollars ? "e.g. 5" : "aperitif.agency"}
+              placeholder={percent ? "e.g. 20" : count ? "e.g. 2" : dollars ? "e.g. 5" : setting.kind === "words" ? "Brand, Branded" : "aperitif.agency"}
             />
             )
           }

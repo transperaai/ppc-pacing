@@ -7,6 +7,8 @@ import type { Snapshot } from "@/lib/hubspot/reconcile";
 
 export const BUDGET_MISMATCH = "budget_mismatch";
 export const RECONCILE_DRIFT = "hubspot_drift";
+/** Ticket #14: a big HubSpot change (or one that clashes with a scheduled change) waiting to be confirmed. */
+export const HUBSPOT_CHANGE_HELD = "hubspot_change_held";
 
 /** Alert type → the words people see (Activity, the client page). */
 export const ALERT_TYPE_LABELS: Record<string, string> = {
@@ -14,6 +16,7 @@ export const ALERT_TYPE_LABELS: Record<string, string> = {
   out_of_sync: "Out of sync",
   [RECONCILE_DRIFT]: "Out of sync",
   [BUDGET_MISMATCH]: "Budget mismatch",
+  [HUBSPOT_CHANGE_HELD]: "HubSpot change waiting",
 };
 
 const cents = (n: number) => Math.round(n * 100);

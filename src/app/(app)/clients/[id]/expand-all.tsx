@@ -1,15 +1,17 @@
 "use client";
 import { useRef, useState, type ReactNode } from "react";
 import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button, EXPAND_ALL_EVENT } from "@/components/ui";
 
-/** Opens or closes every folded row (a <details>) inside it, such as each campaign's ad sets. */
+/** Opens or closes every folded row (a <details>) inside it, such as each campaign's ad sets, and every row of the ad set tables. */
 export function ExpandAll({ children, className }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const toggle = () => {
     const next = !open;
     ref.current?.querySelectorAll("details").forEach((d) => (d.open = next));
+    // The ad set tables inside open or close their rows too.
+    document.dispatchEvent(new CustomEvent(EXPAND_ALL_EVENT, { detail: next }));
     setOpen(next);
   };
   return (

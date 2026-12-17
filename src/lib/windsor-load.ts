@@ -48,6 +48,18 @@ export function campaignFrom(window: { from: string; yesterday: string }, newest
   return newestLoaded.some((d) => d === null) && history < window.from ? history : window.from;
 }
 
+/** Days of ad group and ad figures the winners scan needs (ticket #18): up to 6 days since Monday, plus its 14 days. */
+export const WINNERS_HISTORY_DAYS = 21;
+
+/**
+ * Where a load's ad group and ad requests start (ticket #18): an account with nothing loaded
+ * yet is filled back WINNERS_HISTORY_DAYS, so the Monday scan has its 14 days at every level.
+ */
+export function lowerFrom(window: { from: string; yesterday: string }, newestLoaded: (string | null)[]): string {
+  const history = addDays(window.yesterday, -(WINNERS_HISTORY_DAYS - 1));
+  return newestLoaded.some((d) => d === null) && history < window.from ? history : window.from;
+}
+
 export type CheckFailure = {
   kind: "connection" | "empty" | "over_quota" | "fields" | "missing_account" | "stale";
   /** Plain words, shown on the alert and in Slack. */
@@ -92,7 +104,13 @@ export function checkResponse(
   }
   const rows = (body as { data?: unknown })?.data;
   if (!Array.isArray(rows) || rows.length === 0) return { ok: false, kind: "empty", reason: "Windsor sent no rows at all." };
-  const missing = CHANNEL_REQUIRED[channel][level].filter((f) => (rows as Row[]).some((r) => !(f in r) || r[f] === null || r[f] === ""));
+  // Windsor also lists campaign-only types (Performance Max, Smart+) at ad group and ad level,
+  // with no ad group or ad id. They're kept at campaign level only, so they don't fail the check.
+  const checked =
+    level === "campaign"
+      ? (rows as Row[])
+      : (rows as Row[]).filter((r) => !(CAMPAIGN_ONLY_TYPES as readonly (string | null)[]).includes(toCommonRow(channel, r, level, 1).campaign_type));
+  const missing = CHANNEL_REQUIRED[channel][level].filter((f) => checked.some((r) => !(f in r) || r[f] === null || r[f] === ""));
   if (missing.length) return { ok: false, kind: "fields", reason: `Windsor's rows are missing ${missing.join(", ")}.` };
   return { ok: true, rows: rows as Row[] };
 }

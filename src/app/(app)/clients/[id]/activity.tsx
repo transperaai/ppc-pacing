@@ -60,7 +60,7 @@ export function ClientAlerts({ name, alerts: all, now, canEdit, focusRef }: { na
                     {a.accountManager && <Tag icon={<Bell size={14} />}>{a.accountManager}</Tag>}
                   </span>
                 </div>
-                <AlertActions id={a.id} alertRef={a.ref} status={a.status as "open" | "known"} canEdit={canEdit} />
+                <AlertActions id={a.id} alertRef={a.ref} status={a.status as "open" | "known"} canEdit={canEdit} type={a.type} />
               </li>
             ))}
           </ul>

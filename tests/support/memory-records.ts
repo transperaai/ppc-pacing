@@ -37,11 +37,15 @@ import type {
   HeldChange,
   HubspotMark,
   StoredBudgetLine,
+  Extra,
+  ExtraStore,
+  TestClockStore,
   LinkLogLine,
   Actor,
   KpiStore,
 } from "@/server/deps";
 import { kpiDays, type ClientKpiSetup } from "@/lib/kpis";
+import { addUpEntities } from "@/lib/winners";
 import { StaleBudget } from "@/server/deps";
 import type { WindsorAccount } from "@/lib/linking";
 import type { OutboundCall, OutboundLog } from "@/server/outbound/http";
@@ -129,6 +133,10 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     get: async (id) => {
       const c = clients.get(id);
       return c && c.isTest === (await testMode()) ? c : null;
+    },
+    setSizeBand: async (id, band) => {
+      const c = clients.get(id);
+      if (c) clients.set(id, { ...c, sizeBand: band });
     },
   };
 
@@ -464,9 +472,29 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     },
     addHeld: async (h) => {
       const t = await testMode();
-      const row = { ...h, id: heldRows.length + 1, status: "waiting" as const, createdAt: new Date(tick).toISOString(), isTest: t };
+      const row: HeldChange & { isTest: boolean } = {
+        ...h,
+        conflictEditId: h.conflictEditId ?? null,
+        id: heldRows.length + 1,
+        status: "waiting",
+        escalatedAt: null,
+        reminders: 0,
+        lastRemindedAt: null,
+        resolvedBy: null,
+        reason: null,
+        resolvedAt: null,
+        createdAt: clock.now.toISOString(),
+        isTest: t,
+      };
       heldRows.push(row);
       return strip(row);
+    },
+    updateHeld: async (id, patch, o = {}) => {
+      const t = await testMode();
+      const i = heldRows.findIndex((h) => h.id === id && h.isTest === t && (!o.whileWaiting || h.status === "waiting"));
+      if (i < 0) return null;
+      heldRows[i] = { ...heldRows[i], ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) };
+      return strip(heldRows[i]);
     },
   };
 
@@ -521,6 +549,18 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       }
       return [...sums.values()];
     },
+    campaignSpend: async (from) => {
+      const t = await testMode();
+      const sums = new Map<string, { dealId: string; campaignId: string; campaignName: string; date: string; spend: number }>();
+      for (const m of metrics.values()) {
+        if (m.isTest !== t || m.level !== "campaign" || m.date < from) continue;
+        const k = `${m.dealId}|${m.campaignId}|${m.date}`;
+        const prev = sums.get(k) ?? { dealId: m.dealId, campaignId: m.campaignId, campaignName: m.campaignName, date: m.date, spend: 0 };
+        prev.spend = Math.round((prev.spend + m.spend) * 100) / 100;
+        sums.set(k, prev);
+      }
+      return [...sums.values()];
+    },
     kpiFigures: async (from) => {
       const t = await testMode();
       return kpiDays(
@@ -528,6 +568,10 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
           .filter((m) => m.isTest === t && m.level === "campaign" && m.date >= from)
           .map((m) => ({ clientId: m.clientId, channel: m.channel, date: m.date, spend: m.spend, impressions: m.impressions, clicks: m.clicks, conversions: m.conversions, conversionValue: m.conversionValue, budgetLostImpressionShare: m.budgetLostImpressionShare, frequency: m.frequency })),
       );
+    },
+    windowTotals: async (from, to) => {
+      const t = await testMode();
+      return addUpEntities([...metrics.values()].filter((m) => m.isTest === t && m.date >= from && m.date <= to).sort((a, b) => a.date.localeCompare(b.date)));
     },
   };
 
@@ -648,6 +692,13 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       Object.assign(a, { status: "known", knownAt: clock.now.toISOString(), knownBy: q.by, knownNote: q.note, remindOn: q.remindOn });
       return strip(a);
     },
+    markEscalated: async (id) => {
+      const t = await testMode();
+      const a = alerts.find((x) => x.isTest === t && x.id === id && x.status !== "closed");
+      if (!a) return null;
+      a.escalatedAt = a.escalatedAt ?? clock.now.toISOString();
+      return strip(a);
+    },
     remind: async (id, q) => {
       const t = await testMode();
       const a = alerts.find((x) => x.isTest === t && x.id === id && x.status === "known");
@@ -751,6 +802,64 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     },
   };
 
+  // Ticket #16: Extras (removed ones kept with removedAt) and test mode's clock.
+  const extraRows: (Extra & { isTest: boolean; removedAt: string | null })[] = [];
+  const extraLog = (e: Omit<ChangeEntry, "id" | "at" | "settingKey" | "settingTarget" | "restoresId" | "restoredById">): ChangeEntry => {
+    const entry: ChangeEntry = { id: nextLogId(), at: new Date((tick += 60_000)).toISOString(), settingKey: null, settingTarget: null, restoresId: null, restoredById: null, ...e };
+    log.push(entry);
+    return entry;
+  };
+  const extras: ExtraStore = {
+    markReported: async (ids, at) => {
+      for (const x of extraRows) if (ids.includes(x.id)) x.endedReportedAt = at;
+    },
+    list: async (from) => {
+      const t = await testMode();
+      return extraRows
+        .filter((x) => x.isTest === t && !x.removedAt && x.end >= from)
+        .sort((a, b) => a.start.localeCompare(b.start))
+        .map(({ isTest: _, removedAt: __, ...x }) => ({ ...x }));
+    },
+    save: async (x) => {
+      if (!x.reason.trim()) throw new Error("reason required");
+      const deal = deals.get(x.dealId);
+      if (!deal) throw new Error("No such channel deal");
+      const client = clients.get(deal.clientId)!;
+      const old = x.id ? extraRows.find((r) => r.id === x.id && r.dealId === x.dealId && !r.removedAt) : undefined;
+      if (x.id && !old) throw new Error("No such Extra");
+      if (old?.endedAt) throw new Error("This Extra has ended, so it can't be changed");
+      if (!x.remove && !x.campaigns.length) throw new Error("Pick at least one campaign that runs this flight");
+      const before = old ? { name: old.name, amount: old.amount, start: old.start, end: old.end } : null;
+      let after: unknown = null;
+      if (x.remove && old) old.removedAt = new Date(tick).toISOString();
+      else if (old) {
+        Object.assign(old, { name: x.name, amount: x.amount, start: x.start, end: x.end, reason: x.reason, clientApproved: old.clientApproved || x.clientApproved, campaigns: x.campaigns });
+        after = { name: old.name, amount: old.amount, start: old.start, end: old.end, clientApproved: old.clientApproved };
+      } else {
+        const row = { id: randomUUID(), dealId: x.dealId, name: x.name, amount: x.amount, start: x.start, end: x.end, reason: x.reason, clientApproved: x.clientApproved, campaigns: x.campaigns, createdAt: new Date(tick).toISOString(), endedAt: null, endedSpent: null, endedUnspent: null, endedReportedAt: null, isTest: deal.isTest, removedAt: null };
+        extraRows.push(row);
+        after = { name: row.name, amount: row.amount, start: row.start, end: row.end, clientApproved: row.clientApproved };
+      }
+      return extraLog({ source: "app", actorId: x.actor.id, actorName: x.actor.name, kind: "extra", action: x.remove ? "removed" : "changed", subject: x.subject, scopeLabel: "Extra", clientId: client.id, before, after, reason: x.reason });
+    },
+    end: async (e) => {
+      const x = extraRows.find((r) => r.id === e.id && !r.removedAt && !r.endedAt);
+      if (!x) return false;
+      const deal = deals.get(x.dealId)!;
+      const client = clients.get(deal.clientId)!;
+      Object.assign(x, { endedAt: new Date(tick).toISOString(), endedSpent: e.spent, endedUnspent: e.unspent });
+      extraLog({ source: "system", actorId: null, actorName: "System", kind: "extra", action: "changed", subject: e.subject, scopeLabel: "Extra", clientId: client.id, before: { name: x.name, amount: x.amount, start: x.start, end: x.end }, after: { ended: true, spent: e.spent, unspent: e.unspent }, reason: e.line });
+      return true;
+    },
+  };
+  let testToday: string | null = null;
+  const testClock: TestClockStore = {
+    get: async () => testToday,
+    set: async (d) => {
+      testToday = d;
+    },
+  };
+
   const reporter: ErrorReporter = { report: (error, ctx) => void errors.push({ error, ctx }) };
 
   return {
@@ -777,7 +886,10 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       budgetChanges,
       kpis: kpiStore,
       budgetEdits,
+      extras,
+      testClock,
     },
+    extraRows,
     /** Move the test clock (for the 30-hour stale rule). */
     clock,
     metricRows: metrics,

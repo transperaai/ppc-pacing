@@ -14,6 +14,10 @@ import { seedCheck } from "@/server/test-mode/seed-check";
 import { KPI_SCENARIOS, PACING_SCENARIOS, TEST_RESPONSES } from "@/server/windsor/handlers";
 import { LATER_WINDSOR_ACCOUNTS } from "@/lib/test-mode/seed";
 import styles from "./health.module.css";
+import { CHANNEL_LABELS } from "@/lib/clients";
+import { MONTH_END, TIME_TRAVEL } from "@/server/test-mode/flights";
+import { loadToday } from "@/server/windsor/daily-load";
+import { CalendarClock } from "lucide-react";
 import { TestModeButtons } from "./test-mode-actions";
 
 const RESULT = {
@@ -66,6 +70,8 @@ export default async function SystemHealthPage() {
     deps.deals.list(),
   ]);
   const check = testMode ? seedCheck(clients, deals, stored) : null;
+  const testToday = testMode ? await loadToday(deps) : null;
+  const longDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const switchNow = resolveSetting(TEST_MODE_KEY, stored);
   const def = settingDef(TEST_MODE_KEY)!;
   const visibleRuns = runs.filter((r) => r.isTest === testMode);
@@ -152,11 +158,21 @@ export default async function SystemHealthPage() {
             </div>
             <div className={styles.section}>
               <h3 className={styles.sectionTitle}>Try what would leave the app</h3>
-              <p className={styles.muted}>Each one runs the real code path. In test mode the answer comes from a saved fake response and shows in the log below.</p>
+              <p className={styles.muted}>
+                Each one runs the real code path. In test mode the answer comes from a saved fake response and shows in the log below. Monday&apos;s summary is sent as if
+                today were Monday 14 Dec, so each AM&apos;s thread ends with their winners from that morning&apos;s scan.
+              </p>
               <TestModeButtons
                 actions={[
                   { label: "Save a budget to HubSpot", url: "/api/test-mode/try", body: { action: "budget_save" }, icon: <Upload size={14} />, done: "Budget save tried. See the HTTP log." },
                   { label: "Send the Slack summary", url: "/api/test-mode/try", body: { action: "slack_summary" }, icon: <Send size={14} />, done: "Slack summary sent to the test log" },
+                  {
+                    label: "Send Monday's Slack summary (14 Dec)",
+                    url: "/api/test-mode/try",
+                    body: { action: "slack_summary_monday" },
+                    icon: <Send size={14} />,
+                    done: "Monday's summary sent to the test log, with each AM's winners",
+                  },
                 ]}
               />
             </div>
@@ -216,6 +232,29 @@ export default async function SystemHealthPage() {
                   done: `Load finished: ${label}. See the board's KPI alerts.`,
                 }))}
               />
+            </div>
+            <div className={styles.section}>
+              <h3 className={styles.sectionTitle}>Flights: time travel</h3>
+              <p className={styles.muted}>
+                Test mode&apos;s today is <strong>{testToday ? longDay(testToday) : ""}</strong>. Move it on to watch Extras end and the month roll over: each step runs the morning load
+                with normal figures to the day before. Going to 1 Jan also applies the {MONTH_END.scheduled.client} {CHANNEL_LABELS[MONTH_END.scheduled.channel]} change to{" "}
+                {money(MONTH_END.scheduled.budget)} scheduled for 1 Jan, and leaves {MONTH_END.blank.client}&apos;s January {CHANNEL_LABELS[MONTH_END.blank.channel]} budget blank, as if
+                done in HubSpot. Reset the seed (above) to come back to 15 Dec, then run Normal figures.
+              </p>
+              <TestModeButtons
+                actions={Object.entries(TIME_TRAVEL).map(([to, label]) => ({
+                  label,
+                  url: "/api/test-mode/time-travel",
+                  body: { to },
+                  icon: <CalendarClock size={14} />,
+                  done: `Today is now ${longDay(to)} in test mode. See the board.`,
+                }))}
+              />
+              <p className={styles.muted}>
+                Scenario 2: add an Extra on White &amp; Co. Meta that started before today (for example 10 to 19 Dec), then press this. Today moves to the day after it ends, with the
+                Extra $300.00 underspent (combined).
+              </p>
+              <TestModeButtons actions={[{ label: "End White & Co.'s Meta Extra $300 underspent", url: "/api/test-mode/extra-underspend", icon: <CalendarClock size={14} />, done: "The Extra has ended. See White & Co. and the Slack summary." }]} />
             </div>
           </>
         ) : (

@@ -64,7 +64,6 @@
 .kids summary { display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; list-style: none; font: var(--text-label); color: var(--ink); }
 .kids summary::-webkit-details-marker { display: none; }
 .kids[open] summary svg { transform: rotate(90deg); }
-.kid { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-sunken); }
 .blockSelected { border-color: var(--border-strong); box-shadow: inset 0 0 0 1px var(--border-strong); }
 .showing { position: absolute; top: calc(-1 * var(--space-3)); right: var(--space-4); display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--surface); font: var(--text-small); color: var(--ink); }
 .blockLink { display: inline-flex; align-items: center; gap: var(--space-2); color: inherit; text-decoration: none; }
@@ -91,6 +90,57 @@
 .kpiNote svg { flex: none; margin-top: 1px; }
 .kpiActions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
 .blockChips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+/* Ticket #16: Flight planner (panel) and the plan's parts (Total, normal budget, each Extra). */
+.fp { display: flex; flex-direction: column; gap: var(--space-5); }
+.fpTop { display: flex; flex-direction: column; gap: var(--space-4); }
+.fpNow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+/* Two columns on a wide screen: the job on the left, the plan it makes on the right. */
+.fpGrid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: var(--space-6); align-items: start; }
+@media (max-width: 900px) { .fpGrid { grid-template-columns: 1fr; gap: var(--space-5); } }
+.fpMain { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.fpSide { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-sunken); }
+@media (max-width: 900px) { .fpSide { position: static; } }
+.fpPane { display: flex; flex-direction: column; gap: var(--space-5); }
+.fpPane h3, .fpSide h3 { margin: 0; font: var(--text-heading); color: var(--ink); }
+.fpPane > button { align-self: flex-start; }
+.fpSection { display: flex; flex-direction: column; gap: var(--space-4); }
+.fpSection + .fpSection { padding-top: var(--space-5); border-top: 1px solid var(--border); }
+.fpSectionTitle { font: var(--text-small); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); }
+.fpTwo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+@media (max-width: 520px) { .fpTwo { grid-template-columns: 1fr; } }
+.fpErr { font: var(--text-small); color: var(--critical-ink); }
+.fpEmpty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.fpList { display: flex; flex-direction: column; gap: var(--space-3); }
+.fpItem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.fpEnded { background: var(--surface-sunken); }
+.fpEnded strong { color: var(--ink-muted); }
+.fpItemText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font: var(--text-body); }
+.fpConfirm { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--critical-tint); color: var(--critical-ink); font: var(--text-body); }
+.fpConfirm span { flex: 1; min-width: 200px; }
+.fpSideHead { display: flex; align-items: baseline; gap: var(--space-2); }
+.fpFoot { display: flex; align-items: center; gap: var(--space-3); width: 100%; flex-wrap: wrap; }
+.fpSum { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: var(--space-1); font: var(--text-body); }
+.parts { display: flex; flex-direction: column; gap: var(--space-3); }
+.part { display: grid; grid-template-columns: minmax(120px, 180px) minmax(0, 1fr) minmax(120px, max-content); align-items: center; gap: var(--space-3); font: var(--text-body); }
+@media (max-width: 640px) { .part { grid-template-columns: 1fr; gap: var(--space-1); } }
+/* Stacked: name and figure on one line, the bar under them (the planner's narrow plan card). */
+.partsStacked .part { grid-template-columns: minmax(0, 1fr) max-content; grid-template-areas: "name right" "bar bar"; row-gap: var(--space-2); }
+.partsStacked .part > :nth-child(1) { grid-area: name; }
+.partsStacked .part > :nth-child(2) { grid-area: bar; }
+.partsStacked .part > :nth-child(3) { grid-area: right; }
+.partsStacked { gap: var(--space-4); }
+.partName { display: flex; flex-direction: column; min-width: 0; }
+.partRight { display: flex; flex-direction: column; align-items: flex-end; font: var(--text-small); color: var(--ink-muted); }
+.partRight strong { color: var(--ink); }
+.partNote { color: var(--ink-muted); }
+.partEnded { color: var(--ink-muted); }
+/* Ended Extras are greyed: the bar fades too, not just the words. */
+.partEnded > :nth-child(2) { opacity: 0.45; }
+.partEnded strong { color: var(--ink-muted); }
+.flightNote { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* Flight planner: the campaigns that run a flight (Austin, 17 Dec), two columns where there's room. */
+.fpCampaigns { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-2) var(--space-4); }
 
 /* Campaigns tab, ticket #19: the verdict over the daily budgets, suggested budgets and the ads under an ad set. */
 .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); font: var(--text-heading); color: var(--ink); }
@@ -102,10 +152,15 @@
 .from { display: inline-flex; align-items: center; gap: var(--space-1); margin-right: var(--space-1); font: var(--text-body); color: var(--ink-muted); }
 .up { font: var(--text-small); color: var(--on-track-ink); }
 .down { font: var(--text-small); color: var(--over-ink); }
-.ads { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
-.ad { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface); font: var(--text-body); }
-.ad > strong { font: var(--text-label); text-align: right; }
-.adName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 800px) { .ad { grid-template-columns: auto minmax(0, 1fr) auto; } .ad .chips { grid-column: 1 / -1; } }
 .verdict svg { flex: none; }
 .verdict strong { flex: 1 1 200px; }
+
+/* Ticket #18: the campaign, ad set or ad opened from the Winners page's "Show" button. */
+.focused { outline: 2px solid var(--gold); outline-offset: 2px; scroll-margin-top: var(--space-8); }
+
+/* A campaign's ad sets and ads as one aligned table (TreeTable), in place of nested cards. */
+.tree { margin-top: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+.treeName { display: inline-flex; align-items: center; gap: var(--space-2); }
+.treeName svg { flex: none; color: var(--ink-muted); }
+.cellStack { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.cellStack strong { font: var(--text-label); }

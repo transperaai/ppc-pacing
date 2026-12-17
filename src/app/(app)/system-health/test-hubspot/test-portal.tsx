@@ -12,13 +12,13 @@ export type PortalDeal = { id: string; name: string; channel: string; budget: st
 export type PortalCompany = { id: string; name: string; status: string; totalBudget: string | null; gone: string | null; inApp: string | null; deals: PortalDeal[]; rejectWrites?: boolean };
 
 /**
- * Ticket #13: change a deal's budget in HubSpot, or hold it as a big change (ticket #14's rule).
+ * Ticket #13: change a deal's budget in HubSpot. Ticket #14: a big change waits on Budget changes.
  * Ticket #15: change a company's Client Total Budget, or make HubSpot drift from the app (no
  * webhook, the app keeps its value) so the nightly reconcile has something to find.
  */
-type BudgetMode = "change" | "hold" | "drift";
+type BudgetMode = "change" | "drift";
 type BudgetFor = { kind: "deal" | "company"; id: string; name: string; current: string | null; mode: BudgetMode };
-const BUDGET_TITLE: Record<BudgetMode, string> = { change: "Change the budget on ", hold: "Hold a big change on ", drift: "Make HubSpot drift on " };
+const BUDGET_TITLE: Record<BudgetMode, string> = { change: "Change the budget on ", drift: "Make HubSpot drift on " };
 const dollars = (n: number) => "$" + n.toLocaleString("en-AU");
 
 const STATUSES = [["active", "Active"], ["paused", "Paused"], ["ended", "Ended"]] as const;
@@ -103,7 +103,7 @@ export function TestPortal({ companies, missingSeed, ams }: { companies: PortalC
                 act={act}
                 send={(k, b, done) => void send(k, b, done)}
                 onAm={(co) => { setAmFor(co); setAm(co.deals.find((d) => !d.gone)?.am ?? ""); }}
-                onBudget={(b) => { setBudgetFor(b); setAmount(b.mode === "hold" ? String(Math.round(Number(b.current ?? 0) * 1.75)) : (b.current ? String(Number(b.current)) : "")); }}
+                onBudget={(b) => { setBudgetFor(b); setAmount(b.current ? String(Number(b.current)) : ""); }}
               />
             ))}
           </tbody>
@@ -115,11 +115,9 @@ export function TestPortal({ companies, missingSeed, ams }: { companies: PortalC
         onOpenChange={(o) => !o && setBudgetFor(null)}
         title={budgetFor ? BUDGET_TITLE[budgetFor.mode] + budgetFor.name : ""}
         description={
-          budgetFor?.mode === "hold"
-            ? "Changes the Client Channel Budget in HubSpot and holds it as a big change, the way ticket #14's rule will: pacing stays on the old budget and the channel can't be edited in the app until it's decided."
-            : budgetFor?.mode === "drift"
-              ? "Changes the value here without telling the app: no webhook, and the app keeps its own value (as it does after a save with write-back off). Only the reconcile finds it (nightly, or Force reconcile)."
-              : `Changes the ${budgetFor?.kind === "company" ? "Client Total Budget" : "Client Channel Budget"} here, as someone would in HubSpot. The webhook follows the choice at the top of the page.`
+          budgetFor?.mode === "drift"
+            ? "Changes the value here without telling the app: no webhook, and the app keeps its own value (as it does after a save with write-back off). Only the reconcile finds it (nightly, or Force reconcile)."
+            : `Changes the ${budgetFor?.kind === "company" ? "Client Total Budget" : "Client Channel Budget"} here, as someone would in HubSpot. The webhook follows the choice at the top of the page. A small change applies straight away; a big one (by the client's size band) waits on Budget changes.`
         }
         footer={
           <>
@@ -131,13 +129,12 @@ export function TestPortal({ companies, missingSeed, ams }: { companies: PortalC
                 const b = budgetFor!;
                 const key = (b.kind === "deal" ? "deal-" : "co-") + b.id;
                 setBudgetFor(null);
-                if (b.mode === "hold") void send(key, { action: "hold_big_change", dealId: b.id, budget: Number(amount) }, b.name + ": " + dollars(Number(amount)) + " held as a big change");
-                else if (b.mode === "drift") void send(key, { action: "make_drift", objectType: b.kind, id: b.id, budget: Number(amount) }, b.name + ": HubSpot now says " + dollars(Number(amount)) + ", the app wasn't told");
+                if (b.mode === "drift") void send(key, { action: "make_drift", objectType: b.kind, id: b.id, budget: Number(amount) }, b.name + ": HubSpot now says " + dollars(Number(amount)) + ", the app wasn't told");
                 else if (b.kind === "company") act(key, { action: "update_company", companyId: b.id, totalBudget: Number(amount) }, b.name + ": Client Total Budget set to " + dollars(Number(amount)));
                 else act(key, { action: "update_deal", dealId: b.id, budget: Number(amount) }, b.name + ": budget set to " + dollars(Number(amount)));
               }}
             >
-              {budgetFor?.mode === "hold" ? "Hold change" : budgetFor?.mode === "drift" ? "Make it drift" : "Change budget"}
+              {budgetFor?.mode === "drift" ? "Make it drift" : "Change budget"}
             </Button>
           </>
         }
@@ -234,7 +231,6 @@ function CompanyRows({ c, busy, act, send, onAm, onBudget }: { c: PortalCompany;
                   ))}
                   <MenuSeparator />
                   <MenuItem onSelect={() => onBudget({ kind: "deal", id: d.id, name: d.name, current: d.budget, mode: "change" })}>Change the budget…</MenuItem>
-                  <MenuItem onSelect={() => onBudget({ kind: "deal", id: d.id, name: d.name, current: d.budget, mode: "hold" })}>Hold a big change…</MenuItem>
                   <MenuItem onSelect={() => onBudget({ kind: "deal", id: d.id, name: d.name, current: d.budget, mode: "drift" })}>Make HubSpot drift from the app…</MenuItem>
                   <MenuItem checked={d.rejectWrites} onSelect={() => send("deal-" + d.id, { action: "reject_writes", objectType: "deal", id: d.id, reject: !d.rejectWrites }, d.rejectWrites ? d.name + " accepts the app's writes again" : d.name + " now refuses the app's writes")}>Refuse the app&apos;s writes</MenuItem>
                   <MenuSeparator />

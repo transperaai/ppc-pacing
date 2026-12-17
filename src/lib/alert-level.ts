@@ -34,13 +34,15 @@ const TYPE_SEVERITY: Record<string, AlertSeverity> = {
   unmapped: "info",
   budget_missing: "info",
   budget_mismatch: "critical",
+  hubspot_change_held: "high",
 };
 
 export const STRONG_TYPES = new Set(["budget_mismatch"]);
 
 export const severityOf = (type: string, severity?: AlertSeverity | null): AlertSeverity => severity ?? TYPE_SEVERITY[type] ?? "warn";
 
-const escalateAfter = (type: string) => (type === "no_data" ? NO_DATA_ESCALATE_AFTER_HOURS : ESCALATE_AFTER_HOURS);
+// A held HubSpot budget change (ticket #14) escalates to the escalation contacts after a day, like No data.
+const escalateAfter = (type: string) => (type === "no_data" || type === "hubspot_change_held" ? NO_DATA_ESCALATE_AFTER_HOURS : ESCALATE_AFTER_HOURS);
 
 export type AlertLike = {
   type: string;

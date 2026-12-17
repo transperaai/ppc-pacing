@@ -21,6 +21,8 @@ import {
   testWindsorStore,
   budgetChangeStore,
   budgetEditStore,
+  extraStore,
+  testClockStore,
   windsorAccountStore,
   kpiStore,
 } from "./records-supabase";
@@ -184,5 +186,7 @@ export async function supabaseDeps(): Promise<Deps> {
     budgetChanges: budgetChangeStore(db, testMode),
     kpis: kpiStore(db, testMode),
     budgetEdits: budgetEditStore(db, testMode),
+    extras: extraStore(db, testMode),
+    testClock: testClockStore(db),
   };
 }

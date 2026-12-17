@@ -22,6 +22,16 @@ export async function mentionTarget(deps: Deps, am: string | null): Promise<stri
   return [user?.slackUserId ?? am];
 }
 
+/** A Slack user id or a name as message text: <@id> for an id, otherwise @name. */
+export const slackMention = (target: string) => (/^[UW][A-Z0-9]{2,}$/.test(target) ? `<@${target}>` : `@${target}`);
+
+/** The AM's Slack mention as text, for messages posted straight to Slack (budget alerts, ticket #14): <@id> if Team has it, otherwise @name. */
+export async function mention(deps: Deps, am: string | null): Promise<string> {
+  if (!am) return "No AM set";
+  const [m] = await mentionTarget(deps, am);
+  return slackMention(m ?? am);
+}
+
 const clientLink = (clientId: string, ref: string) => `${env.appUrl()}/clients/${clientId}?tab=alerts&alert=${ref}#alert-${ref}`;
 
 /** Send one alert to the router. A router that can't be reached never stops the load: the alert is still in the Alerts log, and the failed call is in the HTTP log. */

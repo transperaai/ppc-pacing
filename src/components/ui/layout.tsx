@@ -126,3 +126,21 @@ export function ButtonTabs({ label, items, end }: { label: string; items: TabIte
     </div>
   );
 }
+
+type Choice = { key: string; title: ReactNode; sub?: ReactNode; icon?: ReactNode; current: boolean; onSelect: () => void; disabled?: boolean; note?: ReactNode };
+
+/** Two or three big choices that start a task, side by side (the Flight planner's "What do you want to do?"). Icon, title and a short line each. */
+export function ChoiceCards({ label, items }: { label: string; items: Choice[] }) {
+  return (
+    <div className={styles.choices} role="group" aria-label={label}>
+      {items.map((it) => (
+        <button key={it.key} type="button" className={styles.choice} aria-pressed={it.current} data-on={it.current || undefined} disabled={it.disabled} onClick={it.onSelect}>
+          {it.icon && <span className={styles.choiceIcon}>{it.icon}</span>}
+          <span className={styles.choiceTitle}>{it.title}</span>
+          {it.sub && <span className={styles.choiceSub}>{it.sub}</span>}
+          {it.note && <span className={styles.choiceSub}>{it.note}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
