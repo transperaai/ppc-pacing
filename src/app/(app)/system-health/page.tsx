@@ -229,9 +229,8 @@ export default async function SystemHealthPage() {
         title="Alert router"
         description={
           <>
-            Every alert goes out through Aperitif&apos;s shared alert router on Cloudflare, outside this app, so alerts still get out if the app is down. It posts each one to
-            Slack in the same four lines (build name and what happened, when and how often, the reference and link, the command to paste) and counts repeats instead of posting
-            them again. Send the test alert twice: Slack shows one message.
+            Every alert goes out through Aperitif&apos;s shared alert router on Cloudflare, so alerts still get out if this app is down. It posts each one to Slack once, in the
+            same four lines. Send the test alert twice: Slack shows one message.
           </>
         }
         actions={
