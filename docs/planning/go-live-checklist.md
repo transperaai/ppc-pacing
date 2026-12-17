@@ -25,6 +25,7 @@ Status as of 16 Dec 2026 (read-only check of Aperitif's HubSpot, `docs/reference
 - [ ] Check the webhook and run the 15-minute check with test mode off (runbook part B, steps 6 and 7).
 - [ ] **Windsor:** Wendlley and Sophie have joined the Windsor account and connected the 5 pilot clients' ad accounts for each of their channels. The Windsor API key is in Vercel. In the app, every pilot channel deal has its linked account confirmed.
 - [ ] **Slack app in Aperitif's workspace** (the build was tested in a burner workspace): create the app again in Aperitif's Slack from `slack/manifest.yaml` in aperitif-shared-services (api.slack.com/apps → Create New App → From a manifest), install it, put its Bot User OAuth Token in the router's Cloudflare secret `SLACK_BOT_TOKEN` (replacing the burner one), set the real alerts and test channel names in the router's `BUILDS` in `wrangler.toml` and redeploy, invite the app to both channels, then send a test alert from System health and see it once in Aperitif's test channel. Delete the burner app afterwards.
+- [ ] **Flight Extras:** before the 5-client pilot, Austin to check with Joe that he's happy Extras live only in the app (not in HubSpot). HubSpot keeps the normal monthly budget; each Extra, with its reason and sign-off, is kept in the app and its Activity log (Austin, 17 Dec 2026).
 - [ ] Turn test mode off on production and check the board shows the 5 pilots with today's figures.
 
 ## After go-live

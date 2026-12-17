@@ -21,6 +21,8 @@ import {
   testWindsorStore,
   budgetChangeStore,
   budgetEditStore,
+  extraStore,
+  testClockStore,
   windsorAccountStore,
   kpiStore,
   systemStateStore,
@@ -193,5 +195,7 @@ export async function supabaseDeps(): Promise<Deps> {
     problemReports: problemReportStore(db, testMode),
     healthChecks: healthCheckStore(db, testMode),
     databaseSize: () => databaseSize(db),
+    extras: extraStore(db, testMode),
+    testClock: testClockStore(db),
   };
 }

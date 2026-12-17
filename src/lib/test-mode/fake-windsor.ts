@@ -54,7 +54,9 @@ export type FakeWindsorVariant =
    * moved, not added: 1–14 Dec still totals the seeded figure); "kpi:<account>:ctr=0.75" makes the
    * click-through rate 0.75 of normal.
    */
-  | `kpi:${string}:${string}`;
+  | `kpi:${string}:${string}`
+  /** Ticket #16's time travel: one account's spend over some days after 14 Dec set to a total ("days:<account>=2026-12-15..2026-12-19:1800"). */
+  | `days:${string}=${string}..${string}:${number}`;
 
 type Account = {
   connector: string;
@@ -156,6 +158,39 @@ function kpiShape(variant: string, accountId: string): { shape: KpiShape; fixedD
   return { shape: { conv }, fixedDays };
 }
 
+/** The last day test mode's time travel can reach (ticket #16): figures exist to here. */
+export const FAKE_SPEND_UNTIL = "2027-01-31";
+
+/**
+ * After 14 Dec (only reached by ticket #16's time travel): each day near the account's 1–14 Dec
+ * average, with its own fixed pattern. `override` sets a run of days to an exact total.
+ */
+function laterSpend(a: Account, override?: { from: string; to: string; total: number }): Map<string, number> {
+  const out = new Map<string, number>();
+  const avg = cents(a.spendToDate) / 14;
+  const rand = rng(hash(`${a.accountId}:later`));
+  for (const d of days(addDays(SEED_SPEND_TO, 1), FAKE_SPEND_UNTIL)) out.set(d, Math.round(avg * (0.85 + rand() * 0.3)));
+  if (override) {
+    const run = days(override.from, override.to);
+    const w = run.map((d) => out.get(d) ?? avg);
+    const sum = w.reduce((s, x) => s + x, 0) || 1;
+    let used = 0;
+    run.forEach((d, i) => {
+      const v = i === run.length - 1 ? cents(override.total) - used : Math.round((cents(override.total) * w[i]) / sum);
+      used += v;
+      out.set(d, v);
+    });
+  }
+  return out;
+}
+
+/** One account's spend on one day, in dollars, as test mode's Windsor reports it (normal figures). */
+export function fakeDaySpend(accountId: string, date: string): number {
+  const a = ACCOUNTS.find((x) => x.accountId === accountId);
+  if (!a) return 0;
+  return ((date <= SEED_SPEND_TO ? dailySpend(a) : laterSpend(a)).get(date) ?? 0) / 100;
+}
+
 /** Daily spend in cents for 1–14 Dec, summing exactly to the seeded total. */
 function dailySpend(a: Account): Map<string, number> {
   const all = days(SEED_SPEND_FROM, SEED_SPEND_TO);
@@ -221,6 +256,30 @@ const CHATGPT_DAILY_LIMIT: Record<string, boolean> = { oa_leaselab_01: true };
  * $100 a day, so the suggestions can be worked by hand. Other campaigns' budgets are made up.
  */
 export const FIXED_DAILY_BUDGETS: Record<string, readonly number[]> = { "581-204-3367": [200, 150, 100] };
+
+/**
+ * Ticket #18's winners scenarios: fixed rates for a few campaigns, ad groups and ads (keyed
+ * account:campaign[:ad group[:ad]] by position), on every day, so the KPIs stay steady and the
+ * Monday scan (30 Nov to 13 Dec on the seed) finds exactly these. cpa sets conversions to
+ * spend ÷ cpa; roas sets conversion value to spend × roas. The rest keep their own rates.
+ *
+ * - Bargain Car Rentals Google (main KPI CPA): "Search - Airport Locations" has 25 conversions at
+ *   a CPA 40% better than the Google Ads average of its 2 non-brand campaigns (scenario 1).
+ *   "Search - Brand" is 60% better than that average, but brand never wins (scenario 2).
+ * - MUJI Google (main KPI ROAS): the "Homeware - Core terms" ad group is 50% better than the
+ *   other ad group in its campaign, but with 3 conversions and $202 spend: an almost winner (scenario 2).
+ * - White & Co. Google (main KPI ROAS): "PMax - Fine Jewellery" beats the channel average by
+ *   about 42%; Performance Max has no ad groups or ads to compare (scenario 3).
+ */
+export const WINNER_RATES: Record<string, { cpa?: number; roas?: number }> = {
+  "581-204-3367:0": { cpa: 56.96 },
+  "581-204-3367:1": { cpa: 85.43 },
+  "581-204-3367:2": { cpa: 495.83 },
+  "619-330-7452:1:0": { cpa: 67.49, roas: 3 },
+  "619-330-7452:1:1": { cpa: 19.7, roas: 2 },
+  "347-662-0918:1": { roas: 1.22 },
+  "347-662-0918:2": { roas: 2.2 },
+};
 
 /** Microsoft shared budgets: Aussie Buckets' two campaigns draw on one daily budget. */
 const BING_SHARED_BUDGETS: Record<string, { id: string; daily: number }> = { B013572468: { id: "86420013", daily: 40 } };
@@ -477,8 +536,8 @@ function named(connector: string, f: Facts): ConnectorRow {
   return out;
 }
 
-function rowsFor(connector: string, a: Account, from: string, to: string, level: Level = "campaign", shape?: KpiShape): ConnectorRow[] {
-  const spend = new Map([...earlierSpend(a), ...dailySpend(a)]);
+function rowsFor(connector: string, a: Account, from: string, to: string, level: Level = "campaign", shape?: KpiShape, override?: { from: string; to: string; total: number }): ConnectorRow[] {
+  const spend = new Map([...earlierSpend(a), ...dailySpend(a), ...(to > SEED_SPEND_TO ? laterSpend(a, override) : [])]);
   const rangeDays = days(from, to).length;
   const nodes = tree(connector, a);
   const topNames = nodes.map((n) => n.name);
@@ -487,19 +546,39 @@ function rowsFor(connector: string, a: Account, from: string, to: string, level:
   // Each campaign, ad group and ad keeps its own rates (cost per click, clicks per impression,
   // conversion rate, order value) from day to day, give or take 3%, so its KPIs are steady and
   // only a scenario moves them past a threshold (ticket #17).
-  const metrics = (cents: number, key: string, date: string) => {
+  // Ad groups and ads (ticket #18) keep their campaign's rates, give or take 10% each, so they
+  // sit close to their peers like real ones do, and only a seeded scenario stands out by more than 30%.
+  type Rates = { cpc: number; perClick: number; cvr: number; aov: number; fixed?: { cpa?: number; roas?: number } };
+  const ratesOf = (key: string, parent?: Rates): Rates => {
     const r = rng(hash(key));
+    if (!parent) return { cpc: 0.9 + r() * 2.6, perClick: 18 + r() * 40, cvr: 0.02 + r() * 0.06, aov: 40 + r() * 80, fixed: WINNER_RATES[key] };
+    const j = () => 0.9 + r() * 0.2;
+    const inherited = parent.fixed ? { cpa: parent.fixed.cpa && parent.fixed.cpa * j(), roas: parent.fixed.roas && parent.fixed.roas * j() } : undefined;
+    return { cpc: parent.cpc * j(), perClick: parent.perClick * j(), cvr: parent.cvr * j(), aov: parent.aov * j(), fixed: WINNER_RATES[key] ?? inherited };
+  };
+  const metrics = (cents: number, key: string, date: string, rates: Rates) => {
     const d = rng(hash(`${key}:${date}`));
     const n = () => 0.97 + d() * 0.06;
-    const cpc = (0.9 + r() * 2.6) * n();
-    const perClick = (18 + r() * 40) * n();
-    const cvr = (0.02 + r() * 0.06) * n();
-    const aov = (40 + r() * 80) * n();
+    const cpc = rates.cpc * n();
+    const perClick = rates.perClick * n();
+    const cvr = rates.cvr * n();
+    const aov = rates.aov * n();
     const clicks = cents === 0 ? 0 : Math.max(1, Math.round(cents / 100 / cpc));
     const ctrFactor = shape && "ctr" in shape && KPI_SCENARIO_DAYS.includes(date) ? shape.ctr : 1;
     const impressions = Math.round((clicks * perClick) / ctrFactor);
     const conversions = Math.round(clicks * cvr * 100) / 100;
-    return { spend: cents / 100, impressions, clicks, conversions, conversion_value: Math.round(conversions * aov * 100) / 100 };
+    const value = Math.round(conversions * aov * 100) / 100;
+    const fixed = rates.fixed;
+    if (fixed && (fixed.cpa || fixed.roas)) {
+      return {
+        spend: cents / 100,
+        impressions,
+        clicks,
+        conversions: fixed.cpa ? Math.round(cents / fixed.cpa) / 100 : conversions,
+        conversion_value: fixed.roas ? Math.round(cents * fixed.roas) / 100 : value,
+      };
+    }
+    return { spend: cents / 100, impressions, clicks, conversions, conversion_value: value };
   };
   /** A conversions scenario: that day's conversions shared across the parts by spend, exactly. */
   const reshape = (m: ReturnType<typeof metrics>, date: string, partCents: number, dayCents: number, isLast: boolean, used: { conv: number }) => {
@@ -529,7 +608,7 @@ function rowsFor(connector: string, a: Account, from: string, to: string, level:
         Math.round((lo + rng(hash(`${a.accountId}:${i}:${what}`))() * span) * (0.97 + rng(hash(`${a.accountId}:${date}:${i}:${what}`))() * 0.06) * 10 ** dp) / 10 ** dp;
       const base = { date, a, top, topId, topType, topDailyBudget, rangeDays, frequency: steady("freq", 1.1, 1.2, 2) };
       if (level === "campaign") {
-        const m = reshape(metrics(c, `${a.accountId}:${i}`, date), date, c, day, i === parts.length - 1, used);
+        const m = reshape(metrics(c, `${a.accountId}:${i}`, date, ratesOf(`${a.accountId}:${i}`)), date, c, day, i === parts.length - 1, used);
         rows.push(named(connector, { ...base, m, lostShare: steady("is", 0.02, 0.28, 4) }));
         return;
       }
@@ -539,8 +618,9 @@ function rowsFor(connector: string, a: Account, from: string, to: string, level:
       split(`${a.accountId}:${name}:${date}:groups`, c, children.length).forEach((g, gi) => {
         const childBudget = Math.max(5, Math.round(topDailyBudget / children.length / 5) * 5);
         const child = { id: numericId(`${a.accountId}:${name}:${children[gi].key}`, 12), name: children[gi].name, dailyBudget: childBudget, index: gi };
+        const groupRates = ratesOf(`${a.accountId}:${i}:${gi}`, ratesOf(`${a.accountId}:${i}`));
         if (level === "ad_group") {
-          rows.push(named(connector, { ...base, child, m: reshape(metrics(g, `${a.accountId}:${i}:${gi}`, date), date, g, day, false, { conv: 0 }), lostShare: 0 }));
+          rows.push(named(connector, { ...base, child, m: reshape(metrics(g, `${a.accountId}:${i}:${gi}`, date, groupRates), date, g, day, false, { conv: 0 }), lostShare: 0 }));
           return;
         }
         const ads = ADS_FOR[connector] ?? ADS;
@@ -550,7 +630,7 @@ function rowsFor(connector: string, a: Account, from: string, to: string, level:
               ...base,
               child,
               ad: { id: numericId(`${a.accountId}:${name}:${gi}:${ai}`, 12), name: ads[ai] },
-              m: reshape(metrics(ad, `${a.accountId}:${i}:${gi}:${ai}`, date), date, ad, day, false, { conv: 0 }),
+              m: reshape(metrics(ad, `${a.accountId}:${i}:${gi}:${ai}`, date, ratesOf(`${a.accountId}:${i}:${gi}:${ai}`, groupRates)), date, ad, day, false, { conv: 0 }),
               lostShare: 0,
             }),
           );
@@ -612,6 +692,7 @@ export function fakeWindsorResponse(
   const missing = variant.startsWith("missing:") ? variant.slice("missing:".length) : null;
   const to = variant === "stale" ? addDays(q.dateTo, -2) : q.dateTo;
   const set = variant.startsWith("spend:") ? variant.slice("spend:".length).split("=") : null;
+  const dm = variant.startsWith("days:") ? /^days:(.+)=(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2}):([\d.]+)$/.exec(variant) : null;
   const rows = [...known, ...unknown]
     .map((a) => (set && a.accountId === set[0] ? { ...a, spendToDate: Number(set[1]) } : a))
     .filter((a) => a.accountId !== missing)
@@ -619,7 +700,7 @@ export function fakeWindsorResponse(
       if (to < q.dateFrom) return [];
       const k = variant.startsWith("kpi:") ? kpiShape(variant, a.accountId) : null;
       const acc = k?.fixedDays ? { ...a, fixedDays: { ...(a.fixedDays ?? {}), ...k.fixedDays } } : a;
-      return rowsFor(connector, acc, q.dateFrom, to, level, k?.shape);
+      return rowsFor(connector, acc, q.dateFrom, to, level, k?.shape, dm && dm[1] === a.accountId ? { from: dm[2], to: dm[3], total: Number(dm[4]) } : undefined);
     });
   return { data: pick(rows, fields) };
 }

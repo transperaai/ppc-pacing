@@ -7,7 +7,7 @@ import { z } from "zod";
 export const SCOPES = ["global", "size_band", "client", "client_channel"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-type Kind = "percent" | "count" | "dollars" | "domains" | "onOff";
+type Kind = "percent" | "count" | "dollars" | "domains" | "words" | "onOff";
 
 /**
  * The prototype's six Settings groups, in its order (inventory §18a). Each answers one question.
@@ -36,6 +36,8 @@ export type SettingDef = {
   kind: Kind;
   default: SettingValue;
   scopes: readonly Scope[];
+  /** Dollars only: the most it may be (rounding stays small; spend minimums can be bigger). */
+  max?: number;
 };
 
 export type SettingValue = number | string[] | boolean;
@@ -155,11 +157,75 @@ export const CATALOGUE: readonly SettingDef[] = [
     scopes: ["global", "client_channel"],
   },
   {
+    key: "winners.uplift",
+    label: "Winner when better than its peers by",
+    help: "On the client channel's main KPI, over the 14 days to the Sunday before the Monday scan. Lower is better for CPA, higher for ROAS.",
+    group: "winners",
+    section: "Winners",
+    kind: "percent",
+    default: 30,
+    scopes: ["global", "client_channel"],
+  },
+  {
+    key: "winners.minConversions",
+    label: "Needs at least this many conversions",
+    help: "Campaigns and ad sets / ad groups. Or the spend below. Better but short of both shows as an almost winner.",
+    group: "winners",
+    section: "Winners",
+    kind: "count",
+    default: 10,
+    scopes: ["global", "client_channel"],
+  },
+  {
+    key: "winners.minSpend",
+    label: "Or at least this much spend",
+    help: "Campaigns and ad sets / ad groups, over the 14 days.",
+    group: "winners",
+    section: "Winners",
+    kind: "dollars",
+    default: 500,
+    max: 1_000_000,
+    scopes: ["global", "client_channel"],
+  },
+  {
+    key: "winners.brandKeywords",
+    label: "Brand campaign names contain",
+    help: "A campaign whose name contains any of these words (any case) is left out of the scan and of the channel average, with its ad sets and ads.",
+    group: "winners",
+    section: "Winners",
+    kind: "words",
+    default: ["Brand"],
+    scopes: ["global", "client"],
+  },
+  {
+    key: "winners.adMinConversions",
+    label: "Ads need at least this many conversions",
+    help: "Ads are compared with the other ads in their ad set. Or the spend below.",
+    group: "winners",
+    section: "Winners",
+    more: true,
+    kind: "count",
+    default: 5,
+    scopes: ["global", "client_channel"],
+  },
+  {
+    key: "winners.adMinSpend",
+    label: "Or ads need at least this much spend",
+    help: "Over the 14 days.",
+    group: "winners",
+    section: "Winners",
+    more: true,
+    kind: "dollars",
+    default: 250,
+    max: 1_000_000,
+    scopes: ["global", "client_channel"],
+  },
+  {
     key: "suggestions.roundTo",
     label: "Round suggestions to the nearest",
     help: "Suggested daily budgets on the Campaigns tab are rounded to this many dollars, so they're numbers you'd type into the platform.",
     group: "winners",
-    section: "",
+    section: "Budget suggestions",
     kind: "dollars",
     default: 5,
     scopes: ["global", "client_channel"],
@@ -229,6 +295,14 @@ export const CATALOGUE: readonly SettingDef[] = [
 ];
 
 export const ROUND_TO_KEY = "suggestions.roundTo";
+export const WINNER_KEYS = {
+  uplift: "winners.uplift",
+  minConversions: "winners.minConversions",
+  minSpend: "winners.minSpend",
+  adMinConversions: "winners.adMinConversions",
+  adMinSpend: "winners.adMinSpend",
+  brandKeywords: "winners.brandKeywords",
+} as const;
 export const WINDSOR_WRITE_ACTIONS_KEY = "system.windsorWriteActions";
 
 export const TEST_MODE_KEY = "system.testMode";
@@ -245,7 +319,7 @@ export function settingDef(key: string): SettingDef | undefined {
 const valueSchemas: Record<Kind, z.ZodType<SettingValue>> = {
   percent: z.number().finite().min(-100).max(1000),
   count: z.number({ error: "Enter a whole number, like 2." }).int("Enter a whole number, like 2.").min(1, "Use 1 or more.").max(1_000_000),
-  dollars: z.number({ error: "Enter a dollar amount, like 5." }).finite().min(1, "Use at least $1.").max(1000, "Use $1,000 or less."),
+  dollars: z.number({ error: "Enter a dollar amount, like 5." }).finite().min(1, "Use at least $1."),
   domains: z
     .array(
       z
@@ -255,13 +329,21 @@ const valueSchemas: Record<Kind, z.ZodType<SettingValue>> = {
         .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, "Enter domains like aperitif.agency"),
     )
     .min(1, "Keep at least one domain"),
+  words: z
+    .array(z.string().trim().min(1).max(60, "Keep each word under 60 characters."))
+    .min(1, "Keep at least one word")
+    .max(30, "Use 30 words or fewer."),
   onOff: z.boolean({ error: "Choose On or Off." }),
 };
 
 /** Check a value for a setting. Returns the cleaned value or a plain error. */
 export function parseValue(def: SettingDef, raw: unknown): { ok: true; value: SettingValue } | { ok: false; error: string } {
   const res = valueSchemas[def.kind].safeParse(raw);
-  if (res.success) return { ok: true, value: res.data };
+  if (res.success) {
+    const max = def.kind === "dollars" ? (def.max ?? 1000) : null;
+    if (max !== null && typeof res.data === "number" && res.data > max) return { ok: false, error: `Use $${max.toLocaleString("en-AU")} or less.` };
+    return { ok: true, value: res.data };
+  }
   return { ok: false, error: res.error.issues[0]?.message ?? "Check the value." };
 }
 
@@ -275,7 +357,7 @@ export function formatValue(def: SettingDef | undefined, value: unknown): string
   }
   if (def.kind === "count" && typeof value === "number") return value.toLocaleString("en-AU");
   if (def.kind === "dollars" && typeof value === "number") return `$${value.toLocaleString("en-AU")}`;
-  if (def.kind === "domains" && Array.isArray(value)) return value.join(", ");
+  if ((def.kind === "domains" || def.kind === "words") && Array.isArray(value)) return value.join(", ");
   if (def.kind === "onOff" && typeof value === "boolean") return value ? "On" : "Off";
   return String(value);
 }
