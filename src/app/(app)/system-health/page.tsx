@@ -1,7 +1,13 @@
-import { Activity, BellRing, FlaskConical, Link2, MessageSquare, Network, Play, RefreshCw, RotateCcw, Send, Upload } from "lucide-react";
+import { Activity, BellRing, FlaskConical, HeartPulse, LifeBuoy, Link2, MessageSquare, Network, Play, RefreshCw, RotateCcw, Send, Upload } from "lucide-react";
 import { SettingDialog } from "@/components/setting-dialog";
 import Link from "next/link";
-import { buttonClass, Card, DetailList, EmptyState, PageHeader, Pill, SubText, Table, tableStyles } from "@/components/ui";
+import { buttonClass, Card, ChannelIcon, DetailList, EmptyState, Notice, PageHeader, Pill, StatTile, StatusDot, SubText, Table, tableStyles } from "@/components/ui";
+import { CHANNEL_ICON } from "@/components/channel-icon-map";
+import { LEVEL_LABEL, LEVEL_STATUS, type HealthLevel } from "@/lib/health";
+import { pageLabel } from "@/lib/problem-report";
+import { healthPanel } from "@/server/health";
+import { HEALTH_SCENARIOS } from "@/server/test-mode/health-scenarios";
+import { CutOffDialog } from "./cut-off-dialog";
 import { env } from "@/lib/env";
 import { formatWhen } from "@/lib/format";
 import { settingDef, TEST_MODE_KEY } from "@/lib/settings/catalogue";
@@ -60,7 +66,7 @@ function answer(c: OutboundCall) {
 export default async function SystemHealthPage() {
   const user = await pageUserWith("systemHealth.view");
   const deps = await supabaseDeps();
-  const [stored, testMode] = await Promise.all([deps.settingsStore.list(), deps.testMode()]);
+  const [stored, testMode, panel, reports] = await Promise.all([deps.settingsStore.list(), deps.testMode(), healthPanel(deps), deps.problemReports.list(10)]);
   const [runs, calls, slackCalls, routerCalls, clients, deals] = await Promise.all([
     deps.runs.list(50),
     deps.outboundLog.list({ limit: 25, testMode }),
@@ -95,8 +101,148 @@ export default async function SystemHealthPage() {
       <PageHeader
         eyebrow="Admin"
         title="System health"
-        description="Health checks arrive in a later update. Below: test mode, the alert router, every call to HubSpot, Windsor, Slack and the router, and every job run."
+        description="The app's health at a glance, the emergency stop, problem reports, and the test tools. Admins only."
+        actions={
+          <span className={styles.headMeta}>
+            <Pill status={LEVEL_STATUS[panel.overall]}>{LEVEL_LABEL[panel.overall]}</Pill>
+            Checked {formatWhen(panel.checkedAt)}
+          </span>
+        }
       />
+
+      <div className={styles.tiles}>
+        {panel.tiles.map((t) => (
+          <StatTile key={t.id} label={t.label} value={t.value} note={t.reason} status={LEVEL_STATUS[t.level]} />
+        ))}
+      </div>
+
+      <div className={styles.pair}>
+        <Card title="Data freshness per channel" description="Windsor.ai · read only. Out of date is amber on its first day and red after that." padded={false}>
+          <Table>
+            <thead>
+              <tr>
+                <th>Channel</th><th className={tableStyles.num}>Accounts</th><th>Last good load</th><th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {panel.channels.map((c) => (
+                <tr key={c.channel}>
+                  <td>
+                    <span className={styles.channelCell}><ChannelIcon channel={CHANNEL_ICON[c.channel]} size={20} />{c.label}</span>
+                  </td>
+                  <td className={tableStyles.num}>{c.accounts}</td>
+                  <td className={styles.nowrap}>{formatWhen(c.lastLoad)}</td>
+                  <td>
+                    {c.level ? <Pill status={LEVEL_STATUS[c.level]}>{c.status}</Pill> : <Pill status="neutral">{c.status}</Pill>}
+                    {c.level && c.level !== "green" && <SubText>{c.reason}</SubText>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </Card>
+
+        <Card title="HubSpot sync" description="HubSpot is the source of truth for clients, channels and budgets." actions={<Pill status={LEVEL_STATUS[panel.hubspot.level]}>{panel.hubspot.value}</Pill>}>
+          <div className={styles.protections}>
+            <DetailList
+              items={[
+                { label: "Mode", value: "Webhook within seconds, a check every 15 minutes, a reconcile at 2:00 am" },
+                { label: "Last sync", value: panel.hubspot.lastSuccess ? `${formatWhen(panel.hubspot.lastSuccess.finishedAt)} · ${panel.hubspot.lastSuccess.job}` : "Not yet" },
+                { label: "Last reconcile", value: panel.hubspot.lastReconcile ? `${formatWhen(panel.hubspot.lastReconcile.finishedAt)} · ${panel.hubspot.lastReconcile.result}` : "Not yet" },
+                { label: "Echo protection", value: "The app's own budget writes are marked and never come back as HubSpot changes" },
+              ]}
+            />
+            {panel.hubspot.level === "red" ? (
+              <Notice tone="critical" role="alert">{panel.hubspot.reason}</Notice>
+            ) : panel.hubspot.level === "amber" ? (
+              <Notice tone="warn">{panel.hubspot.reason}</Notice>
+            ) : null}
+          </div>
+        </Card>
+      </div>
+
+      <div className={styles.pair}>
+        <Card title="Checks" description="Green, amber or red by code. Amber: look soon. Red: act today.">
+          <ul className={styles.checks}>
+            {panel.checks.map((c) => (
+              <li key={c.id} className={styles.check}>
+                <StatusDot status={LEVEL_STATUS[c.level as HealthLevel]} />
+                <span className={styles.checkHead}><strong>{c.label}</strong>{c.value}</span>
+                <span className={styles.checkReason}>{c.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+
+        <Card title="Protections">
+          <div className={styles.protections}>
+            <DetailList
+              items={[
+                { label: "Test mode", value: testMode ? <Pill status="over">On</Pill> : <Pill status="neutral">Off</Pill> },
+                { label: "Paused flag", value: panel.state.paused ? <Pill status="critical">Paused</Pill> : "Checked on every request" },
+                { label: "AI daily cap", value: "US$0.50 in the app, US$1.50 on the OpenRouter key; calls stop when it's reached" },
+                { label: "Backups", value: "Supabase daily, kept 7 days; a weekly copy outside Vercel and Supabase; restore script" },
+                { label: "Switches back on", value: env.cutOffApprovers().join(", ") },
+              ]}
+            />
+            {can(user.role, "system.cutOff") && (
+              <div className={styles.cutOff}>
+                <h3 className={styles.sectionTitle}>Emergency cut-off</h3>
+                <p className={styles.muted}>Pauses the app, signs everyone out and disables the keys a program can. Only the approver can switch it back on.</p>
+                <CutOffDialog approvers={env.cutOffApprovers()} testMode={testMode} />
+              </div>
+            )}
+          </div>
+        </Card>
+      </div>
+
+      <Card title="Capacity" description="Usage against the limits register. Amber from 70% of a limit, red from 90%." padded={false}>
+        <Table>
+          <thead>
+            <tr><th>Vendor</th><th>Limit</th><th className={tableStyles.num}>Used</th><th className={tableStyles.num}>Limit</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            {panel.capacity.map((l) => (
+              <tr key={l.id}>
+                <td>{l.vendor}</td>
+                <td>{l.what}<SubText>{l.source}</SubText></td>
+                <td className={tableStyles.num}>{l.used === null ? "—" : `${l.used.toLocaleString("en-AU")} ${l.unit}`}</td>
+                <td className={tableStyles.num}>{l.limit === null ? "Not set" : `${l.limit.toLocaleString("en-AU")} ${l.unit}`}</td>
+                <td>{l.level ? <Pill status={LEVEL_STATUS[l.level]}>{l.percent}%</Pill> : <Pill status="neutral">No limit yet</Pill>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </Card>
+
+      <Card
+        title="Problem reports"
+        description={<>From Report a problem at the top of every page, and the Slack link ({env.appUrl()}/report?from=slack). Each goes to the alerts channel through the alert router.{testMode ? " Showing test-mode reports." : ""}</>}
+        padded={false}
+      >
+        {reports.length === 0 ? (
+          <EmptyState icon={<LifeBuoy size={22} />} title="No reports yet">Press Report a problem at the top of any page to try it.</EmptyState>
+        ) : (
+          <Table>
+            <thead>
+              <tr><th>Ref</th><th>When</th><th>Who</th><th>Page</th><th>What they said</th><th>Recent errors</th><th>Alert</th></tr>
+            </thead>
+            <tbody>
+              {reports.map((r) => (
+                <tr key={r.id}>
+                  <td className={styles.nowrap}>{r.ref}</td>
+                  <td className={styles.nowrap}>{formatWhen(r.createdAt)}<SubText>Version {r.version}</SubText></td>
+                  <td>{r.userName}</td>
+                  <td>{pageLabel(r)}</td>
+                  <td className={styles.quote}>&ldquo;{r.message}&rdquo;</td>
+                  <td>{r.recentErrors.length ? r.recentErrors.map((e) => e.message).join("; ") : "None"}</td>
+                  <td>{r.routerStatus === "posted" || r.routerStatus === "duplicate" ? <Pill status="on-track">Sent</Pill> : r.routerStatus === "held" ? <Pill status="over">Held by router</Pill> : <Pill status="over">Not sent</Pill>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
 
       <Card
         title={testMode ? "Test mode is on" : "Test mode is off"}
@@ -117,6 +263,24 @@ export default async function SystemHealthPage() {
       >
         {check ? (
           <>
+            <div className={styles.section}>
+              <h3 className={styles.sectionTitle}>Health checks: make something go wrong</h3>
+              <p className={styles.muted}>
+                Each runs the real code path on the test world and the lights above follow. Meta load goes stale runs the morning load with Meta unreachable. HubSpot sync fails makes the
+                fake HubSpot refuse the app&apos;s token and runs the check; it keeps failing until Back to normal, which also reports green test results for backups, the test suite and
+                Sentry usage (live, GitHub Actions reports those).
+              </p>
+              <TestModeButtons
+                actions={Object.entries(HEALTH_SCENARIOS).map(([scenario, label]) => ({
+                  label,
+                  url: "/api/test-mode/health",
+                  body: { scenario },
+                  icon: <HeartPulse size={14} />,
+                  variant: scenario === "normal" ? "primary" : "secondary",
+                  done: `${label}. See the lights above.`,
+                }))}
+              />
+            </div>
             <div className={styles.section}>
               <h3 className={styles.sectionTitle}>Seeded pilot data</h3>
               <div className={styles.seedLine}>

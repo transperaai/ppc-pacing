@@ -42,5 +42,21 @@ export const env = {
     windsor: process.env.WINDSOR_API_KEY || undefined,
     slack: process.env.SLACK_BOT_TOKEN || undefined,
     router: process.env.ALERT_ROUTER_SECRET || undefined,
+    // OpenRouter's management key: only the emergency cut-off uses it, to disable the app's AI key (A17).
+    openrouter: process.env.OPENROUTER_MANAGEMENT_KEY || undefined,
   }),
+  /** The hash of the app's own OpenRouter key (OpenRouter → Keys), so the cut-off can disable it. Unset until AI arrives (#20). */
+  openrouterKeyHash: () => process.env.OPENROUTER_KEY_HASH || undefined,
+  /**
+   * Who may switch the app back on after an emergency cut-off (the maintenance config's
+   * switch_back_on_approver). Emails, comma-separated. Default Joe Romeo.
+   */
+  cutOffApprovers: () => {
+    const emails = list(process.env.CUTOFF_APPROVER_EMAILS);
+    return emails.length ? emails : ["joe@aperitif.agency"];
+  },
+  /** The deployed version, shown in reports and sent to Sentry. */
+  version: () => (process.env.VERCEL_GIT_COMMIT_SHA ? process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7) : "local"),
+  /** Whether Sentry is set up and the Vercel schedule's secret is set (Protections light). */
+  sentryConfigured: () => Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN),
 };

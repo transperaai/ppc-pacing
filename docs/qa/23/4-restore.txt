@@ -1,0 +1,51 @@
+restored ad_metrics_daily: 6336
+restored alerts: 13
+restored app_users: 8
+restored budget_changes: 0
+restored budget_edits: 0
+restored budget_lines: 0
+restored change_log: 332
+restored channel_deals: 45
+restored channel_feeds: 23
+restored clients: 16
+restored extras: 0
+restored held_budget_changes: 0
+restored hubspot_budget_marks: 0
+restored kpi_clients: 6
+restored kpi_targets: 32
+restored linked_accounts: 35
+restored outbound_calls: 3009
+restored runs: 377
+restored settings: 2
+restored sign_in_log: 30
+restored slack_posts: 1
+restored test_clock: 1
+restored test_hubspot_objects: 33
+restored test_windsor_accounts: 0
+restored windsor_accounts: 40
+ok   ad_metrics_daily: backup 6336, restored 6336
+ok   alerts: backup 13, restored 13
+ok   app_users: backup 8, restored 8
+ok   budget_changes: backup 0, restored 0
+ok   budget_edits: backup 0, restored 0
+ok   budget_lines: backup 0, restored 0
+ok   change_log: backup 332, restored 332
+ok   channel_deals: backup 45, restored 45
+ok   channel_feeds: backup 23, restored 23
+ok   clients: backup 16, restored 16
+ok   extras: backup 0, restored 0
+ok   held_budget_changes: backup 0, restored 0
+ok   hubspot_budget_marks: backup 0, restored 0
+ok   kpi_clients: backup 6, restored 6
+ok   kpi_targets: backup 32, restored 32
+ok   linked_accounts: backup 35, restored 35
+ok   outbound_calls: backup 3009, restored 3009
+ok   runs: backup 377, restored 377
+ok   settings: backup 2, restored 2
+ok   sign_in_log: backup 30, restored 30
+ok   slack_posts: backup 1, restored 1
+ok   test_clock: backup 1, restored 1
+ok   test_hubspot_objects: backup 33, restored 33
+ok   test_windsor_accounts: backup 0, restored 0
+ok   windsor_accounts: backup 40, restored 40
+restored the 2026-12-17 03:05 UTC backup into restore_test: 25 tables, 10339 rows, every count matched.

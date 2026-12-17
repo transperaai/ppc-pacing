@@ -49,22 +49,31 @@ The field names already match Aperitif's HubSpot (`src/lib/hubspot/fields.ts`). 
 If a webhook is refused (Runs shows nothing, HubSpot's webhook log shows 401), the client secret in Vercel doesn't match the app's. The 15-minute check keeps the app right meanwhile.
 
 ## 4. Restore steps
-1. <Create a test environment>
-2. <Restore the latest database backup from ...>
-3. <Restore files from ...>
-4. <Rebuild the search index: one command>
-5. Compare counts with those recorded at backup time. Run the regression set.
-Retention: <days>. Outside copy location: <where>.
+Backups (A20, ticket #23): Supabase Pro takes a daily backup, kept 7 days. Every Sunday the Backups workflow in GitHub Actions copies every table outside Vercel and Supabase (a workflow artifact, kept 90 days), restores that copy into a test schema and checks every table's row count. A daily run checks the Supabase backup is under 30 hours old and the weekly copy under 8 days. Results show on System health → Checks → Backups. The workflow needs the repository secret `SUPABASE_ACCESS_TOKEN` (Supabase → Account → Access tokens); until it is set, its steps skip and the Backups light stays amber ("Not reported").
+
+To restore after data loss:
+1. Pick the backup: Supabase → Database → Backups (daily, last 7 days), or the newest "ppc-pacing-backup-…" artifact on the Backups workflow in GitHub Actions (weekly, last 90 days).
+2. Prove it first in a test environment: `SUPABASE_ACCESS_TOKEN=… SUPABASE_PROJECT_REF=trlerrzghbznesqnhthf node scripts/maintenance/restore.mjs --file <artifact>.json.gz --schema restore_test --keep`. It restores every table into the `restore_test` schema and compares each table's row count with the count recorded at backup time (exit code 1 if any differ). Look at the rows there.
+3. Restore for real: a daily backup from Supabase → Database → Backups → Restore (the whole database goes back to that day). From a weekly copy: cut off the app first (section 5), then copy the rows you need from `restore_test` into `public` table by table (`insert into public.<t> select * from restore_test.<t> on conflict do nothing`), then drop `restore_test`.
+4. No AI index to rebuild (the app keeps none).
+5. Run the regression set (`pnpm test`) and check System health is green.
+Retention: Supabase 7 days; weekly copies 90 days. Outside copy location: GitHub Actions artifacts on transperaai/ppc-pacing (moves with the repo at handover).
 
 ## 5. The cut-off
-- What it does: sets the paused flag, pauses hosting, signs everyone out, disables the build's keys.
-- How a person triggers it: <steps>.
-- How to switch the system back on (only the approver in `maintenance.config.yaml`): <steps>.
+- What it does (F-28, A17, AC-13; ticket #23): disables the keys a program can (the OpenRouter key, through OpenRouter's management API), tells the alerts channel through the alert router (a Critical CUT- alert), sets the paused flag, and signs everyone out (ends every Supabase session; sign-ins from before the cut-off no longer count). `src/proxy.ts` checks the flag on every request: pages go to `/paused`, every API call, schedule and webhook gets 503. Hosting stays up so the paused page and the switch-back-on button work; pause the Vercel project by hand only if the app itself is the threat.
+- How a person triggers it: an Admin opens System health → Protections → Cut off system, types CUT OFF and presses Cut off now. In test mode the keys are answered by fake responses, but the pause and the sign-out are real, for everyone on the shared database.
+- How to switch the system back on (only the approver, `CUTOFF_APPROVER_EMAILS` in Vercel, default joe@aperitif.agency, from `maintenance.config.yaml`): do the manual key steps in section 6 if a key may have leaked, sign in, and press Switch back on on the paused page. The OpenRouter key is enabled again by the app; everyone signs in again.
+- The watchdog (runaway AI spend) arrives with the AI features (#20).
 
 ## 6. Keys that need manual steps
-Keys a program cannot disable (from `maintenance/registers/keys.md`), with the manual steps for each:
+Keys a program cannot disable (from `maintenance/registers/keys.md`), with the manual steps for each. The paused page lists the same steps.
 | Key | Vendor | Manual steps to disable | Manual steps to replace |
 | --- | --- | --- | --- |
+| Windsor.ai API key | Windsor.ai | No API to disable it: Windsor.ai → Settings → API key → regenerate (the old key stops working) | Put the new key in Vercel `WINDSOR_API_KEY`, redeploy |
+| HubSpot app token | HubSpot | No API to revoke a private app token: HubSpot → Settings → Integrations → Private apps → PPC Pacing → Rotate token | Put the new token in Vercel `HUBSPOT_ACCESS_TOKEN`, redeploy |
+| Slack bot token | Slack | api.slack.com → Your apps → PPC Pacing → OAuth & Permissions → Revoke (or uninstall) | Reinstall the app, put the new token in Vercel `SLACK_BOT_TOKEN` |
+| Alert router secret | Cloudflare | Only if leaked: set a new `BUILD_SECRET_PPC_PACING` in Cloudflare | Same value as `ALERT_ROUTER_SECRET` in Vercel |
+| Supabase service key | Supabase | Supabase → Project settings → API → Roll the service role key | Put the new key in Vercel `SUPABASE_SERVICE_ROLE_KEY`, redeploy |
 
 ## 7. Known issues
 | Issue | Workaround | Brief or issue link |

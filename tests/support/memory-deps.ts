@@ -87,9 +87,10 @@ export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean
           windsorConnected: () => records.stores.testWindsor.list(),
           routerCalls: () => records.stores.outboundLog.list({ service: "router", testMode: true, limit: 200 }),
           now: () => records.stores.now().toISOString(),
+          faults: async () => (await records.stores.systemState.get()).testFaults,
         }),
       log: records.stores.outboundLog,
-      credentials: () => ({ hubspot: "test-hubspot-token", windsor: "test-windsor-key", slack: "test-slack-token", router: "test-router-secret" }),
+      credentials: () => ({ hubspot: "test-hubspot-token", windsor: "test-windsor-key", slack: "test-slack-token", router: "test-router-secret", openrouter: "test-openrouter-management-key" }),
     }),
   };
 
