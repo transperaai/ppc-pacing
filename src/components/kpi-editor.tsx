@@ -156,7 +156,7 @@ export function KpiEditor({ client, open, onOpenChange, canEdit, startOn }: { cl
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      size="wide"
+      size="large"
       title={`KPI targets: ${client.name}`}
       description="Pick each channel's main KPI and set its targets. A blank target means the KPI is compared with its own last 4 weeks."
       footer={

@@ -2,7 +2,7 @@
 .bar { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
 .bar > nav { flex: 1; }
 .toolbar { margin-top: var(--space-4); }
-.select { width: 200px; }
+.select { width: 172px; }
 .row { cursor: pointer; }
 .row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .dot { width: 1%; padding-right: 0; }

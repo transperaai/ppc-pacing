@@ -341,13 +341,27 @@ export function DesignKit() {
             footer={<><DialogClose asChild><Button>Cancel</Button></DialogClose><Button variant="danger" onClick={() => { setDialog(false); toast("Sam Lee deactivated"); }}>Deactivate</Button></>}
           />
           <Dialog
-            open={wide}
-            onOpenChange={setWide}
             size="wide"
             trigger={<Button>Open wide dialog</Button>}
+            title="Mark PA-1030 known"
+            description="A short form: wider, with room between the fields."
+            footer={<><DialogClose asChild><Button variant="ghost">Cancel</Button></DialogClose><DialogClose asChild><Button variant="primary">Mark known</Button></DialogClose></>}
+          >
+            <Field label="Why it's known" hint="Shown on the alert with your name.">
+              {(fid, d) => <Textarea id={fid} aria-describedby={d} rows={3} placeholder="Client approved a push week" />}
+            </Field>
+            <Field label="Remind me again in" hint="If it's still there then, it comes back to Open and the AM is reminded.">
+              {() => <Segmented label="Remind me again in" items={[{ label: "1 day", current: true }, { label: "3 days", current: false }, { label: "7 days", current: false }]} />}
+            </Field>
+          </Dialog>
+          <Dialog
+            open={wide}
+            onOpenChange={setWide}
+            size="large"
+            trigger={<Button>Open large dialog</Button>}
             title="KPI targets: Leaselab (sample)"
-            description="Wide (760px) is for an editing task with a table of rows, such as KPI targets. Confirmations stay at the default width."
-            footer={<><DialogClose asChild><Button>Cancel</Button></DialogClose><Button variant="primary" onClick={() => setWide(false)}>Save</Button></>}
+            description="Large (760px) is for editing a table of rows, such as KPI targets."
+            footer={<><DialogClose asChild><Button variant="ghost">Cancel</Button></DialogClose><Button variant="primary" onClick={() => setWide(false)}>Save</Button></>}
           />
         </div>
         <p className={styles.note}>A detail list shows one record&apos;s fields, such as a change in the change log.</p>

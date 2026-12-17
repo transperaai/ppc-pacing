@@ -6,6 +6,7 @@ import { LinePill } from "@/components/client-bits";
 import { agencyToday, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, type ChannelDeal, type Client } from "@/lib/clients";
 import { formatWhen } from "@/lib/format";
+import { ALERT_TYPES, alertTypeName } from "@/lib/alerts";
 import { addDays, budgetBasis, feedLabel, hubspotPacingLine } from "@/lib/windsor-load";
 import { dailySuggestion, forecastReading } from "@/lib/pacing";
 import type { BudgetChange, Deps } from "@/server/deps";
@@ -13,6 +14,8 @@ import type { ClientPacing } from "@/server/pacing";
 import type { KpiChipView } from "@/lib/kpi-view";
 import { loadToday } from "@/server/windsor/daily-load";
 import styles from "./client.module.css";
+
+const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
 
 /** "$7.6k" / "$940". */
 const k = (n: number) => (Math.abs(n) >= 1000 ? `$${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k` : `$${Math.round(n).toLocaleString("en-AU")}`);
@@ -46,13 +49,23 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
   const trendable = (pacing?.channels ?? []).filter((x) => x.pace.pacing && x.pace.pacing.points.some((pt) => pt.spent !== null));
   const trendDeal = trendable.find((x) => x.deal.id === trend) ?? (pacing?.overall.worst ? trendable.find((x) => x.deal.channel === pacing.overall.worst!.channel) : undefined) ?? trendable[0];
 
+  const critical = alerts.filter((a) => a.severity === "critical").length;
+  const names = [...alerts].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]).map((a) => (a.type in ALERT_TYPES ? `${alertTypeName(a.type)}${a.channel ? ` on ${CHANNEL_LABELS[a.channel as keyof typeof CHANNEL_LABELS] ?? a.channel}` : ""}` : a.title));
+  const alertSummary = names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ");
+
   return (
     <>
-      {alerts.filter((a) => a.type === "no_data").map((a) => (
-        <Notice key={a.ref} tone="critical" role="alert">
-          <strong>{a.ref} · {a.title}</strong> · opened {formatWhen(a.openedAt)}{a.accountManager ? ` · ${a.accountManager} tagged` : ""}. {a.detail}
+      {/* One line for all of the client's open alerts; the alerts themselves live on Activity (Austin's QA, 17 Dec: a stack of banners here was overwhelming). */}
+      {alerts.length > 0 && (
+        <Notice tone={alerts.some((a) => a.severity === "critical" || a.type === "no_data") ? "critical" : "info"} role="status">
+          <strong>
+            {alerts.length} open alert{alerts.length === 1 ? "" : "s"}
+            {critical > 0 ? `, ${critical} critical` : ""}
+          </strong>
+          : {alertSummary}.{" "}
+          <Link href={`/clients/${client.id}?tab=activity`}>See them on Activity</Link>
         </Notice>
-      ))}
+      )}
 
       <section className={styles.section}>
         <header className={styles.sectionHead}>

@@ -34,17 +34,20 @@ export const MenuLabel = ({ children }: { children: ReactNode }) => <DropdownMen
 export const MenuSeparator = () => <DropdownMenu.Separator className={styles.menuSep} />;
 
 /* ---------- Dialog ---------- */
-type DialogProps = { open?: boolean; onOpenChange?: (open: boolean) => void; trigger?: ReactNode; title: string; description?: ReactNode; children?: ReactNode; footer?: ReactNode; size?: "default" | "wide" };
+type DialogProps = { open?: boolean; onOpenChange?: (open: boolean) => void; trigger?: ReactNode; title: string; description?: ReactNode; children?: ReactNode; footer?: ReactNode; size?: "md" | "wide" | "large" };
 
-/** A focused task or a confirmation. Title says what it's for; the footer has Cancel and one primary action.
- *  size "wide" (760px) is for an editing task with a table of rows, such as KPI targets; confirmations stay default (480px). */
-export function Dialog({ open, onOpenChange, trigger, title, description, children, footer, size = "default" }: DialogProps) {
+/**
+ * A focused task or a confirmation. Title says what it's for; the footer has Cancel and one primary action.
+ * `size="wide"` is for a short form (two or more fields): wider, roomier, with space between the fields.
+ * `size="large"` is the same at 760px, for editing a table of rows (KPI targets).
+ */
+export function Dialog({ open, onOpenChange, trigger, title, description, children, footer, size = "md" }: DialogProps) {
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       {trigger && <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>}
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={styles.scrim} />
-        <RadixDialog.Content className={cx(styles.dialog, size === "wide" && styles.dialogWide)} {...(description ? {} : { "aria-describedby": undefined })}>
+        <RadixDialog.Content className={cx(styles.dialog, (size === "wide" || size === "large") && styles.dialogWide, size === "large" && styles.dialogLarge)} {...(description ? {} : { "aria-describedby": undefined })}>
           <RadixDialog.Title className={styles.dialogTitle}>{title}</RadixDialog.Title>
           {description && <RadixDialog.Description className={styles.dialogText}>{description}</RadixDialog.Description>}
           {children && <div className={styles.dialogBody}>{children}</div>}
