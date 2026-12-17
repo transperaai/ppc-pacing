@@ -23,6 +23,7 @@ import {
   budgetEditStore,
   extraStore,
   testClockStore,
+  slackPostStore,
   windsorAccountStore,
   kpiStore,
   systemStateStore,
@@ -209,6 +210,7 @@ export async function supabaseDeps(o: { readCache?: boolean } = {}): Promise<Dep
     databaseSize: () => databaseSize(db),
     extras: extraStore(db, testMode),
     testClock: testClockStore(db),
+    slackPosts: slackPostStore(db, testMode),
   };
 }
 

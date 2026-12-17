@@ -3,6 +3,7 @@ import { pacingCommand, ROUTER_SEVERITY, routerTitle, type RouterAlert } from "@
 import { CHANNEL_LABELS, type Channel, type Client } from "@/lib/clients";
 import { env } from "@/lib/env";
 import { router } from "../connectors";
+import { slackMention } from "@/lib/slack-summary";
 import type { Alert, Deps } from "../deps";
 
 // The No data alert (F-14, AC-03). One per client channel while its data is missing:
@@ -20,16 +21,6 @@ export async function mentionTarget(deps: Deps, am: string | null): Promise<stri
   if (!am) return [];
   const user = (await deps.users.list()).find((u) => u.name?.toLowerCase() === am.toLowerCase() && u.slackUserId);
   return [user?.slackUserId ?? am];
-}
-
-/** A Slack user id or a name as message text: <@id> for an id, otherwise @name. */
-export const slackMention = (target: string) => (/^[UW][A-Z0-9]{2,}$/.test(target) ? `<@${target}>` : `@${target}`);
-
-/** The AM's Slack mention as text, for messages posted straight to Slack (budget alerts, ticket #14): <@id> if Team has it, otherwise @name. */
-export async function mention(deps: Deps, am: string | null): Promise<string> {
-  if (!am) return "No AM set";
-  const [m] = await mentionTarget(deps, am);
-  return slackMention(m ?? am);
 }
 
 const clientLink = (clientId: string, ref: string) => `${env.appUrl()}/clients/${clientId}?tab=alerts&alert=${ref}#alert-${ref}`;
@@ -106,6 +97,13 @@ export async function postImmediateAlert(deps: Deps, a: { alert: Alert; client: 
     `${a.typeName} alert ${a.alert.ref} to the alert router`,
     a.actorId,
   );
+}
+
+/** The AM's Slack mention as text, for messages posted straight to Slack (budget alerts, ticket #14): <@id> if Team has it, otherwise @name. */
+export async function mention(deps: Deps, am: string | null): Promise<string> {
+  if (!am) return "No AM set";
+  const [m] = await mentionTarget(deps, am);
+  return slackMention(m ?? am);
 }
 
 /** Who to tag when escalating (Team: active users marked as escalation contacts): Slack ids, or names. */

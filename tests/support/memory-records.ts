@@ -40,6 +40,8 @@ import type {
   Extra,
   ExtraStore,
   TestClockStore,
+  SlackPost,
+  SlackPostStore,
   LinkLogLine,
   Actor,
   KpiStore,
@@ -907,6 +909,33 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     },
   };
 
+  const slackPostRows: (SlackPost & { testMode: boolean })[] = [];
+  const slackPosts: SlackPostStore = {
+    claim: async (q) => {
+      const t = await testMode();
+      if (slackPostRows.some((r) => r.kind === q.kind && r.day === q.day && r.testMode === t)) return false;
+      slackPostRows.push({ kind: q.kind, day: q.day, testMode: t, channel: q.channel, ts: null, claimedAt: clock.now.toISOString(), postedAt: null });
+      return true;
+    },
+    posted: async (q) => {
+      const t = await testMode();
+      const r = slackPostRows.find((x) => x.kind === q.kind && x.day === q.day && x.testMode === t);
+      if (r) Object.assign(r, { ts: q.ts, postedAt: clock.now.toISOString() });
+    },
+    release: async (q) => {
+      const t = await testMode();
+      const i = slackPostRows.findIndex((x) => x.kind === q.kind && x.day === q.day && x.testMode === t && !x.postedAt);
+      if (i >= 0) slackPostRows.splice(i, 1);
+    },
+    last: async (kind) => {
+      const t = await testMode();
+      return [...slackPostRows].filter((r) => r.kind === kind && r.testMode === t && r.postedAt).sort((a, b) => b.postedAt!.localeCompare(a.postedAt!))[0] ?? null;
+    },
+    clearTest: async () => {
+      for (let i = slackPostRows.length - 1; i >= 0; i--) if (slackPostRows[i].testMode) slackPostRows.splice(i, 1);
+    },
+  };
+
   const reporter: ErrorReporter = { report: (error, ctx) => void errors.push({ error, ctx }) };
 
   return {
@@ -939,7 +968,9 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       databaseSize: async () => dbSize.bytes,
       extras,
       testClock,
+      slackPosts,
     },
+    slackPostRows,
     state,
     sessionsEnded,
     reports,

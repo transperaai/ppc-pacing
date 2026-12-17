@@ -1,30 +1,23 @@
 import { z } from "zod";
-import { agencyToday, clientView, lineState } from "@/lib/client-state";
-import { accountLabel, nothingToPace, unmappedAccounts } from "@/lib/linking";
-import { CHANNEL_LABELS } from "@/lib/clients";
 import { seedPortal } from "@/lib/test-mode/fake-hubspot";
 import { seedLinks, seedRows } from "@/lib/test-mode/seed";
 import { SEED_KPIS } from "@/lib/test-mode/seed-kpis";
 import { WINDSOR_CONNECTORS } from "@/lib/windsor";
-import { feedLabel } from "@/lib/windsor-load";
-import { flightStatusSuffix, runningOn } from "@/lib/flights";
-import { hubspot, slack } from "../connectors";
+import { hubspot } from "../connectors";
 import type { AppUser, Deps } from "../deps";
 import { guarded, jsonResponse } from "../guard";
 import { recordRun } from "../runs/record-run";
 import { windsorTestLoad } from "../runs/test-load";
 import { checkWindsorAccounts } from "../windsor/accounts";
-import { loadToday } from "../windsor/daily-load";
-import { winnersForThread, winnersScan } from "../winners";
-import { scanWindow } from "@/lib/winners";
-import { summaryFlights } from "../flights";
+import { postDailySummary } from "../slack-summary";
+import { dayLabel } from "@/lib/slack-summary";
 
 // Test mode (F-29, maintenance kit A8): load or reset the seed, try the calls that
 // would leave the app, and replay any logged call. All Admin only, all refused unless
 // test mode is on, so none of them can touch a real system.
 
 export const SEED_JOB = "Load test seed";
-export const SLACK_TEST_CHANNEL = "#ppc-pacing";
+export { SLACK_TEST_CHANNEL } from "../slack-summary";
 
 const NOT_ON = "Switch test mode on first.";
 
@@ -34,6 +27,8 @@ export async function loadSeed(deps: Deps, userId: string | null, o: { without?:
   return recordRun(deps, { name: SEED_JOB, expectsRecords: true, isTest: true, userId }, async () => {
     // Ticket #16: back to the seed's today (15 Dec) after any time travel.
     await deps.testClock.set(null);
+    // Ticket #12: test summaries posted before the reset are forgotten, so the day can be sent again.
+    await deps.slackPosts.clearTest();
     // The fake HubSpot portal starts as the seed too, so the app and "HubSpot" agree.
     await deps.testPortal.replace(seedPortal(o.without));
     const n = await deps.testSeed.load(rows);
@@ -72,81 +67,8 @@ export const resetSeed = guarded("jobs.runTest", async (_req, { user, deps }) =>
   return jsonResponse(await loadSeed(deps, user.id), 201);
 });
 
-const money = (n: number) => `$${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`;
-
-export type Summary = {
-  main: string;
-  /** One thread per AM, listing only their live clients (F-05: a new AM gets the client from the next summary). */
-  threads: { am: string; text: string }[];
-  /** "Removed in HubSpot" lines listed in this summary; each is listed once. */
-  removals: { clientIds: string[]; dealIds: string[] };
-  /** Ended Extras listed in this summary (ticket #16); each is listed once. */
-  extrasEnded: string[];
-};
-
-/** The practice 9:00 summary. Ticket #12 posts the real one with pacing figures; the grouping and the removed list are the same. */
-export async function buildSummary(deps: Deps, today = agencyToday()): Promise<Summary> {
-  const [clients, deals, feeds, links, accounts] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.feeds.list(), deps.linkedAccounts.list(), deps.windsorAccounts.list()]);
-  const linked = new Set(links.map((l) => l.dealId));
-  const now = deps.now();
-  // Ticket #5: a channel whose figures are out of date (or need a currency fix) says so.
-  const feedFlag = (clientId: string, channel: string) => {
-    const label = feedLabel(feeds.find((f) => f.clientId === clientId && f.channel === channel), now);
-    return label.outOfDate || label.label === "Needs setup: currency" ? ` (${label.label.toLowerCase()})` : "";
-  };
-  const views = clients.map((c) => ({ c, v: clientView(c, deals, today, linked) }));
-  // Ticket #16: Extras ended since the last summary, Budget missing, and the Extra running on each channel.
-  const flights = await summaryFlights(deps);
-  const running = (dealId: string) => runningOn(flights.extras.filter((x) => x.dealId === dealId), flights.today);
-  const live = views.filter((x) => x.v.active);
-
-  const removedClients = clients.filter((c) => c.removedInHubspotAt && !c.removalReportedAt);
-  const removedDeals = deals.filter((d) => d.removedInHubspotAt && !d.removalReportedAt && !removedClients.some((c) => c.id === d.clientId));
-  const nameOf = (id: string) => clients.find((c) => c.id === id)?.name ?? "";
-  const removedLines = [
-    ...removedClients.map((c) => c.name),
-    ...removedDeals.map((d) => (d.channel ? `${nameOf(d.clientId)} ${CHANNEL_LABELS[d.channel]}` : d.dealName)),
-  ];
-  const needsSetup = live.flatMap((x) => x.v.liveLines.filter((d) => !d.channel).map((d) => d.dealName));
-  // Ticket #8: listed in every summary until linked or ignored (F-02), and deals with a budget and no account (F-03).
-  const unmapped = unmappedAccounts(accounts, links, deps.now()).map((a) => `${a.accountName} (${accountLabel(a)})`);
-  const noAccount = nothingToPace(clients, deals, linked, today).map(({ client, deal }) => `${client.name} ${CHANNEL_LABELS[deal.channel!]} ${money(deal.monthlyBudget ?? 0)}`);
-
-  const main = [
-    `Daily pacing summary: ${live.length} active client${live.length === 1 ? "" : "s"}${views.length > live.length ? `, ${views.length - live.length} not active` : ""}. Each AM's clients are in the thread below.`,
-    ...(removedLines.length ? [`Removed in HubSpot: ${removedLines.join(", ")}`] : []),
-    ...(needsSetup.length ? [`Needs setup in HubSpot (not paced): ${needsSetup.join(", ")}`] : []),
-    ...(unmapped.length ? [`Unmapped Windsor accounts (spend not paced, link or ignore on Clients & accounts > Ad accounts): ${unmapped.join(", ")}`] : []),
-    ...(noAccount.length ? [`Budget but nothing to pace (no Windsor account linked): ${noAccount.join(", ")}`] : []),
-    ...(flights.ended.length ? [`Extras ended: ${flights.ended.map((e) => e.text).join("; ")}`] : []),
-    ...(flights.missing.length ? [`Budget missing (spent last month, no budget this month): ${flights.missing.join(", ")}`] : []),
-    "Pacing figures arrive with the pacing board.",
-  ].join("\n");
-
-  const byAm = new Map<string, string[]>();
-  for (const { c, v } of live) {
-    const am = c.accountManager ?? "No AM";
-    const ch = v.liveLines
-      .filter((d) => d.channel)
-      .map((d) => `${CHANNEL_LABELS[d.channel!]} ${money(d.monthlyBudget ?? 0)}${lineState(c, d, { today, hasLinkedAccount: linked.has(d.id) }).nothingToPace ? " (budget but nothing to pace)" : feedFlag(c.id, d.channel!)}${d.ppcStatus === "paused" || v.status === "paused" ? " (paused, no alerts)" : ""}${flightStatusSuffix(running(d.id))}`)
-      .join(", ");
-    const ended = flights.ended.filter((e) => e.clientId === c.id).map((e) => `   ${e.text}`);
-    byAm.set(am, [...(byAm.get(am) ?? []), [`• ${c.name} (AM ${am}): ${money(c.totalBudget ?? 0)}/month. ${ch}${v.muted ? " Muted." : ""}`, ...ended].join("\n")]);
-  }
-  // Ticket #18 (F-19): on Mondays, each AM's thread ends with their clients' winners.
-  const scan = scanWindow(today).scanDate === today ? await winnersScan(deps, { today }) : null;
-  const threads = [...byAm.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([am, lines]) => ({ am, text: [`${am}: your clients (${lines.length})`, ...lines, ...(scan ? winnersForThread(scan, am) : [])].join("\n") }));
-
-  return { main, threads, removals: { clientIds: removedClients.map((c) => c.id), dealIds: removedDeals.map((d) => d.id) }, extrasEnded: flights.ended.map((e) => e.id) };
-}
-
-/** The whole summary as one text (main message, then each thread). */
-export async function summaryText(deps: Deps): Promise<string> {
-  const s = await buildSummary(deps);
-  return [s.main, ...s.threads.map((t) => t.text)].join("\n\n");
-}
+// Ticket #12: the real 9:00 summary replaced the practice one; these names stay for the older tests.
+export { buildSummary, summaryText, type Summary } from "../slack-summary";
 
 async function tryBudgetSave(deps: Deps, user: AppUser) {
   const [clients, deals] = await Promise.all([deps.clients.list(), deps.deals.list()]);
@@ -161,26 +83,15 @@ async function tryBudgetSave(deps: Deps, user: AppUser) {
   return jsonResponse(res.call, 201);
 }
 
-async function trySlackSummary(deps: Deps, user: AppUser, o: { monday?: boolean } = {}) {
-  // "Monday's summary": as if today were this week's scan Monday, so its threads carry the winners (ticket #18).
-  const s = await buildSummary(deps, o.monday ? scanWindow(await loadToday(deps)).scanDate : agencyToday());
-  const res = await slack.postMessage(deps.outbound, { channel: SLACK_TEST_CHANNEL, text: s.main, purpose: "Daily summary to Slack" }, { actorId: user.id });
-  const ts = (res.body as { ts?: string }).ts;
-  for (const t of s.threads) {
-    await slack.postMessage(
-      deps.outbound,
-      { channel: SLACK_TEST_CHANNEL, text: t.text, threadTs: ts, purpose: `Daily summary: ${t.am}'s thread` },
-      { actorId: user.id },
-    );
-  }
-  // Each "Removed in HubSpot" line is listed once.
-  if (s.removals.clientIds.length || s.removals.dealIds.length) await deps.hubspotSync.markRemovalsReported({ ...s.removals, at: new Date().toISOString() });
-  // Each "Extra ended" line is listed once too (ticket #16).
-  await deps.extras.markReported(s.extrasEnded, new Date().toISOString());
-  return jsonResponse(res.call, 201);
+/** The 9:00 summary for test mode's today, guarded by its date key like the real one. */
+async function trySlackSummary(deps: Deps, user: AppUser) {
+  const out = await postDailySummary(deps, { actorId: user.id });
+  if (out.posted) return jsonResponse({ ...out, message: `The summary for ${dayLabel(out.day)} posted, with ${out.threads} AM thread${out.threads === 1 ? "" : "s"}. See the Slack test log.` }, 201);
+  // Not posting at the weekend, or twice for one day, is the rule working: say so, not an error.
+  return out.why === "failed" ? jsonResponse({ ...out, error: out.message }, 502) : jsonResponse(out, 200);
 }
 
-const tryBody = z.object({ action: z.enum(["budget_save", "slack_summary", "slack_summary_monday", "windsor_load"]) }).strict();
+const tryBody = z.object({ action: z.enum(["budget_save", "slack_summary", "windsor_load"]) }).strict();
 
 /** Scenario 2: run a budget save, a Slack summary or a Windsor load, and see that only fake responses come back. */
 export const tryOutbound = guarded("jobs.runTest", async (req, { user, deps }) => {
@@ -192,8 +103,6 @@ export const tryOutbound = guarded("jobs.runTest", async (req, { user, deps }) =
       return tryBudgetSave(deps, user);
     case "slack_summary":
       return trySlackSummary(deps, user);
-    case "slack_summary_monday":
-      return trySlackSummary(deps, user, { monday: true });
     case "windsor_load":
       return jsonResponse(await windsorTestLoad(deps, { response: "normal", userId: user.id }), 201);
   }

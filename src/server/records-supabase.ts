@@ -36,6 +36,7 @@ import type {
   Extra,
   ExtraStore,
   TestClockStore,
+  SlackPostStore,
   WindsorAccountStore,
   LinkLogLine,
   KpiStore,
@@ -1427,6 +1428,31 @@ export function budgetEditStore(db: SupabaseClient, testMode: () => Promise<bool
       if (o.whileWaiting) q = q.eq("status", "waiting");
       const rows = (check(await q.select("*")) ?? []) as HeldRow[];
       return rows[0] ? toHeld(rows[0]) : null;
+    },
+  };
+}
+
+export function slackPostStore(db: SupabaseClient, testMode: () => Promise<boolean>): SlackPostStore {
+  type Row = { kind: "summary"; day: string; is_test: boolean; channel: string | null; ts: string | null; claimed_at: string; posted_at: string | null };
+  return {
+    claim: async (q) => {
+      const rows = check(
+        await db.from("slack_posts").upsert({ kind: q.kind, day: q.day, is_test: await testMode(), channel: q.channel }, { onConflict: "kind,day,is_test", ignoreDuplicates: true }).select("id"),
+      );
+      return (rows ?? []).length > 0;
+    },
+    posted: async (q) => {
+      check(await db.from("slack_posts").update({ ts: q.ts, posted_at: new Date().toISOString() }).eq("kind", q.kind).eq("day", q.day).eq("is_test", await testMode()));
+    },
+    release: async (q) => {
+      check(await db.from("slack_posts").delete().eq("kind", q.kind).eq("day", q.day).eq("is_test", await testMode()).is("posted_at", null));
+    },
+    last: async (kind) => {
+      const r = check(await db.from("slack_posts").select("*").eq("kind", kind).eq("is_test", await testMode()).not("posted_at", "is", null).order("posted_at", { ascending: false }).limit(1).maybeSingle<Row>());
+      return r ? { kind: r.kind, day: r.day, testMode: r.is_test, channel: r.channel, ts: r.ts, claimedAt: r.claimed_at, postedAt: r.posted_at } : null;
+    },
+    clearTest: async () => {
+      check(await db.from("slack_posts").delete().eq("is_test", true));
     },
   };
 }
