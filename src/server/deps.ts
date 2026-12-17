@@ -296,6 +296,13 @@ export type Alert = {
   knownAt: string | null;
   knownBy: string | null;
   knownNote: string | null;
+  /** The agency day a Known alert comes back to Open and the AM is reminded (Mark known asks: 1, 3 or 7 days). */
+  remindOn: string | null;
+  /** How many times it has come back after being marked known. From the 2nd, escalation contacts are tagged too. */
+  reminders: number;
+  lastRemindedAt: string | null;
+  /** When the escalation contacts were first tagged. */
+  escalatedAt: string | null;
   closedAt: string | null;
   closedReason: string | null;
   /** Who resolved it; null when a load closed it because the issue cleared. */
@@ -324,8 +331,10 @@ export interface AlertStore {
   close(q: { clientId: string; channel: string | null; type: string; reason: string }): Promise<Alert | null>;
   /** Close one alert that isn't closed yet. `by` is the person who resolved it; null when a load closed it. */
   closeById(id: number, q: { reason: string; by: string | null }): Promise<Alert | null>;
-  /** Mark an open alert Known with a note: it stays open but stops repeating. Null if it isn't open. */
-  markKnown(id: number, q: { note: string; by: string }): Promise<Alert | null>;
+  /** Mark an open alert Known with a note until `remindOn` (an agency day). Null if it isn't open. */
+  markKnown(id: number, q: { note: string; by: string; remindOn: string }): Promise<Alert | null>;
+  /** Bring a Known alert back to Open as a reminder: counts the reminder, and records the first escalation. Null if it isn't Known. */
+  remind(id: number, q: { escalated: boolean }): Promise<Alert | null>;
   get(id: number): Promise<Alert | null>;
   /** The current world's alerts, newest first. `status` may be one status or several. */
   list(filter?: { status?: AlertStatus | AlertStatus[]; clientId?: string }): Promise<Alert[]>;

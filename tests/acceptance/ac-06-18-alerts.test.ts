@@ -3,7 +3,7 @@
 // with fake Windsor, the test HubSpot portal), then the AC-06 cases just inside and just
 // outside each alert's range run on the engine's plain functions.
 import { describe, expect, it } from "vitest";
-import { ALERT_TYPES, channelAlerts, repeatsEachMorning, type ChannelAlertInput } from "@/lib/alerts";
+import { ALERT_TYPES, channelAlerts, isMineAlert, repeatsEachMorning, type ChannelAlertInput } from "@/lib/alerts";
 import { DEFAULT_THRESHOLDS } from "@/lib/pacing";
 import { channelPace } from "@/lib/pacing-view";
 import { SEED } from "@/lib/test-mode/seed";
@@ -75,7 +75,7 @@ describe("Story 1 · one alert per real problem, kept until it's fixed, quiet on
     expect(repeatsEachMorning(a)).toBe(true);
 
     deps.signInAs(shrishti);
-    const res = await markAlertKnown(post("/api/alerts/known", { id: a.id, note: "Client approved a push week" }), deps);
+    const res = await markAlertKnown(post("/api/alerts/known", { id: a.id, note: "Client approved a push week", days: 3 }), deps);
     expect(res.status).toBe(200);
     const known = (await deps.alerts.get(a.id))!;
     expect(known.status).toBe("known");
@@ -115,7 +115,7 @@ describe("Story 1 · one alert per real problem, kept until it's fixed, quiet on
     await scenario(deps, "3200");
     const [a] = await alertsFor(deps, "Aussie Buckets", "google_ads");
     deps.signInAs(shrishti);
-    await markAlertKnown(post("/api/alerts/known", { id: a.id, note: "Push week" }), deps);
+    await markAlertKnown(post("/api/alerts/known", { id: a.id, note: "Push week", days: 1 }), deps);
     deps.signInAs(joe);
     await scenario(deps, "2650");
     expect((await deps.alerts.get(a.id))!.status).toBe("closed");
@@ -245,13 +245,96 @@ describe("AC-06 · every seeded alert case opens exactly one alert with the righ
     await scenario(deps, "3200");
     const [a] = await alertsFor(deps, "Aussie Buckets", "google_ads");
     deps.signInAs(viewer);
-    expect((await markAlertKnown(post("/api/alerts/known", { id: a.id, note: "x" }), deps)).status).toBe(403);
+    expect((await markAlertKnown(post("/api/alerts/known", { id: a.id, note: "x", days: 1 }), deps)).status).toBe(403);
     expect((await resolveAlert(post("/api/alerts/resolve", { id: a.id }), deps)).status).toBe(403);
     deps.signInAs(shrishti);
-    const res = await markAlertKnown(post("/api/alerts/known", { id: a.id, note: "   " }), deps);
+    const res = await markAlertKnown(post("/api/alerts/known", { id: a.id, note: "   ", days: 1 }), deps);
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error).toBe("Add a note: why it's known.");
+    const noDays = await markAlertKnown(post("/api/alerts/known", { id: a.id, note: "Push week", days: 2 }), deps);
+    expect(noDays.status).toBe(400);
+    expect(((await noDays.json()) as { error: string }).error).toBe("Choose when to remind you again.");
     expect((await deps.alerts.get(a.id))!.status).toBe("open");
+  });
+});
+
+describe("Known never silences an alert for good (Austin's QA of PR 44, 17 Dec)", () => {
+  const nextDays = (deps: World, n: number) => {
+    deps.records.clock.now = new Date(deps.now().getTime() + n * 86_400_000);
+  };
+
+  it("Known with 'remind me in 1 day': quiet until that day, then back to Open and the AM is reminded; the 2nd reminder tags the escalation contacts too", async () => {
+    const { deps, joe, shrishti } = await world();
+    await deps.users.update(joe.id, { isEscalationContact: true, slackUserId: "U0JOE" });
+    await scenario(deps, "3200");
+    const [a] = await alertsFor(deps, "Aussie Buckets", "google_ads");
+
+    deps.signInAs(shrishti);
+    expect((await markAlertKnown(post("/api/alerts/known", { id: a.id, note: "Client approved a push week", days: 1 }), deps)).status).toBe(200);
+    const known = (await deps.alerts.get(a.id))!;
+    expect(known.status).toBe("known");
+    expect(known.remindOn).toBe("2026-12-16");
+
+    // Same day, still overspending: stays Known and quiet.
+    deps.signInAs(joe);
+    await scenario(deps, "3200");
+    expect((await deps.alerts.get(a.id))!.status).toBe("known");
+    expect(await slackPosts(deps, a.ref)).toHaveLength(1);
+
+    // The next day, still there: back to Open, 1st reminder to the AM only.
+    nextDays(deps, 1);
+    await scenario(deps, "3200");
+    const first = (await deps.alerts.get(a.id))!;
+    expect(first).toMatchObject({ status: "open", reminders: 1, escalatedAt: null, remindOn: null });
+    expect(first.knownNote).toBe("Client approved a push week");
+    expect(repeatsEachMorning(first)).toBe(true);
+    let posts = await slackPosts(deps, a.ref);
+    expect(posts).toHaveLength(2);
+    const texts = (ps: typeof posts) => ps.map((x) => (x.requestBody as { text: string }).text);
+    let text = texts(posts).find((t) => t.includes("reminder"))!;
+    expect(text).toContain("1st reminder: Critical overspend");
+    expect(text).toContain("@Shrishti");
+    expect(text).toContain("Marked known by Shrishti");
+    expect(text).not.toContain("<@U0JOE>");
+    // Still one alert for the problem: the reminder is the same alert, not a new one.
+    expect((await alertsFor(deps, "Aussie Buckets", "google_ads")).filter((x) => x.status !== "closed")).toHaveLength(1);
+
+    // Known again for 3 days; on day 3 it's still there: 2nd reminder, escalated.
+    deps.signInAs(shrishti);
+    expect((await markAlertKnown(post("/api/alerts/known", { id: a.id, note: "Waiting on the client", days: 3 }), deps)).status).toBe(200);
+    deps.signInAs(joe);
+    nextDays(deps, 2);
+    await scenario(deps, "3200");
+    expect((await deps.alerts.get(a.id))!.status).toBe("known");
+    nextDays(deps, 1);
+    await scenario(deps, "3200");
+    const second = (await deps.alerts.get(a.id))!;
+    expect(second).toMatchObject({ status: "open", reminders: 2 });
+    expect(second.escalatedAt).toBeTruthy();
+    posts = await slackPosts(deps, a.ref);
+    expect(posts).toHaveLength(3);
+    text = texts(posts).find((t) => t.includes("2nd reminder"))!;
+    expect(text).toContain("2nd reminder");
+    expect(text).toContain("@Shrishti");
+    expect(text).toContain("Escalated to <@U0JOE>");
+
+    // It's on the escalation contact's own list (Mine) as well as the AM's.
+    expect(isMineAlert(second, { name: "Joe", isEscalationContact: true })).toBe(true);
+    expect(isMineAlert(second, { name: "Shrishti", isEscalationContact: false })).toBe(true);
+    expect(isMineAlert(first, { name: "Joe", isEscalationContact: true })).toBe(false);
+  });
+
+  it("a Known alert that's fixed before its reminder day closes on that load and no reminder is sent", async () => {
+    const { deps, joe, shrishti } = await world();
+    await scenario(deps, "3200");
+    const [a] = await alertsFor(deps, "Aussie Buckets", "google_ads");
+    deps.signInAs(shrishti);
+    await markAlertKnown(post("/api/alerts/known", { id: a.id, note: "Push week", days: 1 }), deps);
+    deps.signInAs(joe);
+    nextDays(deps, 1);
+    await scenario(deps, "2650");
+    expect((await deps.alerts.get(a.id))!).toMatchObject({ status: "closed", reminders: 0 });
+    expect(await slackPosts(deps, a.ref)).toHaveLength(1);
   });
 });
 

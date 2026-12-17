@@ -241,7 +241,10 @@ export function BoardView({ clients, thresholds }: { clients: BoardClient[]; thr
         className={styles.filters}
         start={
           <>
-            <Segmented label="Account manager" items={[{ label: "All", current: !am, onSelect: () => setAm("") }, ...ams.map((a) => ({ label: first(a), current: am === a, onSelect: () => setAm(a) }))]} />
+            <Select aria-label="Account manager" value={am} onChange={(e) => setAm(e.target.value)} className={styles.select}>
+              <option value="">All account managers</option>
+              {ams.map((a) => <option key={a} value={a}>{a}</option>)}
+            </Select>
             <Select aria-label="Channel" value={ch} onChange={(e) => setCh(e.target.value)} className={styles.select}>
               <option value="">All channels</option>
               {channels.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

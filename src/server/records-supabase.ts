@@ -781,6 +781,10 @@ type AlertRow = {
   known_at: string | null;
   known_by: string | null;
   known_note: string | null;
+  remind_on: string | null;
+  reminders: number | null;
+  last_reminded_at: string | null;
+  escalated_at: string | null;
   closed_at: string | null;
   closed_reason: string | null;
   closed_by: string | null;
@@ -804,6 +808,10 @@ const toAlert = (r: AlertRow): Alert => ({
   knownAt: r.known_at,
   knownBy: r.known_by,
   knownNote: r.known_note,
+  remindOn: r.remind_on,
+  reminders: Number(r.reminders ?? 0),
+  lastRemindedAt: r.last_reminded_at,
+  escalatedAt: r.escalated_at,
   closedAt: r.closed_at,
   closedReason: r.closed_reason,
   closedBy: r.closed_by,
@@ -865,10 +873,31 @@ export function alertStore(db: SupabaseClient, testMode: () => Promise<boolean>)
       const rows = (check(
         await db
           .from("alerts")
-          .update({ status: "known", known_at: new Date().toISOString(), known_by: q.by, known_note: q.note })
+          .update({ status: "known", known_at: new Date().toISOString(), known_by: q.by, known_note: q.note, remind_on: q.remindOn })
           .eq("id", id)
           .eq("is_test", await testMode())
           .eq("status", "open")
+          .select("*"),
+      ) ?? []) as AlertRow[];
+      return rows[0] ? toAlert(rows[0]) : null;
+    },
+    remind: async (id, q) => {
+      const current = await one(id);
+      if (!current || current.status !== "known") return null;
+      const now = new Date().toISOString();
+      const rows = (check(
+        await db
+          .from("alerts")
+          .update({
+            status: "open",
+            remind_on: null,
+            reminders: current.reminders + 1,
+            last_reminded_at: now,
+            ...(q.escalated && !current.escalatedAt ? { escalated_at: now } : {}),
+          })
+          .eq("id", id)
+          .eq("is_test", await testMode())
+          .eq("status", "known")
           .select("*"),
       ) ?? []) as AlertRow[];
       return rows[0] ? toAlert(rows[0]) : null;

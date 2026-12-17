@@ -1,3 +1,4 @@
+import { ordinal } from "@/lib/alerts";
 import { CHANNEL_LABELS, type Channel, type Client } from "@/lib/clients";
 import { env } from "@/lib/env";
 import { slack } from "../connectors";
@@ -61,4 +62,31 @@ export async function postImmediateAlert(deps: Deps, a: { alert: Alert; client: 
     link,
   ].join("\n");
   await slack.postMessage(deps.outbound, { channel: ALERTS_SLACK_CHANNEL, text, purpose: `${a.typeName} alert ${a.alert.ref} to Slack` }, { actorId: a.actorId });
+}
+
+/** The escalation contacts' Slack mentions (Team: active users marked as escalation contacts). */
+export async function escalationMentions(deps: Deps): Promise<string[]> {
+  return (await deps.users.list()).filter((u) => u.active && u.isEscalationContact).map((u) => (u.slackUserId ? `<@${u.slackUserId}>` : `@${u.name ?? u.email}`));
+}
+
+/**
+ * Remind the AM that an alert marked known is still there once its "remind me again" day
+ * has come (Austin's QA of PR 44). From the 2nd reminder the escalation contacts are tagged too.
+ */
+export async function postAlertReminder(
+  deps: Deps,
+  a: { alert: Alert; client: Client | null; typeName: string; escalate: boolean; actorId: string | null },
+): Promise<void> {
+  const label = a.alert.channel ? CHANNEL_LABELS[a.alert.channel as Channel] : null;
+  const link = a.client ? `${env.appUrl()}/clients/${a.client.id}?tab=activity&alert=${a.alert.ref}#alert-${a.alert.ref}` : `${env.appUrl()}/clients/accounts`;
+  const known = a.alert.knownBy ? `Marked known by ${a.alert.knownBy}${a.alert.knownNote ? ` ("${a.alert.knownNote}")` : ""}, and it's still there.` : "It was marked known and it's still there.";
+  const escalated = a.escalate ? await escalationMentions(deps) : [];
+  const text = [
+    `:bell: *${ordinal(a.alert.reminders)} reminder: ${a.typeName}* · ${a.alert.ref}${a.client ? ` · ${a.client.name}` : ""}${label ? ` · ${label}` : ""}`,
+    `${await mention(deps, a.client?.accountManager ?? a.alert.accountManager ?? null)} ${known} ${a.alert.detail}`,
+    ...(a.escalate ? [`Escalated${escalated.length ? ` to ${escalated.join(" ")}` : " (no escalation contacts are set on Team)"}: this is the ${ordinal(a.alert.reminders)} reminder with no fix.`] : []),
+    "Resolve it, or mark it known again with when to check back.",
+    link,
+  ].join("\n");
+  await slack.postMessage(deps.outbound, { channel: ALERTS_SLACK_CHANNEL, text, purpose: `Reminder ${a.alert.reminders} for alert ${a.alert.ref} to Slack` }, { actorId: a.actorId });
 }

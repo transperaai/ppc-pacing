@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LineChart, Pencil } from "lucide-react";
-import { Button, Card, ChannelIcon, KpiChip, LinkTabs, Notice, Pill, ProgressBar, SplitBar, StatusDot, TrendChart, TrendLegend } from "@/components/ui";
+import { Button, CHANNELS, Card, ChannelIcon, KpiChip, LinkTabs, Notice, Pill, ProgressBar, SplitBar, StatusDot, TrendChart, TrendLegend } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { LinePill } from "@/components/client-bits";
 import { agencyToday, lineState } from "@/lib/client-state";
@@ -75,12 +75,18 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
           <SplitBar
             label="Budget split by channel"
             total={total || allocated}
-            parts={lines.map((d) => ({
-              key: d.id,
-              amount: d.monthlyBudget ?? 0,
-              label: <span className={styles.chName}><ChannelIcon channel={CHANNEL_ICON[d.channel!]} size={16} label={CHANNEL_LABELS[d.channel!]} />{CHANNEL_LABELS[d.channel!]}</span>,
-              note: `${money(d.monthlyBudget ?? 0)} · ${pct((d.monthlyBudget ?? 0) / (total || allocated || 1))}`,
-            }))}
+            parts={[...lines]
+              .sort((a, b) => CHANNELS.indexOf(CHANNEL_ICON[a.channel!]) - CHANNELS.indexOf(CHANNEL_ICON[b.channel!]))
+              .map((d) => {
+                const share = pct((d.monthlyBudget ?? 0) / (total || allocated || 1));
+                return {
+                  key: d.id,
+                  amount: d.monthlyBudget ?? 0,
+                  label: <span className={styles.chName}><ChannelIcon channel={CHANNEL_ICON[d.channel!]} size={16} label={CHANNEL_LABELS[d.channel!]} />{CHANNEL_LABELS[d.channel!]}</span>,
+                  note: <><strong>{money(d.monthlyBudget ?? 0)}</strong> · {share}</>,
+                  tip: `${CHANNEL_LABELS[d.channel!]}: ${money(d.monthlyBudget ?? 0)} · ${share} of ${money(total || allocated)}`,
+                };
+              })}
           />
         </Card>
       </section>

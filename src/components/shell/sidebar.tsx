@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Activity, Bell, Building2, History, LayoutGrid, Menu as MenuIcon, Palette, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Target, Users, X } from "lucide-react";
 import type { MenuItem } from "@/lib/auth/menu";
 import { SIDEBAR_COOKIE } from "@/lib/theme";
-import { Button, Tooltip, cx } from "@/components/ui";
+import { Badge, Button, Tooltip, cx } from "@/components/ui";
 import styles from "./shell.module.css";
 
 // Each screen's icon. Later tickets add theirs here alongside their MENU entry.
@@ -38,7 +38,7 @@ function NavLink({ item, path, extra, rail }: { item: Pick<MenuItem, "href" | "l
 }
 
 /** Left navigation. Collapses to an icon rail on desktop; on phones it slides in from the menu button. */
-export function Sidebar({ items, showKit, collapsed: initial }: { items: MenuItem[]; showKit: boolean; collapsed: boolean }) {
+export function Sidebar({ items, showKit, collapsed: initial, counts = {} }: { items: MenuItem[]; showKit: boolean; collapsed: boolean; counts?: Record<string, number> }) {
   const path = usePathname();
   const navRef = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
@@ -76,7 +76,19 @@ export function Sidebar({ items, showKit, collapsed: initial }: { items: MenuIte
             <X size={18} />
           </Button>
         )}
-        {workspace.map((item) => <NavLink key={item.href} item={item} path={path} rail={rail} />)}
+        {workspace.map((item) => {
+          // A count of what's waiting on me beside its screen, such as my open alerts beside Alerts log.
+          const n = counts[item.href] ?? 0;
+          return (
+            <NavLink
+              key={item.href}
+              item={item}
+              path={path}
+              rail={rail}
+              extra={n > 0 ? <span className={cx(styles.navCount, styles.label)}><Badge label={`${n} waiting on you`}>{n}</Badge></span> : undefined}
+            />
+          );
+        })}
         {admin.length > 0 && <div className={styles.group}><span className={styles.label}>Admin</span></div>}
         {admin.map((item) => <NavLink key={item.href} item={item} path={path} rail={rail} />)}
         {showKit && (
