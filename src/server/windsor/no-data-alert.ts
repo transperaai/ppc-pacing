@@ -47,7 +47,7 @@ export async function postNoDataAlert(
       `${old} Nothing is paced on them until the data is back.`,
       link,
     ].join("\n");
-    await slack.postMessage(deps.outbound, { channel: ALERTS_SLACK_CHANNEL, text, purpose: `No data alert ${alert.ref} to Slack` }, { actorId: a.actorId });
+    await postToSlack(deps, a.actorId, { channel: ALERTS_SLACK_CHANNEL, text, purpose: `No data alert ${alert.ref} to Slack` });
   }
   return alert.ref;
 }
@@ -61,7 +61,7 @@ export async function postImmediateAlert(deps: Deps, a: { alert: Alert; client: 
     `${await mention(deps, a.client.accountManager ?? null)} ${a.alert.detail}`,
     link,
   ].join("\n");
-  await slack.postMessage(deps.outbound, { channel: ALERTS_SLACK_CHANNEL, text, purpose: `${a.typeName} alert ${a.alert.ref} to Slack` }, { actorId: a.actorId });
+  await postToSlack(deps, a.actorId, { channel: ALERTS_SLACK_CHANNEL, text, purpose: `${a.typeName} alert ${a.alert.ref} to Slack` });
 }
 
 /** The escalation contacts' Slack mentions (Team: active users marked as escalation contacts). */
@@ -88,5 +88,17 @@ export async function postAlertReminder(
     "Resolve it, or mark it known again with when to check back.",
     link,
   ].join("\n");
-  await slack.postMessage(deps.outbound, { channel: ALERTS_SLACK_CHANNEL, text, purpose: `Reminder ${a.alert.reminders} for alert ${a.alert.ref} to Slack` }, { actorId: a.actorId });
+  await postToSlack(deps, a.actorId, { channel: ALERTS_SLACK_CHANNEL, text, purpose: `Reminder ${a.alert.reminders} for alert ${a.alert.ref} to Slack` });
+}
+
+/**
+ * Post to the pacing channel. A failed post (Slack not connected, or down) is already in the
+ * HTTP log; the alert stays open in the app, and the load carries on with the other channels.
+ */
+async function postToSlack(deps: Deps, actorId: string | null, m: { channel: string; text: string; purpose: string }): Promise<void> {
+  try {
+    await slack.postMessage(deps.outbound, m, { actorId });
+  } catch (e) {
+    console.error(`${m.purpose} failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
