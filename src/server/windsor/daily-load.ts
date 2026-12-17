@@ -60,6 +60,8 @@ export type LoadOptions = {
   fakeVariant?: string;
   /** Test mode only: read the whole month again, not just the last 3 days (ticket #9's pacing scenarios). */
   wholeMonth?: boolean;
+  /** Test mode only: read from this day (ticket #16's time travel loads just the days it skips, keeping earlier test figures). */
+  from?: string;
 };
 
 type Target = { client: Client; deal: ChannelDeal; links: LinkedAccount[] };
@@ -110,7 +112,9 @@ async function loadChannel(deps: Deps, channel: ProfiledChannel, run: Run, o: Lo
   const accounts = targets.flatMap((t) => t.links.map((l) => l.accountId));
   const newest = await deps.metrics.newestDates(accounts);
   const newestLoaded = accounts.map((a) => (o.wholeMonth ? null : (newest[a] ?? null)));
-  const window = loadWindow(today, newestLoaded);
+  const usual = loadWindow(today, newestLoaded);
+  // Ticket #16's time travel reads from the old today, so figures loaded earlier stay as they were.
+  const window = o.from && o.from <= usual.to ? { ...usual, from: o.from } : usual;
   // Ticket #17: the first load of an account also reads its earlier weeks at campaign level, for KPI baselines.
   // Ticket #18: and its ad groups and ads back far enough for the Monday winners scan.
   const fromFor = (level: string) => (level === "campaign" ? campaignFrom(window, newestLoaded) : lowerFrom(window, newestLoaded));
@@ -218,7 +222,8 @@ async function loadChannel(deps: Deps, channel: ProfiledChannel, run: Run, o: Lo
 
 /** The day the load treats as today: Melbourne's date, or the seed's "today" (15 Dec 2026) in test mode. */
 export async function loadToday(deps: Deps): Promise<string> {
-  return (await deps.testMode()) ? SEED_TODAY : melbourneToday(deps.now());
+  // Ticket #16: test mode's clock can be moved on (System health, time travel) to show an Extra ending or the 1st of a month.
+  return (await deps.testMode()) ? ((await deps.testClock.get()) ?? SEED_TODAY) : melbourneToday(deps.now());
 }
 
 /** Run the daily load for every loaded channel, recorded in the runs table. */
@@ -240,6 +245,10 @@ export async function runDailyLoad(deps: Deps, o: LoadOptions): Promise<{ run: R
       await checkWindsorAccounts(deps, { userId: o.userId });
       const today = await loadToday(deps);
       for (const channel of LOADED_CHANNELS) results.push(...(await loadChannel(deps, channel, run, o, today)));
+      // Ticket #16: Extras that have ended get their line, and on the 1st Budget missing is raised.
+      // Loaded here (not imported at the top) because flights reads pacing, which reads this file.
+      const { settleFlights } = await import("../flights");
+      await settleFlights(deps, { runId: run.id });
       const recordCount = results.reduce((s, r) => s + r.rows, 0);
       const stopped = results.filter((r) => r.state === "no_data");
       const problems = stopped.length

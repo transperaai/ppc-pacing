@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2, Trophy } from "lucide-react";
 import {
   TreeTable, Badge, Button, ButtonTabs, KpiCard, KpiCardGrid, RowCheckbox, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, Checkbox, MoneyInput, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, DialogSection, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
-  MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, StatusDot, TrendChart, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
+  MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, StatusDot, TrendChart, TrendExtrasKey, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, ChoiceCards, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
 import { TestModeBanner } from "@/components/test-mode-banner";
@@ -38,6 +38,7 @@ export function DesignKit() {
   const [dialog, setDialog] = useState(false);
   const [bigDialog, setBigDialog] = useState(false);
   const [tick, setTick] = useState(false);
+  const [choice, setChoice] = useState("add");
   const [replay, setReplay] = useState(0);
 
   return (
@@ -233,13 +234,21 @@ export function DesignKit() {
           <StatusDot status="over" /> Over <StatusDot status="critical" /> Critical <StatusDot status="under" /> Under <StatusDot status="on-track" /> On track
           <span className={styles.muted}>Status dots beside a word (status tabs, trend tabs), never alone.</span>
         </div>
-        <TrendLegend status="over" />
+        <TrendLegend status="over" extras extraLines />
         <TrendChart
           label="Meta (sample): plan, spend and forecast for December"
           budget={4000}
           today="2026-12-09"
           status="over"
           markers={[{ date: "2026-12-04", on: "spent", label: "Went over pace · 4 Dec" }]}
+          extras={[{
+            start: "2026-12-10",
+            end: "2026-12-19",
+            name: "Boxing Day push",
+            pace: "Under −25%",
+            detail: "Extra: Boxing Day push, +$2,000, 10–19 Dec. Agreed with the client on 9 Dec",
+            points: Array.from({ length: 10 }, (_, i) => ({ date: `2026-12-${String(10 + i).padStart(2, "0")}`, plan: 200 * (i + 1), spent: i < 5 ? 150 * (i + 1) : null, forecast: i >= 4 ? 750 + 150 * (i - 4) : null })),
+          }]}
           points={Array.from({ length: 31 }, (_, i) => {
             const d = `2026-12-${String(i + 1).padStart(2, "0")}`;
             const plan = Math.round((4000 * (i + 1) / 31) * 100) / 100;
@@ -248,6 +257,7 @@ export function DesignKit() {
             return { date: d, plan, spent, forecast };
           })}
         />
+        <TrendExtrasKey extras={[{ start: "2026-12-10", end: "2026-12-19", name: "Boxing Day push", detail: "Extra: Boxing Day push, +$2,000, 10–19 Dec. Agreed with the client on 9 Dec" }]} />
       </Section>
 
       <Card id="tables" className={styles.section} padded={false} title="Tables" description="Numbers right-aligned in tabular figures. Rows fade in and highlight on hover. Comfortable density. A row checkbox picks rows for a bulk action (KPI targets); the heading one picks all shown.">
@@ -390,6 +400,16 @@ export function DesignKit() {
             </Field>
           </Dialog>
           <Dialog
+            size="xl"
+            trigger={<Button>Open extra-large dialog</Button>}
+            eyebrow="Plan flights · White & Co."
+            title="Meta"
+            footerStart="Adds $2,000 Extra, 10–19 Dec"
+            footer={<DialogClose asChild><Button>Close</Button></DialogClose>}
+          >
+            <p className={styles.note}>Extra-large (up to 1040 × 880 px) holds a form with a live preview beside it, such as the Flight planner (ticket #16). The body scrolls, the footer stays put, full screen on a phone.</p>
+          </Dialog>
+          <Dialog
             size="lg"
             trigger={<Button>Open a sectioned form</Button>}
             title="Sam Lee"
@@ -406,6 +426,14 @@ export function DesignKit() {
           </Dialog>
         </div>
         <p className={styles.note}>A longer form can split its body into DialogSections: a title and a line on the left, the controls on the right (Team&apos;s Edit).</p>
+        <p className={styles.note}>Choice cards start a task with two or three big options (the Flight planner&apos;s jobs).</p>
+        <ChoiceCards
+          label="What do you want to do? (sample)"
+          items={[
+            { key: "add", title: "Add an Extra", sub: "Promo or launch money on top", current: choice === "add", onSelect: () => setChoice("add") },
+            { key: "edit", title: "Edit Extras", sub: "Change or remove an Extra", current: choice === "edit", onSelect: () => setChoice("edit") },
+          ]}
+        />
         <p className={styles.note}>A detail list shows one record&apos;s fields, such as a change in the change log.</p>
         <DetailList items={[{ label: "Where", value: "MUJI: Meta only" }, { label: "Before", value: "20%" }, { label: "After", value: <strong>35%</strong> }, { label: "Why", value: "Sale month, bigger swings are normal." }]} />
       </Section>

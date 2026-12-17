@@ -13,6 +13,7 @@ import { recordRun } from "../runs/record-run";
 import { readAll, readCompanies } from "./read";
 import { withoutAppValues } from "../budget/edit";
 import { checkMismatches } from "../budget/mismatch";
+import { assignSizeBand, followSmallChanges, holdBigChanges } from "../budget/hubspot-changes";
 
 // The HubSpot sync (F-01, F-04, F-05; AC-04, AC-18). A webhook brings in the changed
 // companies and deals within seconds; the 15-minute check reads everything and catches
@@ -60,7 +61,10 @@ export async function stages(deps: Deps, who: { actorId?: string | null }) {
 
 export async function applySnapshot(deps: Deps, raw: Snapshot, how: SyncHow, who: { actorId?: string | null } = {}) {
   // Ticket #13: the app's own budget values (its write echo, or values it holds while write-back is off) aren't HubSpot changes.
-  const snap = await withoutAppValues(deps, raw);
+  // Ticket #14 (F-07): a big HubSpot budget change, or one that clashes with a scheduled app
+  // change, is held (pacing keeps the app's value); small ones apply and the client follows below.
+  const judged = await holdBigChanges(deps, raw, await withoutAppValues(deps, raw), who);
+  const snap = judged.snapshot;
   const [clients, deals, stored, isTest] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.settingsStore.list(), deps.testMode()]);
   const fromOwner = resolveSetting(AM_FROM_OWNER_KEY, stored).value === true;
   const plan = reconcile({
@@ -85,9 +89,14 @@ export async function applySnapshot(deps: Deps, raw: Snapshot, how: SyncHow, who
   // rest of the new budget from today (F-06's mid-month rule; the 6:00 load has spend to yesterday).
   const changed = budgetChanges(deals, plan.deals, await loadToday(deps));
   if (changed.length) await deps.budgetChanges.record(changed);
+  // Ticket #14: the monthly budget moves with a channel change (or the channels share a monthly
+  // change), written back to HubSpot and logged, and the AM gets an FYI in Slack.
+  if (judged.applied.length) await followSmallChanges(deps, judged.applied, { clients, deals }, SYNC_REASON[how], who);
   // Ticket #15 (F-08): a client whose total or channels changed is checked for a Budget mismatch.
   const touched = [...new Set([...plan.clients.map((c) => c.id), ...plan.deals.map((d) => d.clientId)])];
   if (touched.length) await checkMismatches(deps, { clientIds: touched });
+  // Ticket #14: the size band follows the client total.
+  for (const id of plan.clients.map((c) => c.id)) await assignSizeBand(deps, id);
   return plan;
 }
 

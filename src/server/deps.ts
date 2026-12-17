@@ -131,6 +131,8 @@ export interface ChangeLog {
 export interface ClientStore {
   list(): Promise<Client[]>;
   get(id: string): Promise<Client | null>;
+  /** Ticket #14: the size band, auto-assigned from the client total. */
+  setSizeBand(id: string, band: Client["sizeBand"]): Promise<void>;
 }
 
 export interface DealStore {
@@ -242,6 +244,8 @@ export interface MetricStore {
   spendByAccount(fromDate: string): Promise<{ accountId: string; spend: number; loadedAt: string | null }[]>;
   /** Spend per client + channel per day, campaign level, from a day on (current world). */
   dailySpend(fromDate: string): Promise<{ clientId: string; channel: string; date: string; spend: number }[]>;
+  /** Spend per campaign per day from a date (campaign level), for flights tied to campaigns (ticket #16). */
+  campaignSpend(fromDate: string): Promise<{ dealId: string; campaignId: string; campaignName: string; date: string; spend: number }[]>;
   /** Ticket #17: the figures KPIs are worked out from, per client + channel per day, campaign level, from a day on (current world). */
   kpiFigures(fromDate: string): Promise<(DayFigures & { clientId: string; channel: string })[]>;
   /**
@@ -344,6 +348,8 @@ export interface AlertStore {
   markKnown(id: number, q: { note: string; by: string; remindOn: string }): Promise<Alert | null>;
   /** Bring a Known alert back to Open as a reminder: counts the reminder, and records the first escalation. Null if it isn't Known. */
   remind(id: number, q: { escalated: boolean }): Promise<Alert | null>;
+  /** Record that the escalation contacts were tagged (ticket #14: a held HubSpot change after 24 hours). Null if it's closed. */
+  markEscalated(id: number): Promise<Alert | null>;
   get(id: number): Promise<Alert | null>;
   /** The current world's alerts, newest first. `status` may be one status or several. */
   list(filter?: { status?: AlertStatus | AlertStatus[]; clientId?: string }): Promise<Alert[]>;
@@ -451,18 +457,33 @@ export type HubspotMark = {
   createdAt: string;
 };
 
-/** A big budget change made in HubSpot, held until it is confirmed or the old value kept (F-07; ticket #14 adds the rest). */
+/** A big budget change made in HubSpot, held until it is confirmed or the old value kept (F-07; tickets #13 and #14). */
 export type HeldChange = {
   id: number;
   clientId: string;
   dealId: string | null;
   field: "channel" | "total";
+  /** The app's value when it was held (pacing stays on it). */
   oldValue: number | null;
+  /** What HubSpot says now. */
   newValue: number | null;
   status: "waiting" | "confirmed" | "kept";
   changedBy: string | null;
+  /** Held because a change scheduled in the app (this Edit budget save) is due to change the same budget. */
+  conflictEditId: number | null;
+  /** When the escalation contacts were tagged (24 hours after it was held). */
+  escalatedAt: string | null;
+  /** Reminders sent after the escalation (every 3 days). */
+  reminders: number;
+  lastRemindedAt: string | null;
+  /** Who confirmed it or kept the old value, and why. */
+  resolvedBy: string | null;
+  reason: string | null;
+  resolvedAt: string | null;
   createdAt: string;
 };
+
+export type HeldPatch = Partial<Pick<HeldChange, "newValue" | "status" | "escalatedAt" | "reminders" | "lastRemindedAt" | "resolvedBy" | "reason" | "resolvedAt" | "createdAt">>;
 
 export interface BudgetEditStore {
   /** The save, its change-log lines and (when `apply`) the new budgets, in one transaction. Throws StaleBudget when the form is out of date. */
@@ -475,7 +496,66 @@ export interface BudgetEditStore {
   addMarks(marks: Omit<HubspotMark, "id" | "createdAt">[]): Promise<number[]>;
   removeMarks(ids: number[]): Promise<void>;
   held(filter?: { status?: HeldChange["status"] }): Promise<HeldChange[]>;
-  addHeld(h: Omit<HeldChange, "id" | "createdAt" | "status">): Promise<HeldChange>;
+  addHeld(h: Pick<HeldChange, "clientId" | "dealId" | "field" | "oldValue" | "newValue" | "changedBy"> & { conflictEditId?: number | null }): Promise<HeldChange>;
+  /** Change a held change. With `whileWaiting`, only if it is still waiting (so two people can't both decide it); null when it wasn't. */
+  updateHeld(id: number, patch: HeldPatch, o?: { whileWaiting?: boolean }): Promise<HeldChange | null>;
+}
+
+/** A campaign that runs a flight (Austin, 17 Dec): its platform id and name. */
+export type ExtraCampaign = { id: string; name: string };
+
+/** An Extra on top of a channel deal's normal budget (ticket #16). Lives in the app only. */
+export type Extra = {
+  id: string;
+  dealId: string;
+  name: string;
+  amount: number;
+  start: string;
+  end: string;
+  reason: string;
+  clientApproved: boolean;
+  /** The campaigns that run it; its spend is theirs on its dates. Empty for an Extra saved before campaigns were linked. */
+  campaigns: ExtraCampaign[];
+  createdAt: string;
+  /** Set once the figures reached its last day and its ended line was written. */
+  endedAt: string | null;
+  endedSpent: number | null;
+  endedUnspent: number | null;
+  endedReportedAt: string | null;
+};
+
+export type ExtraSave = {
+  /** null adds a new Extra. */
+  id: string | null;
+  dealId: string;
+  name: string;
+  amount: number;
+  start: string;
+  end: string;
+  reason: string;
+  clientApproved: boolean;
+  campaigns: ExtraCampaign[];
+  remove: boolean;
+  actor: Actor;
+  /** The change log's subject: "White & Co. · Meta". */
+  subject: string;
+};
+
+export interface ExtraStore {
+  /** The current world's Extras (removed ones left out) that touch a day or later, by start date. */
+  list(fromDate: string): Promise<Extra[]>;
+  /** Add, change or remove an Extra, with its change-log line, in one transaction. Ended Extras are refused. */
+  save(input: ExtraSave): Promise<ChangeEntry>;
+  /** Store an ended Extra's figures and write its line to the change log (system), once. Returns false if already ended. */
+  end(input: { id: string; spent: number; unspent: number; line: string; subject: string }): Promise<boolean>;
+  /** Mark ended Extras as listed in a 9:00 summary, so each ended line is listed once. */
+  markReported(ids: string[], at: string): Promise<void>;
+}
+
+/** Test mode's clock (ticket #16 time travel): null means the seed's today, 15 Dec 2026. */
+export interface TestClockStore {
+  get(): Promise<string | null>;
+  set(today: string | null): Promise<void>;
 }
 
 export type ErrorReport = { step: string; userId?: string | null; input?: unknown };
@@ -519,4 +599,6 @@ export type Deps = {
   budgetChanges: BudgetChangeStore;
   kpis: KpiStore;
   budgetEdits: BudgetEditStore;
+  extras: ExtraStore;
+  testClock: TestClockStore;
 };
