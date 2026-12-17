@@ -14,7 +14,8 @@ const updateBody = z
     name: z.string().trim().max(200).nullable(),
     isAccountManager: z.boolean(),
     isEscalationContact: z.boolean(),
-    slackUserId: z.string().trim().max(50).nullable(),
+    // A Slack member ID (U… or W…), so messages can tag them.
+    slackUserId: z.string().trim().toUpperCase().regex(/^[UW][A-Z0-9]{6,49}$/).nullable(),
   })
   .partial()
   .strict();

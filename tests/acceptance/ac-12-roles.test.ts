@@ -16,7 +16,9 @@ const table = [
   ["alerts.write",           false,  true,   true],
   ["settings.write",         false,  false,  true],
   ["users.write",            false,  false,  true],
-  ["settings.view",          false,  false,  true],
+  ["clientSettings.write",   false,  true,   true],
+  // Editors open Settings read-only (ticket #22 scenario 2); the inventory gives them C/CC values.
+  ["settings.view",          false,  true,   true],
   ["systemHealth.view",      false,  false,  true],
   ["team.view",              false,  false,  true],
   ["board.view",             true,   true,   true],

@@ -20,6 +20,7 @@ import { EditBudget, type EditBudgetProps } from "./edit-budget";
 import { RetryWrite } from "./retry-write";
 import { editWorld } from "@/server/budget/edit";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
+import { ClientSettings } from "./client-settings";
 import { clientThresholds, pacingWorld } from "@/server/pacing";
 import { forecastReading, formatVariance, monthOf } from "@/lib/pacing";
 import { overallPace, PACE_TONE, paceWords } from "@/lib/pacing-view";
@@ -112,7 +113,7 @@ const TABS = [
   { id: "kpis", label: "KPIs", icon: Target },
   { id: "alerts", label: "Alerts", icon: Bell },
   { id: "activity", label: "Activity", icon: History },
-  { id: "settings", label: "Settings", icon: Settings2, soon: "The client's Settings tab comes with ticket #22 (Settings and Team screens)" },
+  { id: "settings", label: "Settings", icon: Settings2 },
 ] as const;
 
 /**
@@ -121,12 +122,12 @@ const TABS = [
  * on the right; the four headline figures; then the five tabs in one card. Figures and tabs a
  * later ticket builds show a dashed placeholder naming it.
  */
-export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string; trend?: string; alert?: string; scope?: string }> }) {
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string; trend?: string; alert?: string; scope?: string; only?: string }> }) {
   const user = await pageUserWith("board.view");
   const { id } = await params;
-  const { tab: asked, ch, trend, alert: focusRef, scope } = await searchParams;
+  const { tab: asked, ch, trend, alert: focusRef, scope, only } = await searchParams;
   // Links to one alert sent before alerts had their own tab (Slack, 16-17 Dec) said tab=activity.
-  const tab = TABS.find((t) => t.id === (asked === "activity" && focusRef ? "alerts" : asked) && !("soon" in t))?.id ?? "plan";
+  const tab = TABS.find((t) => t.id === (asked === "activity" && focusRef ? "alerts" : asked))?.id ?? "plan";
   const deps = await supabaseDeps();
   const [client, all, deals, links] = await Promise.all([deps.clients.get(id), deps.clients.list(), deps.deals.list(), deps.linkedAccounts.list()]);
   const linked = new Set(links.map((l) => l.dealId));
@@ -300,8 +301,6 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               href: t.id === "plan" ? `/clients/${client.id}` : `/clients/${client.id}?tab=${t.id}`,
               label: <><Icon size={16} aria-hidden="true" />{t.label}{t.id === "alerts" && openAlerts.length > 0 && <TabCount tone="warn">{openAlerts.length}</TabCount>}</>,
               current: t.id === tab,
-              disabled: "soon" in t,
-              title: "soon" in t ? t.soon : undefined,
             };
           })}
         />
@@ -312,6 +311,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         {tab === "kpis" && (ck && editor && kw ? <KpisTab now={deps.now()} ck={ck} rules={kw.rules} editor={editor} canEdit={can(user.role, "kpiTargets.write")} scope={scope} /> : <Notice tone="neutral">Not active, so no KPIs are checked.</Notice>)}
 
         {tab === "alerts" && <ClientAlerts name={client.name} alerts={openAlerts} now={deps.now()} canEdit={can(user.role, "alerts.write")} focusRef={focusRef} />}
+
+        {tab === "settings" && <ClientSettings client={client} stored={await deps.settingsStore.list()} role={user.role} only={only === "1"} />}
 
         {tab === "activity" && <Activity name={client.name} history={history} today={today} />}
 
