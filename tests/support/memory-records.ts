@@ -45,6 +45,7 @@ import type {
   KpiStore,
 } from "@/server/deps";
 import { kpiDays, type ClientKpiSetup } from "@/lib/kpis";
+import { addUpEntities } from "@/lib/winners";
 import { StaleBudget } from "@/server/deps";
 import type { WindsorAccount } from "@/lib/linking";
 import type { OutboundCall, OutboundLog } from "@/server/outbound/http";
@@ -567,6 +568,10 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
           .filter((m) => m.isTest === t && m.level === "campaign" && m.date >= from)
           .map((m) => ({ clientId: m.clientId, channel: m.channel, date: m.date, spend: m.spend, impressions: m.impressions, clicks: m.clicks, conversions: m.conversions, conversionValue: m.conversionValue, budgetLostImpressionShare: m.budgetLostImpressionShare, frequency: m.frequency })),
       );
+    },
+    windowTotals: async (from, to) => {
+      const t = await testMode();
+      return addUpEntities([...metrics.values()].filter((m) => m.isTest === t && m.date >= from && m.date <= to).sort((a, b) => a.date.localeCompare(b.date)));
     },
   };
 

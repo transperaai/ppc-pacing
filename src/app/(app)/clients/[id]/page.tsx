@@ -125,10 +125,10 @@ const TABS = [
  * on the right; the four headline figures; then the five tabs in one card. Figures and tabs a
  * later ticket builds show a dashed placeholder naming it.
  */
-export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string; trend?: string; alert?: string; scope?: string; only?: string }> }) {
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string; trend?: string; alert?: string; scope?: string; only?: string; focus?: string }> }) {
   const user = await pageUserWith("board.view");
   const { id } = await params;
-  const { tab: asked, ch, trend, alert: focusRef, scope, only } = await searchParams;
+  const { tab: asked, ch, trend, alert: focusRef, scope, only, focus } = await searchParams;
   // Links to one alert sent before alerts had their own tab (Slack, 16-17 Dec) said tab=activity.
   const tab = TABS.find((t) => t.id === (asked === "activity" && focusRef ? "alerts" : asked))?.id ?? "plan";
   const deps = await supabaseDeps();
@@ -365,7 +365,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         />
         <div className={styles.tabBody}>
 
-        {tab === "campaigns" && (v.active ? <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} pacing={pacing} /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
+        {tab === "campaigns" && (v.active ? <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} pacing={pacing} focus={focus} /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
 
         {tab === "kpis" && (ck && editor && kw ? <KpisTab now={deps.now()} ck={ck} rules={kw.rules} editor={editor} canEdit={can(user.role, "kpiTargets.write")} scope={scope} /> : <Notice tone="neutral">Not active, so no KPIs are checked.</Notice>)}
 

@@ -9,6 +9,7 @@ import { SEED } from "./seed";
 // - Complete (every channel has a main KPI): Aussie Buckets, MUJI, White & Co., Seeded Pinterest Co.
 // - Incomplete: Bargain Car Rentals (TikTok has none), Leaselab (ChatGPT has none),
 //   easyaml.com and Seeded Reddit Co. (no KPIs at all: pacing alerts only).
+// - Bargain Car Rentals' Google Ads has CPA as its main KPI (ticket #18's winners scenarios).
 // - Leaselab's Google Ads watches CPA only, with a $80 target (scenarios 2 and 3).
 // - MUJI's Meta watches CTR with no target, so only against its 4-week average (scenario 4).
 
@@ -32,7 +33,8 @@ export const SEED_KPIS: readonly ClientKpiSetup[] = [
     clientType: "ecommerce",
     scopes: {
       overall: scope("roas", on("roas")),
-      google_ads: scope("roas", on("roas", 1.6), on("value")),
+      // Ticket #18: Google's main KPI is CPA, so the winners scan compares cost per booking (scenario 1).
+      google_ads: scope("cpa", on("cpa"), on("roas", 1.6), on("value")),
       meta: scope("roas", on("roas", 1.5)),
     },
   },

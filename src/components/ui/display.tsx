@@ -42,9 +42,9 @@ export function StatusDot({ status = "neutral" }: { status?: Status }) {
 }
 
 /** A neutral label with an optional icon, such as a channel and its budget. `warn` marks something that needs setting up. Not a status: use `Pill` for that. */
-export function Tag({ icon, tone = "neutral", title, children }: { icon?: ReactNode; tone?: "neutral" | "warn"; title?: string; children: ReactNode }) {
+export function Tag({ icon, tone = "neutral", title, children }: { icon?: ReactNode; tone?: "neutral" | "warn" | "winner"; title?: string; children: ReactNode }) {
   return (
-    <span className={cx(styles.tag, icon !== undefined && styles.tagIcon, tone === "warn" && styles.tagWarn)} title={title}>
+    <span className={cx(styles.tag, icon !== undefined && styles.tagIcon, tone === "warn" && styles.tagWarn, tone === "winner" && styles.tagWinner)} title={title}>
       {icon}
       {children}
     </span>
