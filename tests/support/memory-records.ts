@@ -40,6 +40,12 @@ import type {
   LinkLogLine,
   Actor,
   KpiStore,
+  HealthCheckRow,
+  HealthCheckStore,
+  ProblemReport,
+  ProblemReportStore,
+  SystemState,
+  SystemStateStore,
 } from "@/server/deps";
 import { kpiDays, type ClientKpiSetup } from "@/lib/kpis";
 import { StaleBudget } from "@/server/deps";
@@ -751,6 +757,48 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     },
   };
 
+  // Ticket #23: the paused flag, problem reports and outside health checks.
+  const state: SystemState = { paused: false, pausedAt: null, pausedById: null, pausedByName: null, pausedInTestMode: false, keys: [], signedOutBefore: null, resumedAt: null, resumedByName: null, testFaults: [] };
+  const sessionsEnded: string[] = [];
+  const systemState: SystemStateStore = {
+    get: async () => structuredClone(state),
+    pause: async (i) => (Object.assign(state, { paused: true, pausedAt: i.at, pausedById: i.by.id, pausedByName: i.by.name, pausedInTestMode: i.testMode, keys: i.keys }), structuredClone(state)),
+    resume: async (i) => (Object.assign(state, { paused: false, resumedAt: i.at, resumedByName: i.by.name, keys: i.keys }), structuredClone(state)),
+    signOutEveryone: async (at) => {
+      state.signedOutBefore = at;
+      sessionsEnded.push(at);
+      return 3;
+    },
+    setTestFaults: async (f) => void (state.testFaults = [...f]),
+  };
+  const reports: ProblemReport[] = [];
+  const problemReports: ProblemReportStore = {
+    add: async (r) => {
+      const id = reports.length + 1;
+      const row: ProblemReport = { ...structuredClone(r), id, ref: `REQ-${String(id).padStart(4, "0")}`, createdAt: clock.now.toISOString(), routerStatus: null, isTest: await testMode() };
+      reports.push(row);
+      return structuredClone(row);
+    },
+    setRouterStatus: async (id, status) => void (reports.find((r) => r.id === id)!.routerStatus = status),
+    list: async (limit = 20) => {
+      const t = await testMode();
+      return reports.filter((r) => r.isTest === t).reverse().slice(0, limit).map((r) => structuredClone(r));
+    },
+  };
+  const checkRows: HealthCheckRow[] = [];
+  const healthChecks: HealthCheckStore = {
+    latest: async () => {
+      const t = await testMode();
+      const seen = new Set<string>();
+      return [...checkRows]
+        .filter((r) => r.isTest === t)
+        .sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt))
+        .filter((r) => (seen.has(r.checkName) ? false : (seen.add(r.checkName), true)));
+    },
+    record: async (r) => void checkRows.push({ checkName: r.checkName, status: r.status, detail: r.detail, data: r.data ?? null, checkedAt: r.checkedAt ?? clock.now.toISOString(), isTest: await testMode() }),
+  };
+  const dbSize = { bytes: 40 * 1024 ** 2 as number | null };
+
   const reporter: ErrorReporter = { report: (error, ctx) => void errors.push({ error, ctx }) };
 
   return {
@@ -777,7 +825,16 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       budgetChanges,
       kpis: kpiStore,
       budgetEdits,
+      systemState,
+      problemReports,
+      healthChecks,
+      databaseSize: async () => dbSize.bytes,
     },
+    state,
+    sessionsEnded,
+    reports,
+    checkRows,
+    dbSize,
     /** Move the test clock (for the 30-hour stale rule). */
     clock,
     metricRows: metrics,

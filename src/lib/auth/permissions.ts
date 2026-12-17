@@ -29,9 +29,13 @@ const ADMIN_ONLY_ACTIONS = [
   "team.view",
   "jobs.runTest",
   "hubspot.reconcile",
+  // Ticket #23: the emergency cut-off. Switching back on also needs the named approver.
+  "system.cutOff",
+  "system.resume",
 ] as const;
 
-const EVERYONE_ACTIONS = ["board.view", "changeLog.view"] as const;
+// Report a problem (F-26): anyone signed in, from any page.
+const EVERYONE_ACTIONS = ["board.view", "changeLog.view", "problems.report"] as const;
 
 export type Action =
   | (typeof EDITOR_ACTIONS)[number]

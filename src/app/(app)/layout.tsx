@@ -9,6 +9,9 @@ import { Sidebar } from "@/components/shell/sidebar";
 import { UserMenu } from "@/components/shell/user-menu";
 import styles from "@/components/shell/shell.module.css";
 import { TestModeBanner } from "@/components/test-mode-banner";
+import { ReportProblem } from "@/components/report/report-problem";
+import { RecentErrorsWatcher } from "@/components/report/recent-errors";
+import { env } from "@/lib/env";
 import { isMineAlert } from "@/lib/alerts";
 import { can } from "@/lib/auth/permissions";
 import { pageUser } from "@/server/page-access";
@@ -42,11 +45,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className={styles.topbarSpacer} />
           {/* Status slot: data freshness, HubSpot health and "Viewing as" arrive with the tickets that make them work. */}
           <div className={styles.status} />
+          <ReportProblem name={user.name ?? user.email} version={env.version()} />
           <UserMenu name={user.name ?? user.email} email={user.email} role={ROLE_LABELS[user.role]} theme={theme} />
         </header>
         <main className={styles.content}>{children}</main>
       </div>
       <SessionCheck />
+      <RecentErrorsWatcher />
     </div>
   );
 }

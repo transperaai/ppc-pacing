@@ -1,0 +1,67 @@
+# A20 (ticket #23): backups that can be restored, proven.
+# - Daily 7:30 am Melbourne: check Supabase's daily backup is fresh and the weekly copy is under 8 days old.
+# - Sunday: copy every table outside Vercel and Supabase (this workflow's artifact, kept 90 days),
+#   then restore that copy into a test schema and check every table's row count matches.
+# Needs the repository secret SUPABASE_ACCESS_TOKEN (a Supabase access token with access to the
+# project). Results show on System health as Backups. Until the secret is set, the jobs skip.
+name: Backups
+
+on:
+  schedule:
+    - cron: "30 20 * * *"   # daily, 7:30 am Melbourne (AEDT)
+    - cron: "0 16 * * 0"    # Sunday 3:00 am Melbourne (AEDT): weekly copy and restore test
+  workflow_dispatch:
+    inputs:
+      weekly:
+        description: "Also take the weekly copy and run the restore test"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_PROJECT_REF: trlerrzghbznesqnhthf
+
+jobs:
+  weekly-copy:
+    name: Weekly copy and restore test
+    if: github.event.schedule == '0 16 * * 0' || inputs.weekly
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Copy every table
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        run: node scripts/maintenance/backup.mjs --out backups --record
+      - name: Restore it into a test schema and compare row counts
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        run: node scripts/maintenance/restore.mjs --file "$(ls backups/*.json.gz | head -1)" --schema restore_test --record
+      - uses: actions/upload-artifact@v4
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        with:
+          name: ppc-pacing-backup-${{ github.run_id }}
+          path: backups/
+          retention-days: 90
+
+  daily-check:
+    name: Backup freshness
+    needs: [weekly-copy]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Check the backups and report to System health
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        run: node scripts/maintenance/check-backups.mjs

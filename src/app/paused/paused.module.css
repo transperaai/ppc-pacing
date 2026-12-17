@@ -1,0 +1,8 @@
+.card { width: min(560px, 100%); }
+.head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.keys { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.keysTitle { font: var(--text-heading); color: var(--ink); }
+.key { display: flex; flex-direction: column; gap: var(--space-1); }
+.keyHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font: var(--text-body); color: var(--ink); }
+.keyText { font: var(--text-small); color: var(--ink-muted); }
+.actions { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--border); }

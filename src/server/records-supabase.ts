@@ -35,7 +35,15 @@ import type {
   WindsorAccountStore,
   LinkLogLine,
   KpiStore,
+  HealthCheckStore,
+  ProblemReport,
+  ProblemReportStore,
+  SystemState,
+  SystemStateStore,
 } from "./deps";
+import type { KeyOutcome } from "@/lib/cut-off";
+import type { HealthLevel } from "@/lib/health";
+import { reportRef, type RecentError } from "@/lib/problem-report";
 import type { WindsorAccount } from "@/lib/linking";
 import type { OutboundCall, OutboundLog } from "./outbound/http";
 import { StaleBudget } from "./deps";
@@ -1243,4 +1251,131 @@ export function budgetEditStore(db: SupabaseClient, testMode: () => Promise<bool
       return { ...h, id: Number(r.id), status: r.status, createdAt: r.created_at };
     },
   };
+}
+
+// ---------- Ticket #23: system state (paused flag), problem reports, outside health checks ----------
+
+type StateRow = {
+  paused: boolean;
+  paused_at: string | null;
+  paused_by: string | null;
+  paused_by_name: string | null;
+  paused_in_test_mode: boolean;
+  keys: KeyOutcome[] | null;
+  signed_out_before: string | null;
+  resumed_at: string | null;
+  resumed_by_name: string | null;
+  test_faults: string[] | null;
+};
+const toState = (r: StateRow): SystemState => ({
+  paused: r.paused,
+  pausedAt: r.paused_at,
+  pausedById: r.paused_by,
+  pausedByName: r.paused_by_name,
+  pausedInTestMode: r.paused_in_test_mode,
+  keys: r.keys ?? [],
+  signedOutBefore: r.signed_out_before,
+  resumedAt: r.resumed_at,
+  resumedByName: r.resumed_by_name,
+  testFaults: r.test_faults ?? [],
+});
+
+export function systemStateStore(db: SupabaseClient): SystemStateStore {
+  const update = async (patch: Partial<StateRow>) => toState(checkOne(await db.from("system_state").update(patch).eq("id", 1).select("*").single<StateRow>()));
+  return {
+    get: async () => {
+      const row = check(await db.from("system_state").select("*").eq("id", 1).maybeSingle<StateRow>());
+      return row ? toState(row) : toState({ paused: false, paused_at: null, paused_by: null, paused_by_name: null, paused_in_test_mode: false, keys: [], signed_out_before: null, resumed_at: null, resumed_by_name: null, test_faults: [] });
+    },
+    pause: (i) => update({ paused: true, paused_at: i.at, paused_by: i.by.id, paused_by_name: i.by.name, paused_in_test_mode: i.testMode, keys: i.keys }),
+    resume: (i) => update({ paused: false, resumed_at: i.at, resumed_by_name: i.by.name, keys: i.keys }),
+    signOutEveryone: async (at) => {
+      await update({ signed_out_before: at });
+      const res = await db.rpc("cut_off_sessions");
+      if (res.error) throw new Error(res.error.message);
+      return Number(res.data ?? 0);
+    },
+    setTestFaults: async (faults) => void (await update({ test_faults: faults })),
+  };
+}
+
+type ReportRow = {
+  id: number;
+  created_at: string;
+  user_id: string | null;
+  user_name: string;
+  page_url: string;
+  page_title: string | null;
+  message: string;
+  version: string;
+  recent_errors: RecentError[] | null;
+  from_slack: boolean;
+  router_status: string | null;
+  is_test: boolean;
+};
+const toReport = (r: ReportRow): ProblemReport => ({
+  id: Number(r.id),
+  ref: reportRef(Number(r.id)),
+  createdAt: r.created_at,
+  userId: r.user_id,
+  userName: r.user_name,
+  pageUrl: r.page_url,
+  pageTitle: r.page_title,
+  message: r.message,
+  version: r.version,
+  recentErrors: r.recent_errors ?? [],
+  fromSlack: r.from_slack,
+  routerStatus: r.router_status,
+  isTest: r.is_test,
+});
+
+export function problemReportStore(db: SupabaseClient, testMode: () => Promise<boolean>): ProblemReportStore {
+  return {
+    add: async (r) =>
+      toReport(
+        checkOne(
+          await db
+            .from("problem_reports")
+            .insert({
+              user_id: r.userId,
+              user_name: r.userName,
+              page_url: r.pageUrl,
+              page_title: r.pageTitle,
+              message: r.message,
+              version: r.version,
+              recent_errors: r.recentErrors,
+              from_slack: r.fromSlack,
+              is_test: await testMode(),
+            })
+            .select("*")
+            .single<ReportRow>(),
+        ),
+      ),
+    setRouterStatus: async (id, status) => void check(await db.from("problem_reports").update({ router_status: status }).eq("id", id)),
+    list: async (limit = 20) =>
+      ((check(await db.from("problem_reports").select("*").eq("is_test", await testMode()).order("id", { ascending: false }).limit(limit)) ?? []) as ReportRow[]).map(toReport),
+  };
+}
+
+type CheckRow = { check_name: string; status: HealthLevel; detail: string; data: unknown; checked_at: string; is_test: boolean };
+
+export function healthCheckStore(db: SupabaseClient, testMode: () => Promise<boolean>): HealthCheckStore {
+  return {
+    latest: async () => {
+      const rows = (check(await db.from("health_checks").select("*").eq("is_test", await testMode()).order("checked_at", { ascending: false }).limit(200)) ?? []) as CheckRow[];
+      const seen = new Set<string>();
+      return rows
+        .filter((r) => (seen.has(r.check_name) ? false : (seen.add(r.check_name), true)))
+        .map((r) => ({ checkName: r.check_name, status: r.status, detail: r.detail, data: r.data, checkedAt: r.checked_at, isTest: r.is_test }));
+    },
+    record: async (r) =>
+      void check(
+        await db.from("health_checks").insert({ check_name: r.checkName, status: r.status, detail: r.detail, data: r.data ?? null, checked_at: r.checkedAt ?? new Date().toISOString(), is_test: await testMode() }),
+      ),
+  };
+}
+
+export async function databaseSize(db: SupabaseClient): Promise<number | null> {
+  const res = await db.rpc("app_database_size");
+  return res.error ? null : Number(res.data);
 }
