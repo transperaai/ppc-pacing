@@ -66,6 +66,12 @@ describe("Story 1 · silent on good days, awake on bad ones", () => {
     expect(deps.network).toEqual([]);
   });
 
+  it("the seeded missed load works on its own, without a clean day first", async () => {
+    const { deps } = await world();
+    const body = (await (await runDailyChecksNow(post("/api/maintenance/daily", { scenario: "missed_load" }), deps)).json()) as { findings: { summary: string }[] };
+    expect(body.findings.map((f) => f.summary)).toEqual(["Today's 6:00 Windsor load didn't run."]);
+  });
+
   it("only an Admin can run the checks, and the seeded days only work in test mode", async () => {
     const { deps } = await world();
     const viewer = deps.seed({ email: "v@aperitif.agency", role: "viewer" });

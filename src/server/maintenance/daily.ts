@@ -17,7 +17,7 @@ import { guarded, jsonResponse } from "../guard";
 import { channelHealth, openAlertsLight, outsideCheck } from "../health";
 import { recordRun } from "../runs/record-run";
 import { recordTestOutsideChecks } from "../test-mode/health-scenarios";
-import { runDailyLoad } from "../windsor/daily-load";
+import { DAILY_LOAD_JOB, runDailyLoad } from "../windsor/daily-load";
 
 // The 7:00 daily checks (ticket #24, F-25, maintenance kit A2, A9). Vercel Cron runs them
 // in the app's own jobs; an Admin can run them now from System health. A clean day sends
@@ -87,12 +87,21 @@ export async function dailyInputs(deps: Deps, notes: string[]): Promise<DailyInp
 }
 
 /** Run the daily checks once. Clean: nothing leaves the app. Findings: one alert, one task fired. */
-export async function runDailyChecks(deps: Deps, o: { userId?: string | null } = {}): Promise<DailyResult> {
+export async function runDailyChecks(deps: Deps, o: { userId?: string | null; seedMissedLoad?: boolean } = {}): Promise<DailyResult> {
   const testMode = await deps.testMode();
   let result: DailyResult | null = null;
   // Read before this run is recorded, so "since the previous check" doesn't find this one.
   const notes: string[] = [];
   const inputs = await dailyInputs(deps, notes);
+  if (o.seedMissedLoad && testMode) {
+    // Test mode's seeded missed load: the window starts just after the last morning load,
+    // as if it hadn't run since (works whether or not a check ran before).
+    const lastLoad = inputs.runs.find((r) => r.job === DAILY_LOAD_JOB && r.isTest);
+    if (lastLoad) {
+      const after = new Date(Date.parse(lastLoad.startedAt) + 1).toISOString();
+      if (!inputs.previousCheckAt || inputs.previousCheckAt < after) inputs.previousCheckAt = after;
+    }
+  }
   const run = await recordRun(deps, { name: DAILY_CHECK_JOB, expectsRecords: false, isTest: testMode, userId: o.userId }, async (run) => {
     const findings = dailyFindings(inputs);
     result = { runId: run.id, ref: null, findings, notes, router: null, task: null };
@@ -178,7 +187,7 @@ const body = z.object({ scenario: z.enum(Object.keys(DAILY_SCENARIOS) as [keyof 
  * System health → Maintenance checks. Admin. "Run now" works live and in test mode.
  * Test mode also has the two seeded days (done scenarios 1 and 2):
  * - Clean day: the morning load runs normally, the outside checks report green, then the checks run.
- * - Missed 6:00 load: the checks run with no morning load since the last check.
+ * - Missed 6:00 load: the checks run as if the morning load hadn't run since its last run.
  */
 export const runDailyChecksNow = guarded("jobs.runTest", async (req, { user, deps }) => {
   const parsed = body.safeParse(await req.json().catch(() => ({})));
@@ -191,7 +200,7 @@ export const runDailyChecksNow = guarded("jobs.runTest", async (req, { user, dep
     await recordTestOutsideChecks(deps);
     await runDailyLoad(deps, { userId: user.id, fakeVariant: "normal" });
   }
-  const r = await runDailyChecks(deps, { userId: user.id });
+  const r = await runDailyChecks(deps, { userId: user.id, seedMissedLoad: scenario === "missed_load" });
   const message = r.findings.length
     ? `${r.findings.length} ${r.findings.length === 1 ? "finding" : "findings"}: ${r.ref} ${r.router?.status === "failed" ? "couldn't reach the router" : "sent through the router"}; Claude task ${r.task?.status === "fired" ? "fired" : r.task?.status === "not_connected" ? "not connected" : "couldn't be fired"}.`
     : "Clean day: no message, no AI call.";

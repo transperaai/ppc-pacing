@@ -490,8 +490,9 @@ export default async function SystemHealthPage() {
             Actions.
           </>
         }
-        actions={
-          can(user.role, "jobs.runTest") ? (
+      >
+        {can(user.role, "jobs.runTest") && (
+          <div className={styles.section}>
             <TestModeButtons
               actions={(testMode ? (["clean", "missed_load"] as const) : (["now"] as const)).map((scenario) => ({
                 label: DAILY_SCENARIOS[scenario],
@@ -502,9 +503,9 @@ export default async function SystemHealthPage() {
                 done: "Checks ran",
               }))}
             />
-          ) : undefined
-        }
-      >
+            {testMode && <p className={styles.muted}>Clean day runs the morning load, then the checks. Missed 6:00 load runs the checks as if the morning load hadn&apos;t happened since the last one.</p>}
+          </div>
+        )}
         <DetailList
           items={[
             {
