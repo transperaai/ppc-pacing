@@ -30,3 +30,7 @@
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 320px; max-width: 440px; }
 .kpiAlerts { all: unset; cursor: help; border-radius: var(--radius-pill); }
 .kpiAlerts:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* Ticket #14: the link to Budget changes at the right of the status tabs, and the icon beside a client with a HubSpot change waiting. */
+.waitingLink { display: inline-flex; align-items: center; gap: var(--space-1); font: var(--text-label); color: var(--brand-ink); text-decoration: none; white-space: nowrap; }
+.waitingLink:hover { text-decoration: underline; }
+.waitingIcon { display: inline-flex; align-items: center; margin-left: var(--space-2); color: var(--over-ink); vertical-align: -2px; }

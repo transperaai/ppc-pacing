@@ -130,6 +130,8 @@ export interface ChangeLog {
 export interface ClientStore {
   list(): Promise<Client[]>;
   get(id: string): Promise<Client | null>;
+  /** Ticket #14: the size band, auto-assigned from the client total. */
+  setSizeBand(id: string, band: Client["sizeBand"]): Promise<void>;
 }
 
 export interface DealStore {
@@ -340,6 +342,8 @@ export interface AlertStore {
   markKnown(id: number, q: { note: string; by: string; remindOn: string }): Promise<Alert | null>;
   /** Bring a Known alert back to Open as a reminder: counts the reminder, and records the first escalation. Null if it isn't Known. */
   remind(id: number, q: { escalated: boolean }): Promise<Alert | null>;
+  /** Record that the escalation contacts were tagged (ticket #14: a held HubSpot change after 24 hours). Null if it's closed. */
+  markEscalated(id: number): Promise<Alert | null>;
   get(id: number): Promise<Alert | null>;
   /** The current world's alerts, newest first. `status` may be one status or several. */
   list(filter?: { status?: AlertStatus | AlertStatus[]; clientId?: string }): Promise<Alert[]>;
@@ -447,18 +451,33 @@ export type HubspotMark = {
   createdAt: string;
 };
 
-/** A big budget change made in HubSpot, held until it is confirmed or the old value kept (F-07; ticket #14 adds the rest). */
+/** A big budget change made in HubSpot, held until it is confirmed or the old value kept (F-07; tickets #13 and #14). */
 export type HeldChange = {
   id: number;
   clientId: string;
   dealId: string | null;
   field: "channel" | "total";
+  /** The app's value when it was held (pacing stays on it). */
   oldValue: number | null;
+  /** What HubSpot says now. */
   newValue: number | null;
   status: "waiting" | "confirmed" | "kept";
   changedBy: string | null;
+  /** Held because a change scheduled in the app (this Edit budget save) is due to change the same budget. */
+  conflictEditId: number | null;
+  /** When the escalation contacts were tagged (24 hours after it was held). */
+  escalatedAt: string | null;
+  /** Reminders sent after the escalation (every 3 days). */
+  reminders: number;
+  lastRemindedAt: string | null;
+  /** Who confirmed it or kept the old value, and why. */
+  resolvedBy: string | null;
+  reason: string | null;
+  resolvedAt: string | null;
   createdAt: string;
 };
+
+export type HeldPatch = Partial<Pick<HeldChange, "newValue" | "status" | "escalatedAt" | "reminders" | "lastRemindedAt" | "resolvedBy" | "reason" | "resolvedAt" | "createdAt">>;
 
 export interface BudgetEditStore {
   /** The save, its change-log lines and (when `apply`) the new budgets, in one transaction. Throws StaleBudget when the form is out of date. */
@@ -471,7 +490,9 @@ export interface BudgetEditStore {
   addMarks(marks: Omit<HubspotMark, "id" | "createdAt">[]): Promise<number[]>;
   removeMarks(ids: number[]): Promise<void>;
   held(filter?: { status?: HeldChange["status"] }): Promise<HeldChange[]>;
-  addHeld(h: Omit<HeldChange, "id" | "createdAt" | "status">): Promise<HeldChange>;
+  addHeld(h: Pick<HeldChange, "clientId" | "dealId" | "field" | "oldValue" | "newValue" | "changedBy"> & { conflictEditId?: number | null }): Promise<HeldChange>;
+  /** Change a held change. With `whileWaiting`, only if it is still waiting (so two people can't both decide it); null when it wasn't. */
+  updateHeld(id: number, patch: HeldPatch, o?: { whileWaiting?: boolean }): Promise<HeldChange | null>;
 }
 
 /** A campaign that runs a flight (Austin, 17 Dec): its platform id and name. */

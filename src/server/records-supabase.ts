@@ -30,6 +30,7 @@ import type {
   BudgetEdit,
   BudgetEditStore,
   HeldChange,
+  HeldPatch,
   HubspotMark,
   StoredBudgetLine,
   Extra,
@@ -95,6 +96,43 @@ const toClient = (r: ClientRow): Client => ({
 });
 
 /** Only the current world's clients: test ones in test mode, real ones otherwise. */
+type HeldRow = {
+  id: number | string;
+  client_id: string;
+  deal_id: string | null;
+  field: HeldChange["field"];
+  old_value: number | string | null;
+  new_value: number | string | null;
+  status: HeldChange["status"];
+  changed_by: string | null;
+  conflict_edit_id: number | string | null;
+  escalated_at: string | null;
+  reminders: number | null;
+  last_reminded_at: string | null;
+  resolved_by: string | null;
+  reason: string | null;
+  resolved_at: string | null;
+  created_at: string;
+};
+const toHeld = (r: HeldRow): HeldChange => ({
+  id: Number(r.id),
+  clientId: r.client_id,
+  dealId: r.deal_id,
+  field: r.field,
+  oldValue: r.old_value === null ? null : Number(r.old_value),
+  newValue: r.new_value === null ? null : Number(r.new_value),
+  status: r.status,
+  changedBy: r.changed_by,
+  conflictEditId: r.conflict_edit_id === null ? null : Number(r.conflict_edit_id),
+  escalatedAt: r.escalated_at,
+  reminders: r.reminders ?? 0,
+  lastRemindedAt: r.last_reminded_at,
+  resolvedBy: r.resolved_by,
+  reason: r.reason,
+  resolvedAt: r.resolved_at,
+  createdAt: r.created_at,
+});
+
 export function clientStore(db: SupabaseClient, testMode: () => Promise<boolean>): ClientStore {
   return {
     list: async () =>
@@ -103,6 +141,9 @@ export function clientStore(db: SupabaseClient, testMode: () => Promise<boolean>
       if (!UUID.test(id)) return null;
       const r = check(await db.from("clients").select("*").eq("id", id).eq("is_test", await testMode()).maybeSingle<ClientRow>());
       return r ? toClient(r) : null;
+    },
+    setSizeBand: async (id, band) => {
+      check(await db.from("clients").update({ size_band: band }).eq("id", id).eq("is_test", await testMode()));
     },
   };
 }
@@ -982,6 +1023,12 @@ export function alertStore(db: SupabaseClient, testMode: () => Promise<boolean>)
       ) ?? []) as AlertRow[];
       return rows[0] ? toAlert(rows[0]) : null;
     },
+    markEscalated: async (id) => {
+      const rows = (check(
+        await db.from("alerts").update({ escalated_at: new Date().toISOString() }).eq("id", id).eq("is_test", await testMode()).neq("status", "closed").is("escalated_at", null).select("*"),
+      ) ?? []) as AlertRow[];
+      return rows[0] ? toAlert(rows[0]) : one(id);
+    },
     remind: async (id, q) => {
       const current = await one(id);
       if (!current || current.status !== "known") return null;
@@ -1320,20 +1367,28 @@ export function budgetEditStore(db: SupabaseClient, testMode: () => Promise<bool
       if (ids.length) check(await db.from("hubspot_budget_marks").delete().in("id", ids));
     },
     held: async (f = {}) => {
-      type H = { id: number | string; client_id: string; deal_id: string | null; field: HeldChange["field"]; old_value: number | string | null; new_value: number | string | null; status: HeldChange["status"]; changed_by: string | null; created_at: string };
       let q = db.from("held_budget_changes").select("*").eq("is_test", await testMode()).order("created_at", { ascending: false });
       if (f.status) q = q.eq("status", f.status);
-      return ((check(await q) ?? []) as H[]).map((r) => ({ id: Number(r.id), clientId: r.client_id, dealId: r.deal_id, field: r.field, oldValue: num(r.old_value), newValue: num(r.new_value), status: r.status, changedBy: r.changed_by, createdAt: r.created_at }));
+      return ((check(await q) ?? []) as HeldRow[]).map(toHeld);
     },
-    addHeld: async (h) => {
-      const r = checkOne(
-        await db
-          .from("held_budget_changes")
-          .insert({ client_id: h.clientId, deal_id: h.dealId, field: h.field, old_value: h.oldValue, new_value: h.newValue, changed_by: h.changedBy, is_test: await testMode() })
-          .select("*")
-          .single<{ id: number | string; created_at: string; status: HeldChange["status"] }>(),
-      );
-      return { ...h, id: Number(r.id), status: r.status, createdAt: r.created_at };
+    addHeld: async (h) =>
+      toHeld(
+        checkOne(
+          await db
+            .from("held_budget_changes")
+            .insert({ client_id: h.clientId, deal_id: h.dealId, field: h.field, old_value: h.oldValue, new_value: h.newValue, changed_by: h.changedBy, conflict_edit_id: h.conflictEditId ?? null, is_test: await testMode() })
+            .select("*")
+            .single<HeldRow>(),
+        ),
+      ),
+    updateHeld: async (id, patch, o = {}) => {
+      const row: Record<string, unknown> = {};
+      const cols: Record<keyof HeldPatch, string> = { newValue: "new_value", status: "status", escalatedAt: "escalated_at", reminders: "reminders", lastRemindedAt: "last_reminded_at", resolvedBy: "resolved_by", reason: "reason", resolvedAt: "resolved_at", createdAt: "created_at" };
+      for (const [k, v] of Object.entries(patch)) if (v !== undefined) row[cols[k as keyof HeldPatch]] = v;
+      let q = db.from("held_budget_changes").update(row).eq("id", id).eq("is_test", await testMode());
+      if (o.whileWaiting) q = q.eq("status", "waiting");
+      const rows = (check(await q.select("*")) ?? []) as HeldRow[];
+      return rows[0] ? toHeld(rows[0]) : null;
     },
   };
 }

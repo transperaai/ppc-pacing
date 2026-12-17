@@ -3,7 +3,7 @@
 // anything. End to end on the seed: the fake HubSpot portal, the HubSpot sync, Edit budget,
 // the reconcile and the pacing engine.
 import { describe, expect, it } from "vitest";
-import { BUDGET_MISMATCH, RECONCILE_DRIFT, budgetMismatch, findDrift } from "@/lib/budget-check";
+import { BUDGET_MISMATCH, RECONCILE_DRIFT, budgetMismatch, findDrift, mismatchWords } from "@/lib/budget-check";
 import { SEED } from "@/lib/test-mode/seed";
 import { editWorld, retryBudgetEdit, saveBudgetEdit } from "@/server/budget/edit";
 import { FORCED_RECONCILE_JOB, reconcileNow, runReconcile, scheduledReconcile, WRITE_CHECK_JOB } from "@/server/budget/reconcile";
@@ -35,19 +35,22 @@ const open = async (deps: W, type: string, clientId?: string) => (await deps.ale
 const client = async (deps: W, name: string) => (await deps.clients.list()).find((c) => c.name === name)!;
 
 describe("Story 1 · the client total and the channels must add up (F-08, AC-17)", () => {
-  it("scenario 1: a HubSpot total of $10,500 over $10,000 of channels raises one Budget mismatch tagging Shrishti; pacing stays on the channels", async () => {
+  // Ticket #14 (F-07) turns every HubSpot budget change into app values the Edit budget way: a
+  // monthly-only change is shared across the channels and a channel change moves the total, so
+  // HubSpot budget changes always add up. A mismatch comes from a channel that stops counting
+  // (paused, ended, removed) or starts counting, with the total left as it was.
+  it("scenario 1: pausing Microsoft in HubSpot leaves $9,000 of channels under a $10,000 total: one Budget mismatch tagging Shrishti; pacing stays on the channels", async () => {
     const { deps } = await world();
     const ab = seed("Aussie Buckets");
+    const ms = ab.deals.find((d) => d.channel === "microsoft")!;
     expect(await open(deps, BUDGET_MISMATCH)).toHaveLength(0); // the seed adds up everywhere
-    await portal(deps, { action: "update_company", companyId: ab.hubspotCompanyId, totalBudget: 10500 });
+    await portal(deps, { action: "update_deal", dealId: ms.hubspotDealId, ppcStatus: "paused" });
     const alerts = await open(deps, BUDGET_MISMATCH, ab.id);
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({ accountManager: "Shrishti", channel: null, title: "Client total and channels don't add up" });
-    expect(alerts[0].detail).toMatch(/Client Total Budget is \$10,500; the channel budgets add up to \$10,000 \(\$500 less than the total\)\. Pacing uses the channel budgets\./);
-    // The client page's figures.
+    expect(alerts[0].detail).toMatch(/Client Total Budget is \$10,000; the channel budgets add up to \$9,000 \(\$1,000 less than the total\)\. Pacing uses the channel budgets\./);
     const c = await client(deps, "Aussie Buckets");
-    expect(budgetMismatch(c, await deps.deals.list())).toEqual({ total: 10500, channels: 10000, gap: 500 });
-    // Pacing stays on the channel budgets.
+    expect(budgetMismatch(c, await deps.deals.list())).toEqual({ total: 10000, channels: 9000, gap: 1000 });
     const p = (await pacingWorld(deps)).clients.find((x) => x.client.id === ab.id)!;
     expect(p.channels.map((x) => x.pace.pacing?.budget).sort()).toEqual([1000, 3000, 6000]);
     // Still one alert after the 15-minute check and the nightly reconcile.
@@ -57,14 +60,21 @@ describe("Story 1 · the client total and the channels must add up (F-08, AC-17)
     expect(await open(deps, BUDGET_MISMATCH)).toHaveLength(1);
   });
 
-  it("channels over the total (from HubSpot) also alert, saying the channels are more", async () => {
+  it("a HubSpot total change alone is shared across the channels (ticket #14), so it never opens a mismatch", async () => {
     const { deps } = await world();
-    const mu = seed("MUJI");
-    const meta = mu.deals.find((d) => d.channel === "meta")!;
-    await portal(deps, { action: "update_deal", dealId: meta.hubspotDealId, budget: 5600 });
-    const [a] = await open(deps, BUDGET_MISMATCH, mu.id);
-    expect(a.accountManager).toBe("Wendlley");
-    expect(a.detail).toMatch(/Client Total Budget is \$10,000; the channel budgets add up to \$10,600 \(\$600 more than the total\)/);
+    const ab = seed("Aussie Buckets");
+    await portal(deps, { action: "update_company", companyId: ab.hubspotCompanyId, totalBudget: 10500 });
+    expect(await open(deps, BUDGET_MISMATCH, ab.id)).toHaveLength(0);
+    const deals = (await deps.deals.list()).filter((d) => d.clientId === ab.id);
+    expect(deals.reduce((s, d) => s + (d.monthlyBudget ?? 0), 0)).toBe(10500);
+  });
+
+  it("channels over the total also alert, saying the channels are more", () => {
+    const c = { id: "c", name: "MUJI", totalBudget: 10000, ppcStatus: "active" } as Parameters<typeof budgetMismatch>[0];
+    const d = (id: string, budget: number) => ({ id, clientId: "c", ppcStatus: "active", monthlyBudget: budget }) as Parameters<typeof budgetMismatch>[1][number];
+    const m = budgetMismatch(c, [d("a", 5600), d("b", 5000)])!;
+    expect(m).toEqual({ total: 10000, channels: 10600, gap: -600 });
+    expect(mismatchWords(m).detail).toMatch(/Client Total Budget is \$10,000; the channel budgets add up to \$10,600 \(\$600 more than the total\)/);
   });
 
   it("a paused channel isn't counted, so pausing one out of the sum alerts; an ended client never does", async () => {
@@ -77,50 +87,45 @@ describe("Story 1 · the client total and the channels must add up (F-08, AC-17)
     expect(await open(deps, BUDGET_MISMATCH, ab.id)).toHaveLength(0);
   });
 
-  it("scenario 2: the total going back to $10,000 closes the alert", async () => {
+  it("scenario 2: the total set to $9,000 in HubSpot closes the alert", async () => {
     const { deps } = await world();
     const ab = seed("Aussie Buckets");
-    await portal(deps, { action: "update_company", companyId: ab.hubspotCompanyId, totalBudget: 10500 });
-    await portal(deps, { action: "update_company", companyId: ab.hubspotCompanyId, totalBudget: 10000 });
+    const ms = ab.deals.find((d) => d.channel === "microsoft")!;
+    await portal(deps, { action: "update_deal", dealId: ms.hubspotDealId, ppcStatus: "paused" });
+    await portal(deps, { action: "update_company", companyId: ab.hubspotCompanyId, totalBudget: 9000 });
     expect(await open(deps, BUDGET_MISMATCH, ab.id)).toHaveLength(0);
     const all = (await deps.alerts.list({ clientId: ab.id })).filter((a) => a.type === BUDGET_MISMATCH);
     expect(all).toHaveLength(1);
     expect(all[0]).toMatchObject({ status: "closed", closedReason: "Client total and channel budgets match" });
   });
 
-  it("scenario 2: a channel going up by $500 in HubSpot closes it too", async () => {
-    const { deps } = await world();
-    const ab = seed("Aussie Buckets");
-    const google = ab.deals.find((d) => d.channel === "google_ads")!;
-    await portal(deps, { action: "update_company", companyId: ab.hubspotCompanyId, totalBudget: 10500 });
-    await portal(deps, { action: "update_deal", dealId: google.hubspotDealId, budget: 6500 });
-    expect(await open(deps, BUDGET_MISMATCH, ab.id)).toHaveLength(0);
-  });
-
-  it("fixed from the app: Edit budget → Whole client giving Google the $500 closes it", async () => {
+  it("fixed from the app: Edit budget → Whole client, a $9,000 total with Microsoft at $0, closes it", async () => {
     const { deps, wendlley } = await world();
     const ab = seed("Aussie Buckets");
-    await portal(deps, { action: "update_company", companyId: ab.hubspotCompanyId, totalBudget: 10500 });
+    const ms = ab.deals.find((d) => d.channel === "microsoft")!;
+    await portal(deps, { action: "update_deal", dealId: ms.hubspotDealId, ppcStatus: "paused" });
     deps.signInAs((await deps.users.findById(wendlley.id))!);
     const c = await client(deps, "Aussie Buckets");
     const w = await editWorld(deps, c);
-    const channels = w.deals.map((d) => ({ dealId: d.id, amount: d.channel === "google_ads" ? 6500 : d.monthlyBudget }));
+    const channels = w.deals.map((d) => ({ dealId: d.id, amount: d.channel === "microsoft" ? 0 : d.monthlyBudget }));
     const res = await saveBudgetEdit(
-      post("/api/budget/edit", { clientId: c.id, mode: "client", total: 10500, channels, reason: "Give Google the unallocated $500", retype: "10500", clientApproved: false, base: { total: 10500, deals: w.deals.map((d) => ({ dealId: d.id, budget: d.monthlyBudget })) } }),
+      post("/api/budget/edit", { clientId: c.id, mode: "client", total: 9000, channels, reason: "Microsoft is paused", retype: "9000", clientApproved: false, base: { total: 10000, deals: w.deals.map((d) => ({ dealId: d.id, budget: d.monthlyBudget })) } }),
       deps,
     );
     expect(await res.json()).toMatchObject({ status: "written" });
     expect(await open(deps, BUDGET_MISMATCH, ab.id)).toHaveLength(0);
   });
 
-  it("figures moving while still apart: the alert shows the new figures (still one open)", async () => {
+  it("figures moving while still apart: a channel change moves the total with it, so the gap stays and the alert shows the new figures (still one open)", async () => {
     const { deps } = await world();
     const ab = seed("Aussie Buckets");
-    await portal(deps, { action: "update_company", companyId: ab.hubspotCompanyId, totalBudget: 10500 });
-    await portal(deps, { action: "update_company", companyId: ab.hubspotCompanyId, totalBudget: 11000 });
+    const ms = ab.deals.find((d) => d.channel === "microsoft")!;
+    const google = ab.deals.find((d) => d.channel === "google_ads")!;
+    await portal(deps, { action: "update_deal", dealId: ms.hubspotDealId, ppcStatus: "paused" });
+    await portal(deps, { action: "update_deal", dealId: google.hubspotDealId, budget: 6500 });
     const now = await open(deps, BUDGET_MISMATCH, ab.id);
     expect(now).toHaveLength(1);
-    expect(now[0].detail).toMatch(/\$11,000/);
+    expect(now[0].detail).toMatch(/Client Total Budget is \$10,500; the channel budgets add up to \$9,500/);
   });
 });
 

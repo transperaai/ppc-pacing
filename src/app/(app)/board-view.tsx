@@ -2,7 +2,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronsDownUp, ChevronsUpDown, CircleHelp, Inbox, SearchX, Target } from "lucide-react";
+import { ArrowRight, ChevronsDownUp, ChevronsUpDown, CircleHelp, Inbox, SearchX, Target } from "lucide-react";
 import {
   Avatar,
   Button,
@@ -12,7 +12,6 @@ import {
   Count,
   KpiChip,
   EmptyState,
-  Pending,
   Pill,
   SearchField,
   Segmented,
@@ -37,16 +36,11 @@ import styles from "./board.module.css";
 export type BoardPace = { label: string; tone: Status; tab: PaceTab | null; rank: number; clientLabel: string };
 export type BoardChannel = { id: string; channel: string; icon: IconChannel; label: string; note: string | null; spent: number | null; budget: number; forecast: number | null; pace: BoardPace; kpis: KpiChipView[] | null };
 /** `kpis.state`: "none" when no channel has a KPI on (pacing alerts only); `alerts` are its open KPI alerts in words. */
-export type BoardClient = { id: string; name: string; am: string | null; channels: BoardChannel[]; needsSetup: string[]; kpis: { state: "ok" | "alerts" | "none"; alerts: string[]; tone: Status }; /** Ticket #16: an Extra running today ("Extra: Black Friday"), its reason in the tooltip. */ flight?: { tag: string; tip: string } | null };
+export type BoardClient = { id: string; name: string; am: string | null; channels: BoardChannel[]; needsSetup: string[]; kpis: { state: "ok" | "alerts" | "none"; alerts: string[]; tone: Status }; /** Ticket #16: an Extra running today ("Extra: Black Friday"), its reason in the tooltip. */ flight?: { tag: string; tip: string } | null; /** Ticket #14: a HubSpot change waiting on Budget changes, in words. */ waiting: string | null };
 
 const money = (n: number | null) => (n === null ? "—" : `$${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`);
 const k = (n: number) => (n >= 1000 ? `$${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k` : money(n));
 const first = (name: string | null) => (name ?? "No AM").split(" ")[0];
-
-/* Which ticket brings each figure the prototype shows that the build can't work out yet. */
-const SOON = {
-  waiting: "Budget changes waiting come with ticket #14",
-};
 
 const TABS: { id: PaceTab | "all"; label: string; dot?: Status }[] = [
   { id: "all", label: "All" },
@@ -128,7 +122,7 @@ function ChannelKpis({ chips }: { chips: KpiChipView[] | null }) {
  * opens to show its channels. Rows that need attention start open. Pace and forecast come
  * from the pacing engine (ticket #9); KPIs and the KPI alerts shortcut from ticket #17.
  */
-export function BoardView({ clients, thresholds }: { clients: BoardClient[]; thresholds: Thresholds }) {
+export function BoardView({ clients, thresholds, waiting }: { clients: BoardClient[]; thresholds: Thresholds; /** Ticket #14: items waiting on Budget changes (held HubSpot changes and failed writes). */ waiting: number }) {
   const router = useRouter();
   const [am, setAm] = useState("");
   const [ch, setCh] = useState("");
@@ -183,6 +177,13 @@ export function BoardView({ clients, thresholds }: { clients: BoardClient[]; thr
           </td>
           <td>
             <Link href={`/clients/${c.id}`} className={styles.name} onClick={(e) => e.stopPropagation()}>{c.name}</Link>
+            {c.waiting && (
+              <Tooltip content={c.waiting}>
+                <Link href="/budget-changes" className={styles.waitingIcon} aria-label={c.waiting} onClick={(e) => e.stopPropagation()}>
+                  <Inbox size={14} aria-hidden="true" />
+                </Link>
+              </Tooltip>
+            )}
             {!grouped && !am && <span className={styles.of}> · {first(c.am)}</span>}
             <span className={styles.meta}>
               <span className={styles.marks}>
@@ -234,7 +235,12 @@ export function BoardView({ clients, thresholds }: { clients: BoardClient[]; thr
             <Button variant={kpiOnly ? "secondary" : "ghost"} size="sm" icon={<Target size={14} />} aria-pressed={kpiOnly} title={kpiOnly ? "Show every client again" : "Show only clients with a KPI alert"} onClick={() => setKpiOnly(!kpiOnly)}>
               {kpiAlerting} KPI alert{kpiAlerting === 1 ? "" : "s"}
             </Button>
-            <Pending title={SOON.waiting}><Inbox size={14} aria-hidden="true" />Budget changes waiting</Pending>
+            {waiting > 0 && (
+              <Link href="/budget-changes" className={styles.waitingLink}>
+                <Inbox size={14} aria-hidden="true" />
+                {waiting} budget change{waiting === 1 ? "" : "s"} waiting <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            )}
           </>
         }
       />
