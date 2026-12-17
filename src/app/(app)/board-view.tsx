@@ -36,7 +36,7 @@ import styles from "./board.module.css";
 export type BoardPace = { label: string; tone: Status; tab: PaceTab | null; rank: number; clientLabel: string };
 export type BoardChannel = { id: string; channel: string; icon: IconChannel; label: string; note: string | null; spent: number | null; budget: number; forecast: number | null; pace: BoardPace; kpis: KpiChipView[] | null };
 /** `kpis.state`: "none" when no channel has a KPI on (pacing alerts only); `alerts` are its open KPI alerts in words. */
-export type BoardClient = { id: string; name: string; am: string | null; channels: BoardChannel[]; needsSetup: string[]; kpis: { state: "ok" | "alerts" | "none"; alerts: string[]; tone: Status }; /** Ticket #14: a HubSpot change waiting on Budget changes, in words. */ waiting: string | null };
+export type BoardClient = { id: string; name: string; am: string | null; channels: BoardChannel[]; needsSetup: string[]; kpis: { state: "ok" | "alerts" | "none"; alerts: string[]; tone: Status }; /** Ticket #16: an Extra running today ("Extra: Black Friday"), its reason in the tooltip. */ flight?: { tag: string; tip: string } | null; /** Ticket #14: a HubSpot change waiting on Budget changes, in words. */ waiting: string | null };
 
 const money = (n: number | null) => (n === null ? "—" : `$${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`);
 const k = (n: number) => (n >= 1000 ? `$${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k` : money(n));
@@ -189,6 +189,7 @@ export function BoardView({ clients, thresholds, waiting }: { clients: BoardClie
               <span className={styles.marks}>
                 {ls.map((x) => <ChannelIcon key={x.id} channel={x.icon} size={16} label={`${x.label} · ${x.pace.label}`} />)}
               </span>
+              {c.flight && <Tag title={c.flight.tip}>{c.flight.tag}</Tag>}
               {c.needsSetup.map((n) => (
                 <Tag key={n} tone="warn" title="Performance Channel is empty or Other in HubSpot, so this deal isn't paced.">Needs setup: {n}</Tag>
               ))}

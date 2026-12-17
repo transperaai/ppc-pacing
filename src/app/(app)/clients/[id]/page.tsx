@@ -21,6 +21,7 @@ import { RetryWrite } from "./retry-write";
 import { ConfirmHeld } from "../../budget-changes/confirm-held";
 import { heldView } from "@/lib/hubspot-changes";
 import { editWorld } from "@/server/budget/edit";
+import { FlightPlanner, type PlannerChannel } from "./flight-planner";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { ClientSettings } from "./client-settings";
 import { clientThresholds, pacingWorld } from "@/server/pacing";
@@ -183,6 +184,37 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           }),
         }
       : null;
+  // Ticket #16: the Flight planner's channels, this month's Extras on each, and what the engine made of them.
+  const month = monthOf(world.today);
+  // A flight is tied to the campaigns that run it (Austin, 17 Dec): each channel's campaigns this month, with their spend by day for the preview.
+  const campaignRows = await deps.metrics.campaignSpend(month.start);
+  const campaignsOf = (dealId: string) => {
+    const byId = new Map<string, { id: string; name: string; spend: Record<string, number> }>();
+    for (const r of campaignRows) {
+      if (r.dealId !== dealId || r.date >= world.today) continue;
+      const c = byId.get(r.campaignId) ?? { id: r.campaignId, name: r.campaignName, spend: {} };
+      c.spend[r.date] = Math.round(((c.spend[r.date] ?? 0) + r.spend) * 100) / 100;
+      byId.set(r.campaignId, c);
+    }
+    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+  };
+  const planner: PlannerChannel[] = (pacing?.channels ?? []).map(({ deal, pace }) => ({
+    dealId: deal.id,
+    label: CHANNEL_LABELS[deal.channel!],
+    icon: CHANNEL_ICON[deal.channel!],
+    normalBudget: pace.pacing?.normalBudget ?? deal.monthlyBudget ?? 0,
+    spread: world.changes.some((c) => c.dealId === deal.id && c.effectiveFrom > month.start) ? "changed mid-month" : "spread evenly all month",
+    extras: world.extras
+      .filter((x) => x.dealId === deal.id)
+      .map((x) => {
+        const e = pace.pacing?.extras.find((p) => p.id === x.id);
+        const ended = !!x.endedAt || !!e?.ended;
+        return { id: x.id, name: x.name, amount: x.amount, start: x.start, end: x.end, reason: x.reason, campaigns: x.campaigns, ended, spent: x.endedSpent ?? e?.spent ?? null, unspent: x.endedUnspent ?? e?.unspent ?? null };
+      }),
+    input: pace.input ?? null,
+    campaigns: campaignsOf(deal.id),
+  }));
+  const plannerFirst = pacing?.channels.find((x) => x.deal.id === trend)?.deal.id ?? (pacing?.overall.worst ? pacing.channels.find((x) => x.deal.channel === pacing.overall.worst!.channel)?.deal.id : undefined);
 
   const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
   return (
@@ -214,7 +246,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           v.active ? (
             <>
               {can(user.role, "clients.write") && <MuteDialog clientId={client.id} name={client.name} current={client.muteUntil ?? null} today={today} />}
-              <Button icon={<CalendarRange size={16} />} disabled title="The Flight planner comes with ticket #16 (flights: Extras and month rollover)">Flight planner</Button>
+              <FlightPlanner clientName={client.name} channels={planner} initialDealId={plannerFirst ?? undefined} today={world.today} monthStart={month.start} monthEnd={month.end} canEdit={can(user.role, "flights.write")} />
               {canEdit && editProps ? <EditBudget {...editProps} place="header" /> : <Button variant="primary" icon={<Pencil size={16} />} disabled title={canEdit ? "No channels to budget yet" : "Viewers can't change budgets"}>Edit budget</Button>}
             </>
           ) : undefined
@@ -344,7 +376,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         {tab === "activity" && <Activity name={client.name} history={history} today={today} />}
 
         {tab === "plan" && <>
-        {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} linked={linked} pacing={pacing} changes={world.changes} trend={trend} editBudget={canEdit && editProps ? <EditBudget {...editProps} place="split" /> : null} kpis={ck ? Object.fromEntries(ck.channels.map((c) => [c.dealId, c.readings.length ? chipsOf(c.readings, ck.alerts.filter((a) => a.channel === c.channel).map((a) => a.type)) : null])) : {}} />}
+        {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} linked={linked} pacing={pacing} changes={world.changes} trend={trend} planner={planner} editBudget={canEdit && editProps ? <EditBudget {...editProps} place="split" /> : null} kpis={ck ? Object.fromEntries(ck.channels.map((c) => [c.dealId, c.readings.length ? chipsOf(c.readings, ck.alerts.filter((a) => a.channel === c.channel).map((a) => a.type)) : null])) : {}} />}
 
         <Collapsible title="From HubSpot" count={v.liveLines.length} description="Each channel deal as HubSpot holds it, how the app treats it, and the company record.">
         <div className={`${styles.grid} ${styles.inCollapsible}`}>

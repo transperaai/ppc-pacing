@@ -246,6 +246,15 @@ describe("Story 2 · a held change that sits gets escalated", () => {
   });
 });
 
+describe("An emptied budget", () => {
+  it("a channel budget emptied in HubSpot isn't held: the sync takes it, as #16's Budget missing expects", async () => {
+    const { deps } = await world();
+    await inHubspot(deps, { action: "update_deal", dealId: dealOf("Aussie Buckets", "microsoft").hubspotDealId, budget: null });
+    expect(await waiting(deps)).toHaveLength(0);
+    expect((await appDeal(deps, "Aussie Buckets", "microsoft")).monthlyBudget).toBeNull();
+  });
+});
+
 describe("Conflicts with a scheduled change", () => {
   it("scenario 5: White & Co. Meta has $4,000 scheduled for 20 Dec; Meta to $6,300 in HubSpot (small) is held as a conflict so Sophie picks", async () => {
     const { deps, as, joe } = await world({ writeBack: false }); // as on the preview

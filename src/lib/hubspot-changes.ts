@@ -68,15 +68,17 @@ export function judgeClient(o: {
     if (o.waiting.dealIds.has(d.id) || !o.hubspot.deals.has(d.id)) continue;
     const now = o.hubspot.deals.get(d.id);
     if (now === undefined || same(now, d.monthlyBudget)) continue;
+    // An emptied budget isn't an amount to check: the sync takes it, and #16's Budget missing (on the 1st) or No budget shows it.
+    if (now === null) continue;
     const conflict = pending.find((e) => e.channels.some((c) => c.dealId === d.id));
-    out.push({ clientId: client.id, dealId: d.id, label: channelLabel(d), before: d.monthlyBudget ?? null, after: now, big: now === null || isBigChange(band, d.monthlyBudget ?? null, now), conflictEditId: conflict?.id ?? null });
+    out.push({ clientId: client.id, dealId: d.id, label: channelLabel(d), before: d.monthlyBudget ?? null, after: now, big: isBigChange(band, d.monthlyBudget ?? null, now), conflictEditId: conflict?.id ?? null });
   }
   if (out.length || o.waiting.total || o.hubspot.total === undefined) return out;
   const t = o.hubspot.total;
-  if (same(t, client.totalBudget)) return out;
+  if (t === null || same(t, client.totalBudget)) return out;
   // A monthly-only change: the channels follow, so it clashes with any scheduled change to this client.
   const conflict = pending[0];
-  return [{ clientId: client.id, dealId: null, label: "Monthly budget", before: client.totalBudget ?? null, after: t, big: t === null || isBigChange(band, client.totalBudget ?? null, t), conflictEditId: conflict?.id ?? null }];
+  return [{ clientId: client.id, dealId: null, label: "Monthly budget", before: client.totalBudget ?? null, after: t, big: isBigChange(band, client.totalBudget ?? null, t), conflictEditId: conflict?.id ?? null }];
 }
 
 /** The same amount, and both empty or both set. */

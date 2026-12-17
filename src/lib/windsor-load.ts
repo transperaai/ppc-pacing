@@ -92,7 +92,13 @@ export function checkResponse(
   }
   const rows = (body as { data?: unknown })?.data;
   if (!Array.isArray(rows) || rows.length === 0) return { ok: false, kind: "empty", reason: "Windsor sent no rows at all." };
-  const missing = CHANNEL_REQUIRED[channel][level].filter((f) => (rows as Row[]).some((r) => !(f in r) || r[f] === null || r[f] === ""));
+  // Windsor also lists campaign-only types (Performance Max, Smart+) at ad group and ad level,
+  // with no ad group or ad id. They're kept at campaign level only, so they don't fail the check.
+  const checked =
+    level === "campaign"
+      ? (rows as Row[])
+      : (rows as Row[]).filter((r) => !(CAMPAIGN_ONLY_TYPES as readonly (string | null)[]).includes(toCommonRow(channel, r, level, 1).campaign_type));
+  const missing = CHANNEL_REQUIRED[channel][level].filter((f) => checked.some((r) => !(f in r) || r[f] === null || r[f] === ""));
   if (missing.length) return { ok: false, kind: "fields", reason: `Windsor's rows are missing ${missing.join(", ")}.` };
   return { ok: true, rows: rows as Row[] };
 }
