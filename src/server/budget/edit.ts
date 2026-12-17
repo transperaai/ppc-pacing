@@ -21,7 +21,7 @@ import { SPLIT_LOCKED_KEY, WRITE_BACK_OFF_KEY } from "@/lib/settings/catalogue";
 import { resolveSetting } from "@/lib/settings/resolve";
 import { addDays } from "@/lib/windsor-load";
 import { hubspot } from "../connectors";
-import { StaleBudget, type AppUser, type BudgetEdit, type Deps, type HeldChange, type SaveBudgetEdit } from "../deps";
+import { StaleBudget, type BudgetEdit, type Deps, type HeldChange, type SaveBudgetEdit } from "../deps";
 import { guarded, jsonResponse } from "../guard";
 import { linesOf } from "../pacing";
 import { loadToday } from "../windsor/daily-load";
@@ -330,6 +330,84 @@ async function commitSave(
   }
 }
 
+// ---------- Ticket #14: HubSpot changes the app applies ----------
+
+/**
+ * Apply budget values the app works out itself (ticket #14): the monthly budget that follows a
+ * HubSpot channel change, the channels that share a HubSpot monthly change, or a big HubSpot
+ * change someone confirmed. Goes through the same save as Edit budget: written to HubSpot (unless
+ * write-back is off) and read back, logged, then the reconcile. Channels with dated lines take
+ * the change across their remaining days.
+ */
+export async function applyAppValues(
+  deps: Deps,
+  client: Client,
+  o: { changes: { dealId: string | null; label: string; before: number | null; after: number }[]; reason: string; actor: { id: string | null; name: string }; system: boolean; respread?: string[] },
+): Promise<Outcome> {
+  const w = await editWorld(deps, client);
+  const today = w.ctx.today;
+  const lineSets: EditPlan["lineSets"] = [];
+  for (const c of o.changes) {
+    if (!c.dealId) continue;
+    const d = w.ctx.deals.find((x) => x.id === c.dealId);
+    if (d && d.lines.length > 1) lineSets.push({ dealId: d.id, lines: respreadLines(d.lines, c.after, today) });
+  }
+  // A channel HubSpot already changed (the sync applied it) whose dated lines still add up to the old amount.
+  for (const dealId of o.respread ?? []) {
+    const d = w.ctx.deals.find((x) => x.id === dealId);
+    if (d && d.lines.length > 1 && !lineSets.some((x) => x.dealId === dealId)) lineSets.push({ dealId, lines: respreadLines(d.lines, d.budget ?? 0, today) });
+  }
+  const total = o.changes.find((c) => c.dealId === null);
+  const plan: EditPlan = {
+    changes: o.changes.map((c) => ({ ...c, big: false })),
+    totalBefore: client.totalBudget ?? null,
+    totalAfter: total ? total.after : (client.totalBudget ?? 0),
+    retypeAmount: 0,
+    big: false,
+    needsApproval: false,
+    startsOn: today,
+    lineSets,
+    errors: {},
+  };
+  const base: Base = { total: client.totalBudget ?? null, deals: w.deals.map((d) => ({ dealId: d.id, budget: d.monthlyBudget })) };
+  const channelOnly = o.changes.length === 1 && o.changes[0].dealId !== null;
+  return commit(deps, { w, plan, mode: channelOnly ? "channel" : "client", dealId: channelOnly ? o.changes[0].dealId : null, reason: o.reason, clientApproved: false, actor: o.actor, system: o.system, base, hsSeen: null, lines: null });
+}
+
+/**
+ * Keep the old value of a held HubSpot change (ticket #14): write it back to HubSpot and read it
+ * back, marked as the app's own so the sync doesn't take it for a new change (no echo loop). With
+ * write-back off the app keeps its value and HubSpot keeps the new one, marked so it isn't asked again.
+ * Returns why it didn't take, or null.
+ */
+export async function writeBackOld(
+  deps: Deps,
+  client: Client,
+  o: { dealId: string | null; value: number | null; hubspotNow: number | null; actorId: string | null },
+): Promise<{ problem: string | null; written: boolean }> {
+  const w = await editWorld(deps, client);
+  const d = o.dealId ? w.deals.find((x) => x.id === o.dealId) : null;
+  const objectId = o.dealId ? d?.hubspotDealId : client.hubspotCompanyId;
+  if (!objectId) return { problem: "There's no HubSpot record to write to.", written: false };
+  const objectType = o.dealId ? ("deal" as const) : ("company" as const);
+  if (w.writeBackOff) {
+    const old = (await deps.budgetEdits.marks()).filter((m) => m.objectId === objectId);
+    await deps.budgetEdits.removeMarks(old.map((m) => m.id));
+    await deps.budgetEdits.addMarks([{ kind: "local", objectType, objectId, appValue: o.value, hubspotValue: o.hubspotNow, clientId: client.id, dealId: o.dealId, editId: null }]);
+    return { problem: null, written: false };
+  }
+  if (o.value === null) return { problem: "There's no old amount to write back.", written: false };
+  const markIds = await deps.budgetEdits.addMarks([{ kind: "writing", objectType, objectId, appValue: o.value, hubspotValue: o.hubspotNow, clientId: client.id, dealId: o.dealId, editId: null }]);
+  try {
+    const problem = await writeAndReadBack(deps, w, { changes: [{ dealId: o.dealId, label: d?.label ?? "Monthly budget", before: o.hubspotNow, after: o.value, big: false }] }, { actorId: o.actorId });
+    return { problem, written: !problem };
+  } catch (e) {
+    return { problem: `HubSpot couldn't be reached: ${e instanceof Error ? e.message : String(e)}`, written: false };
+  } finally {
+    await deps.budgetEdits.removeMarks(markIds);
+  }
+}
+
 // ---------- The endpoints ----------
 
 const money0 = z.number().finite().nonnegative();
@@ -607,16 +685,4 @@ export async function withoutAppValues(deps: Deps, snap: Snapshot): Promise<Snap
   };
   if (drop.size) await deps.budgetEdits.removeMarks([...drop]);
   return out;
-}
-
-// ---------- Test mode helper ----------
-
-/** Test HubSpot: hold a big HubSpot change on a channel, as ticket #14's rule will (its Given for scenario 5). */
-export async function holdBigChange(deps: Deps, user: AppUser, q: { dealId: string; amount: number }) {
-  const deal = (await deps.deals.list()).find((d) => d.hubspotDealId === q.dealId);
-  if (!deal) return "That deal isn't a channel in the app.";
-  const held = await deps.budgetEdits.held({ status: "waiting" });
-  if (held.some((h) => h.dealId === deal.id)) return "That channel already has a change waiting.";
-  await deps.budgetEdits.addHeld({ clientId: deal.clientId, dealId: deal.id, field: "channel", oldValue: deal.monthlyBudget, newValue: cents(q.amount), changedBy: user.name ?? user.email });
-  return null;
 }
