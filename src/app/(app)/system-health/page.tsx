@@ -45,6 +45,7 @@ function answer(c: OutboundCall) {
         : c.service === "hubspot" && body?.id
           ? `deal ${body.id} saved`
           : "";
+  if (routed?.status) return <>{detail}</>;
   return (
     <>
       {c.status} {detail}
