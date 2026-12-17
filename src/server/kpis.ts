@@ -95,7 +95,7 @@ export async function kpiWorld(deps: Deps, o: { world?: PacingWorld; clientId?: 
   const longest = Math.max(historyDays(normal), ...[...perChannel.values()].map(historyDays));
   const [setups, figures, alerts] = await Promise.all([
     deps.kpis.list(),
-    deps.metrics.kpiFigures(addDays(world.today, -(longest + 2))),
+    deps.metrics.kpiFigures(addDays(world.today, -(longest + 2)), o.clientId),
     deps.alerts.list({ status: ["open", "known"], ...(o.clientId ? { clientId: o.clientId } : {}) }),
   ]);
   const now = deps.now();

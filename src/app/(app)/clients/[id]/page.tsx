@@ -192,7 +192,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   // Ticket #16: the Flight planner's channels, this month's Extras on each, and what the engine made of them.
   const month = monthOf(world.today);
   // A flight is tied to the campaigns that run it (Austin, 17 Dec): each channel's campaigns this month, with their spend by day for the preview.
-  const campaignRows = await deps.metrics.campaignSpend(month.start);
+  // Only this client's channels' campaigns (speed, 17 Dec); the same request pacingWorld made, so it is shared.
+  const campaignRows = await deps.metrics.campaignSpend(month.start, deals.filter((d) => d.clientId === client.id).map((d) => d.id));
   const campaignsOf = (dealId: string) => {
     const byId = new Map<string, { id: string; name: string; spend: Record<string, number> }>();
     for (const r of campaignRows) {
