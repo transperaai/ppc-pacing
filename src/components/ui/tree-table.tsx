@@ -63,7 +63,7 @@ export function TreeTable({ label, columns, rows }: { label: string; columns: Tr
               <th key={i} scope="row" className={styles.name}>
                 <span className={styles.nameIn} style={{ paddingInlineStart: `calc(${depth} * var(--space-6))` }}>
                   {kids.length > 0 ? <Twisty open={isOpen} label={r.name} onToggle={() => toggle(r.key)} /> : <span className={styles.spacer} aria-hidden="true" />}
-                  {c}
+                  <span className={styles.nameText}>{c}</span>
                 </span>
               </th>
             ) : (

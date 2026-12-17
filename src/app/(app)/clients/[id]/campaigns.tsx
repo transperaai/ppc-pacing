@@ -228,11 +228,10 @@ export async function Campaigns({ deps, client, deals, channel, pacing, focus }:
    * A campaign's ad sets (or ad groups) and their ads as one table: names indented under
    * their parent, and spend, budget, suggestion and figures in aligned columns, so they read
    * straight down. Budget and suggestion columns appear only where budgets are set on the ad
-   * sets; the last-figure column only where the platform reports it.
+   * sets. Frequency and lost-to-budget stay on the campaign card.
    */
   const AdSetTable = ({ c, kids }: { c: StoredMetric; kids: { g: StoredMetric; t: Totals }[] }) => {
     const budgets = kids.some(({ g }) => holderOf(g));
-    const extraLabel = LAST_COLUMN[pch] === "frequency" ? "Frequency" : null;
     const anyValue = kids.some(({ t }) => t.value > 0);
     const columns: TreeColumn[] = [
       { key: "name", label: `${names.ad_group} / ${names.ad.toLowerCase()}` },
@@ -242,14 +241,12 @@ export async function Campaigns({ deps, client, deals, channel, pacing, focus }:
       { key: "conv", label: "Conv.", num: true },
       { key: "ctr", label: "CTR", num: true },
       ...(anyValue ? [{ key: "value", label: "Conv. value", num: true }] : []),
-      ...(extraLabel ? [{ key: "extra", label: extraLabel, num: true }] : []),
     ];
-    const figures = (r: StoredMetric, t: Totals, withExtra: boolean): ReactNode[] => [
+    const figures = (t: Totals): ReactNode[] => [
       t.conversions > 0 ? money(t.spend / t.conversions, true) : "—",
       num(t.conversions),
       t.impressions > 0 ? `${((t.clicks / t.impressions) * 100).toFixed(2)}%` : "—",
       ...(anyValue ? [t.value > 0 ? money(t.value, true) : "—"] : []),
-      ...(extraLabel ? [withExtra ? (lastFigure(r)?.value ?? "—") : ""] : []),
     ];
     const name = (text: string | null, r: StoredMetric, icon: ReactNode, st?: string | null) => {
       const shown = st ? status(st) : null;
@@ -277,7 +274,7 @@ export async function Campaigns({ deps, client, deals, channel, pacing, focus }:
                 h ? (
                   <span key="b" className={styles.cellStack}>
                     <strong>{budgetText(g)}</strong>
-                    <span className={styles.figLabel}>{budgetType(g)}{g.dailyBudget === null && perDayText(g) ? ` · ${perDayText(g)}` : ""}</span>
+                    {g.dailyBudget === null && perDayText(g) && <span className={styles.figLabel}>{perDayText(g)}</span>}
                   </span>
                 ) : (
                   <span key="b" className={styles.figLabel}>—</span>
@@ -285,14 +282,14 @@ export async function Campaigns({ deps, client, deals, channel, pacing, focus }:
                 <span key="g" className={styles.cellStack}>{suggestedFor(g) ?? <span className={styles.figLabel}>—</span>}</span>,
               ]
             : []),
-          ...figures(g, gt, true),
+          ...figures(gt),
         ],
         children: adsOf(g).map(({ a, t: at }) => ({
           key: a.entityId,
           id: isFocus(a) ? "focus" : `row-ad-${a.entityId}`,
           focused: isFocus(a),
           name: a.adName ?? names.ad,
-          cells: [name(a.adName, a, <ImageIcon size={14} aria-label={names.ad} />), money(at.spend), ...(budgets ? ["", ""] : []), ...figures(a, at, false)],
+          cells: [name(a.adName, a, <ImageIcon size={14} aria-label={names.ad} />), money(at.spend), ...(budgets ? ["", ""] : []), ...figures(at)],
         })),
       };
     });
