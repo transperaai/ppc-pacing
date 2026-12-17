@@ -46,6 +46,7 @@ export const summaryLinks: SummaryInput["links"] = {
   alert: (clientId, ref) => (clientId ? `${app()}/clients/${clientId}?tab=alerts&alert=${ref}#alert-${ref}` : `${app()}/alerts?q=${ref}`),
   accounts: `${app()}/clients/accounts`,
   budgetChanges: `${app()}/budget-changes`,
+  report: `${app()}/report?from=slack`,
 };
 
 const toSummaryAlert = (a: Alert): SummaryAlert => ({

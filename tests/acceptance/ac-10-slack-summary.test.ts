@@ -52,6 +52,7 @@ describe("Story 1 · a 9:00 summary and my own thread with only my clients", () 
     expect(main).toContain("*Unmapped accounts (3)*");
     expect(main).toContain("Harbour Physio");
     expect(main).toContain("Open the pacing board");
+    expect(main).toContain("/report?from=slack|Report a problem>");
   });
 
   it("scenario 2: Wendlley's thread has only Bargain Car Rentals, Leaselab and MUJI; Shrishti's only Aussie Buckets and easyaml.com", async () => {
@@ -172,7 +173,7 @@ describe("the plain rules", () => {
       day: "2026-12-15", mondayRecap: true, dataTo: "2026-12-14", clients: [{ id: "c", name: "Calm Co", am: "Sophie", pill: "On track", channels: [] }],
       repeating: [], kpi: [], mismatches: [], immediateOpen: 0, budgetChanges: [], extrasEnded: [], unmapped: [], removed: [], needsSetup: [], nothingToPace: [], budgetMissing: [],
       ams: [{ name: "Sophie", mention: "U0123ABC" }], winners: () => [],
-      links: { board: "b", client: () => "c", alert: () => "a", accounts: "x", budgetChanges: "y" },
+      links: { board: "b", client: () => "c", alert: () => "a", accounts: "x", budgetChanges: "y", report: "r" },
     });
     expect(m.threads[0].text).toBe("<@U0123ABC> · your clients: nothing needs attention · $0 spent on Mon\nOn track: Calm Co");
     expect(m.main).toContain("*0 clients need attention*");

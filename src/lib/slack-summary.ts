@@ -116,6 +116,8 @@ export type SummaryInput = {
     alert: (clientId: string | null, ref: string) => string;
     accounts: string;
     budgetChanges: string;
+    /** Ticket #23: the one-line report form, tagged as from Slack. */
+    report: string;
   };
 };
 
@@ -164,7 +166,7 @@ export function summaryMessages(i: SummaryInput): SummaryMessages {
     ...(i.needsSetup.length ? [`Needs setup in HubSpot (not paced): ${esc(i.needsSetup.join(", "))}`] : []),
     ...(i.nothingToPace.length ? [`Budget but nothing to pace (no Windsor account linked): ${esc(i.nothingToPace.map((x) => x.text).join(", "))}`] : []),
     ...(i.budgetMissing.length ? [`Budget missing (spent last month, no budget this month): ${esc(i.budgetMissing.join(", "))}`] : []),
-    `${slackLink(i.links.board, "Open the pacing board")} · Each AM's clients are in the thread.`,
+    `${slackLink(i.links.board, "Open the pacing board")} · Each AM's clients are in the thread. · ${slackLink(i.links.report, "Report a problem")}`,
   ].join("\n");
 
   const threads = i.ams.map((am) => {
