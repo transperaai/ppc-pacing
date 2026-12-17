@@ -11,6 +11,7 @@ import { paceRank } from "./board-rank";
 import { CHANNEL_ICON as ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS, PPC_STATUS_LABELS } from "@/lib/clients";
 import { NoDataModal } from "./no-data-modal";
+import { alertLevel, noticeTone, worstTone } from "@/lib/alert-level";
 import { pageUserWith } from "@/server/page-access";
 import { flightTag, flightTip, runningOn } from "@/lib/flights";
 import { supabaseDeps } from "@/server/supabase-deps";
@@ -39,6 +40,10 @@ export default async function BoardPage() {
   const kw = await kpiWorld(deps, { world });
   const noData = alerts.filter((a): a is typeof a & { clientId: string } => a.type === "no_data" && a.clientId !== null);
   const day = world.today;
+  // One line for every No data alert: amber on its first day, red once escalated (alert colours, 17 Dec).
+  const now = deps.now();
+  const escalated = noData.filter((a) => alertLevel(a, now).escalated).length;
+  const noDataTone = noticeTone(worstTone(noData, now));
 
   const rows: BoardClient[] = world.clients.map(({ client: c, channels, liveLines: allDeals }) => {
     const ck = kw.clients.find((x) => x.client.id === c.id);
@@ -52,6 +57,7 @@ export default async function BoardPage() {
       am: c.accountManager ?? null,
       kpis: {
         state: !anyKpis ? "none" : ck!.alerts.length ? "alerts" : "ok",
+        tone: worstTone(ck?.alerts ?? [], now),
         alerts: (ck?.alerts ?? []).map((a) => `${a.ref} · ${a.title.replace(/^KPI alert: /, "")}`),
       },
       needsSetup: allDeals.filter((d) => !d.channel).map((d) => d.dealName.replace(`${c.name} - `, "")),
@@ -94,6 +100,7 @@ export default async function BoardPage() {
         }
       />
       <NoDataModal
+        tone={noDataTone}
         alerts={noData.map((a) => ({
           ref: a.ref,
           clientId: a.clientId,
@@ -104,17 +111,18 @@ export default async function BoardPage() {
         }))}
       />
       {noData.length > 0 && (
-        <Notice tone="critical" role="alert">
+        <Notice tone={noDataTone} role={noDataTone === "critical" ? "alert" : "status"}>
           <strong>
-            {noData.length} open No data alert{noData.length === 1 ? "" : "s"}:
+            {noData.length} open No data alert{noData.length === 1 ? "" : "s"}
+            {escalated > 0 ? `, ${escalated} escalated` : ""}:
           </strong>{" "}
-          {noData.map((a, i) => (
+          {noData.slice(0, 3).map((a, i) => (
             <span key={a.ref}>
               {i > 0 ? ", " : ""}
               <Link href={`/clients/${a.clientId}`}>{a.title.replace(/^No data: /, "")}</Link> ({a.ref}, {a.accountManager ?? "no AM"})
             </span>
           ))}
-          . Their figures are marked &quot;out of date&quot; until the data is back.
+          {noData.length > 3 ? ` and ${noData.length - 3} more` : ""}. Their figures are marked &quot;out of date&quot; until the data is back.
         </Notice>
       )}
       {rows.length === 0 ? (

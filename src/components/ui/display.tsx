@@ -1,12 +1,19 @@
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
-import { CircleAlert, CircleCheck, Info, ChevronRight } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, ChevronRight, TriangleAlert } from "lucide-react";
 import { cx } from "./cx";
 import styles from "./display.module.css";
 import { Tooltip } from "./overlay";
 
-export type Status = "critical" | "over" | "under" | "on-track" | "neutral" | "brand";
+/**
+ * Status colours. Red ("critical") means money is at risk and someone must act today; amber
+ * ("over") is a warning to look at this week; blue or grey is information. "critical-strong"
+ * is a filled, deeper red for the few things that are red by design (budget mismatch).
+ * Alerts get theirs from alertTone in @/lib/alert-level, never picked by hand.
+ */
+export type Status = "critical-strong" | "critical" | "over" | "under" | "on-track" | "neutral" | "brand";
 
 const STATUS_CLASS: Record<Status, string> = {
+  "critical-strong": styles.criticalStrong,
   critical: styles.critical,
   over: styles.over,
   under: styles.under,
@@ -15,7 +22,11 @@ const STATUS_CLASS: Record<Status, string> = {
   brand: styles.brand,
 };
 
-/** A short status word on a tint. The dot plus the word mean it never relies on colour alone. */
+/**
+ * A short status word on a tint. The dot plus the word mean it never relies on colour alone.
+ * "critical-strong" is filled with the deeper red, for the one alert that must stand out
+ * among other critical pills (Budget mismatch).
+ */
 export function Pill({ status = "neutral", dot = true, children }: { status?: Status; dot?: boolean; children: ReactNode }) {
   return (
     <span className={cx(styles.pill, STATUS_CLASS[status])}>
@@ -145,7 +156,7 @@ export function Collapsible({ title, count, description, flush, children }: { ti
   );
 }
 
-const DOT: Partial<Record<Status, string>> = { critical: "var(--critical)", over: "var(--over)", under: "var(--under)", "on-track": "var(--on-track)" };
+const DOT: Partial<Record<Status, string>> = { "critical-strong": "var(--critical-strong)", critical: "var(--critical)", over: "var(--over)", under: "var(--under)", "on-track": "var(--on-track)" };
 
 type TileProps = { label: string; value: ReactNode; note?: ReactNode; status?: Status; selected?: boolean; onSelect?: () => void; style?: CSSProperties };
 
@@ -188,12 +199,14 @@ export function EmptyState({ icon, title, children, action }: { icon?: ReactNode
 
 const NOTICE = {
   info: [styles.noticeInfo, Info],
+  warn: [styles.noticeWarn, TriangleAlert],
   critical: [styles.noticeCritical, CircleAlert],
+  "critical-strong": [styles.noticeCriticalStrong, CircleAlert],
   success: [styles.noticeSuccess, CircleCheck],
   neutral: [styles.noticeNeutral, Info],
 } as const;
 
-/** An inline message in the flow of the page (not a toast). */
+/** An inline message in the flow of the page (not a toast). warn is amber (look this week); critical is red (act today); critical-strong only for budget mismatch. */
 export function Notice({ tone = "info", children, role }: { tone?: keyof typeof NOTICE; children: ReactNode; role?: "alert" | "status" }) {
   const [cls, Icon] = NOTICE[tone];
   return (
@@ -218,6 +231,7 @@ export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
 }
 
 const FILL: Record<Status, string> = {
+  "critical-strong": styles.fillCriticalStrong,
   critical: styles.fillCritical,
   over: styles.fillOver,
   under: styles.fillUnder,

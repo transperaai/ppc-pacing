@@ -118,7 +118,8 @@ export function channelPace(i: ChannelPaceInput): ChannelPace {
     if ((i.spentLastMonth ?? 0) > 0) return { kind: "budget_missing", pacing: p, status: null, label: "Budget missing", tone: "over" };
     return { kind: "not_paced", pacing: p, status: null, label: "No budget", tone: "neutral" };
   }
-  if (i.feed.outOfDate) return { kind: "no_data", pacing: p, status: "critical_over", label: "No data", tone: "critical" };
+  // Still sorted with the critical ones (prototype), but amber until it has lasted a day (alert colours, 17 Dec).
+  if (i.feed.outOfDate) return { kind: "no_data", pacing: p, status: "critical_over", label: "No data", tone: i.feed.escalated ? "critical" : "over" };
   return { kind: "paced", pacing: p, status: p.status, label: paceWords(p), tone: TONE[p.status], input };
 }
 
@@ -152,6 +153,8 @@ export function clientPace(channels: { channel: Channel; pace: ChannelPace }[]):
   const short = CHANNEL_SHORT[w.channel];
   const what =
     w.pace.kind === "no_data" ? "no data" : w.pace.kind === "no_budget" ? "no budget" : w.pace.pacing?.criticalBecause === "forecast" ? forecastShare(w.pace.pacing) : formatVariance(w.pace.pacing?.variance ?? null);
+  // A fresh No data is a warning, so it isn't called Critical until it escalates.
+  if (w.pace.kind === "no_data" && w.pace.tone !== "critical") return { worst: w, tab, label: `No data · ${short}`, tone: w.pace.tone };
   return { worst: w, tab, label: `${PACE_LABELS[s]} · ${short} ${what}`, tone: w.pace.tone };
 }
 

@@ -869,7 +869,7 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     clientsById: clients,
     runs,
     errors,
-    addClient(c: { name: string; sizeBand: SizeBand | null; channels: Channel[]; isTest?: boolean }) {
+    addClient(c: { name: string; sizeBand: SizeBand | null; channels: Channel[]; isTest?: boolean; accountManager?: string | null }) {
       const client: Client = { id: randomUUID(), isTest: true, ...c };
       clients.set(client.id, client);
       return client;

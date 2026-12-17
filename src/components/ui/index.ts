@@ -9,7 +9,7 @@ export { FilterForm } from "./filter-form";
 export { ChannelIcon, CHANNELS, CHANNEL_NAMES, type Channel } from "./channel-icon";
 export { Table, tableStyles, SubText, Twisty, SortHeader } from "./table";
 export { PageHeader } from "./page-header";
-export { Menu, MenuTrigger, MenuContent, MenuItem, MenuLabel, MenuSeparator, Dialog, DialogClose, Tooltip, Tabs, ToastProvider, useToast } from "./overlay";
+export { Menu, MenuTrigger, MenuContent, MenuItem, MenuLabel, MenuSeparator, Dialog, DialogClose, DialogSection, Tooltip, Tabs, ToastProvider, useToast } from "./overlay";
 export { cx } from "./cx";
 export { TrendChart, TrendExtrasKey, TrendLegend, type TrendExtra, type TrendPoint } from "./trend-chart";
 export { KpiCard, KpiCardGrid } from "./kpi-card";

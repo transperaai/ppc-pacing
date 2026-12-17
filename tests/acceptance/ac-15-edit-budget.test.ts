@@ -259,7 +259,7 @@ describe("Whole client, future-dated, and the write HubSpot rejects", () => {
     expect((await deps.deals.list()).find((d) => d.id === google.id)!.monthlyBudget).toBe(6000);
     const alerts = await deps.alerts.list({ status: "open" });
     expect(alerts.filter((a) => a.type === "out_of_sync")).toHaveLength(1);
-    expect(alerts[0].detail).toMatch(/HubSpot refused the Google Ads Client Channel Budget \(403\)/);
+    expect(alerts.find((a) => a.type === "out_of_sync")!.detail).toMatch(/HubSpot refused the Google Ads Client Channel Budget \(403\)/);
     const failed = (await deps.budgetEdits.list({ statuses: ["failed"] }))[0];
     expect((await deps.changeLog.list()).filter((e) => e.kind === "budget").every((e) => e.hubspotResult === "HubSpot write failed")).toBe(true);
     await portalAction(post("/api/test-mode/hubspot", { action: "reject_writes", objectType: "deal", id: google.hubspotDealId, reject: false }), deps);

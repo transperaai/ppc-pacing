@@ -1,0 +1,7 @@
+.form { display: flex; flex-direction: column; gap: var(--space-5); }
+/* "Where" and "New value" side by side when the value is short; stacked on phones and for domain lists. */
+.pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-4); }
+.pair:empty, .stack:empty { display: none; }
+.stack { display: flex; flex-direction: column; gap: var(--space-4); }
+@media (max-width: 640px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+.pair > :only-child { grid-column: 1 / -1; }

@@ -226,7 +226,7 @@ export function KpiEditor({ client, open, onOpenChange, canEdit, startOn }: { cl
                     </span>
                     <span className={styles.now}>
                       <strong>{client.now[scope]?.[l.kpi] ?? "—"}</strong>
-                      {off && <Pill status="critical">Off target</Pill>}
+                      {off && <Pill status="over">Off target</Pill>}
                     </span>
                     <span className={styles.input}>
                       {u === "$" && <span className={styles.unit}>$</span>}

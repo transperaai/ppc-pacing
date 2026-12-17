@@ -18,9 +18,9 @@ import {
   Tag,
   Toolbar,
   buttonClass,
-  type Status,
 } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
+import { alertLevel, levelWord, toneRank } from "@/lib/alert-level";
 import { ROUTE_LABELS, SEVERITY_LABELS, ageOf, alertTypeName, defaultWho, isMineAlert, ordinal, type AlertRouteKey } from "@/lib/alerts";
 import { can } from "@/lib/auth/permissions";
 import { CHANNEL_LABELS, type Channel } from "@/lib/clients";
@@ -41,7 +41,6 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "closed", label: "Closed" },
 ];
 const SEVERITY_ORDER = { critical: 0, high: 1, warn: 2, info: 3 } as const;
-const DOT: Record<Alert["severity"], Status> = { critical: "critical", high: "critical", warn: "over", info: "neutral" };
 
 const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 /** Under "how it was sent": how long it's been open, or for a Known alert when it reminds again. */
@@ -84,7 +83,7 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
     .sort((a, b) =>
       tab === "closed"
         ? (b.closedAt ?? "").localeCompare(a.closedAt ?? "")
-        : SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.openedAt.localeCompare(b.openedAt),
+        : toneRank(alertLevel(a, now).tone) - toneRank(alertLevel(b, now).tone) || SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.openedAt.localeCompare(b.openedAt),
     );
 
   const ams = [...new Set(all.map((a) => a.accountManager).filter((a): a is string => !!a))].sort();
@@ -174,10 +173,12 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
               {list.map((a) => {
                 const name = a.clientId ? (clientName.get(a.clientId) ?? "Client") : "Unmapped account";
                 const ch = a.channel as Channel | null;
+                // One rule for colour (alert colours, 17 Dec): the dot, and one red word at most.
+                const lv = alertLevel(a, now);
                 return (
                   <ClickRow key={a.id} href={hrefFor(a)} label={a.clientId ? `Open ${name}` : "Open Clients & accounts"} className={styles.row}>
                     <td className={styles.dot}>
-                      <span title={SEVERITY_LABELS[a.severity]}><StatusDot status={DOT[a.severity]} /></span>
+                      <span title={levelWord(lv, SEVERITY_LABELS[a.severity])}><StatusDot status={lv.tone} /></span>
                     </td>
                     <td className={styles.client}>
                       {a.clientId ? <Link href={hrefFor(a)}>{name}</Link> : <strong>{name}</strong>}
@@ -188,7 +189,7 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
                         {ch && CHANNEL_ICON[ch] && <ChannelIcon channel={CHANNEL_ICON[ch]} size={18} label={CHANNEL_LABELS[ch]} />}
                         <strong>{alertTypeName(a.type)}</strong>
                         <Tag>{a.ref}</Tag>
-                        {a.severity === "critical" && <Pill status="critical" dot={false}>Critical</Pill>}
+                        {lv.level === "critical" && <Pill status={lv.tone} dot={false}>{levelWord(lv, SEVERITY_LABELS[a.severity])}</Pill>}
                       </span>
                       <SubText className={styles.detail}>{a.detail}</SubText>
                       {a.knownNote && (
@@ -214,8 +215,8 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
                           {ROUTE_LABELS[a.route]}
                           <SubText>{sentLine(a, now)}</SubText>
                           {a.reminders > 0 && (
-                            <Pill status={a.escalatedAt ? "critical" : "over"} dot={false}>
-                              {ordinal(a.reminders)} reminder{a.escalatedAt ? " · escalated" : ""}
+                            <Pill status="neutral" dot={false}>
+                              {ordinal(a.reminders)} reminder
                             </Pill>
                           )}
                         </td>

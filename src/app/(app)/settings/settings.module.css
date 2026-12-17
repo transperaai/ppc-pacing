@@ -2,13 +2,19 @@
 .lookup { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); padding: 0 var(--space-5) var(--space-5); border-bottom: 1px solid var(--border); }
 .lookupField { flex: 1 1 220px; max-width: 320px; }
 .note { padding: 0 var(--space-5) var(--space-4); font: var(--text-small); color: var(--ink-muted); }
+.empty { padding: var(--space-5); font: var(--text-small); color: var(--ink-muted); }
 .group > div:first-child { padding-bottom: var(--space-4); border-bottom: 1px solid var(--border); margin-bottom: 0; }
 .sub { font: var(--text-label); color: var(--ink-muted); padding: var(--space-4) var(--space-5) var(--space-1); }
 .row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border); }
 .row:last-child { border-bottom: 0; }
-.rowText { min-width: 0; }
+.rowText { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .rowName { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font: var(--text-label); }
-.rowValue { display: flex; align-items: center; gap: var(--space-3); flex: none; }
-.value { font: var(--text-label); font-variant-numeric: tabular-nums; min-width: 72px; text-align: right; }
-.overrides { display: inline-block; margin-top: var(--space-1); font: var(--text-small); color: var(--accent-ink); }
-@media (max-width: 640px) { .row { flex-direction: column; align-items: flex-start; } .value { min-width: 0; text-align: left; } }
+.groupName { font: var(--text-small); color: var(--ink-muted); }
+.rowValue { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+.value { font: var(--text-label); font-variant-numeric: tabular-nums; min-width: 72px; text-align: right; margin-right: var(--space-2); }
+.owner { border-bottom: 1px solid var(--border); }
+.owner:last-child { border-bottom: 0; }
+.ownerHead { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-5) 0; font: var(--text-label); }
+.ownerHead a { color: var(--accent-ink); }
+.owner .row { border-bottom: 0; }
+@media (max-width: 640px) { .row { flex-direction: column; align-items: flex-start; } .value { min-width: 0; text-align: left; } .rowValue { flex-wrap: wrap; } }

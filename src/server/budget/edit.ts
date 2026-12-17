@@ -25,6 +25,8 @@ import { StaleBudget, type AppUser, type BudgetEdit, type Deps, type HeldChange,
 import { guarded, jsonResponse } from "../guard";
 import { linesOf } from "../pacing";
 import { loadToday } from "../windsor/daily-load";
+import { checkMismatches } from "./mismatch";
+import { checkAfterWrite } from "./reconcile";
 
 // Edit budget (ticket #13; F-06, F-09, F-10; AC-15). A save goes:
 // 1. A channel with a big HubSpot change waiting (F-07) can't be edited until it's decided.
@@ -219,7 +221,27 @@ type Outcome = { status: BudgetEdit["status"]; editId: number; message: string; 
  * Do a planned save: write HubSpot (unless write-back is off) and read it back, then save
  * in the app. Used by a new save, Retry and a scheduled change on its day.
  */
-async function commit(
+async function commit(deps: Deps, o: Parameters<typeof commitSave>[1]): Promise<Outcome> {
+  const out = await commitSave(deps, o);
+  if (out.status === "written" || out.status === "failed") {
+    // Austin (PR 48): a reconcile after every HubSpot write, so a write can't fail silently.
+    // It compares all of this client's budgets and stages with HubSpot, opens an out-of-sync
+    // alert for anything that doesn't match and closes the ones that match again. It also
+    // runs the budget mismatch check (ticket #15, F-08).
+    const { run, drift } = await checkAfterWrite(deps, o.w.client.id, { actorId: o.actor.id });
+    if (!run || run.result === "failed") {
+      out.message += " The check against HubSpot after the save couldn't run; see Runs on System health.";
+    } else if (out.status === "written" && drift.length) {
+      out.message = "Saved and written to HubSpot, but the check after the save found the app and HubSpot still differ. See Things need attention.";
+    }
+  } else {
+    // Ticket #15 (F-08): the client total and its channels may now add up, or stop adding up.
+    await checkMismatches(deps, { clientIds: [o.w.client.id] });
+  }
+  return out;
+}
+
+async function commitSave(
   deps: Deps,
   o: { w: EditWorld; plan: EditPlan; mode: "client" | "channel"; dealId: string | null; reason: string; clientApproved: boolean; actor: { id: string | null; name: string }; system?: boolean; editId?: number; base: Base; hsSeen: HsValues | null; lines: unknown },
 ): Promise<Outcome> {

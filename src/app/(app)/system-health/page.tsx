@@ -1,4 +1,4 @@
-import { Activity, FlaskConical, Link2, MessageSquare, Network, Play, RotateCcw, Send, Upload } from "lucide-react";
+import { Activity, FlaskConical, Link2, MessageSquare, Network, Play, RefreshCw, RotateCcw, Send, Upload } from "lucide-react";
 import { SettingDialog } from "@/components/setting-dialog";
 import Link from "next/link";
 import { buttonClass, Card, EmptyState, PageHeader, Pill, SubText, Table, tableStyles } from "@/components/ui";
@@ -6,6 +6,7 @@ import { formatWhen } from "@/lib/format";
 import { settingDef, TEST_MODE_KEY } from "@/lib/settings/catalogue";
 import { resolveSetting } from "@/lib/settings/resolve";
 import { pageUserWith } from "@/server/page-access";
+import { can } from "@/lib/auth/permissions";
 import { SERVICE_LABELS, type OutboundCall } from "@/server/outbound/http";
 import { supabaseDeps } from "@/server/supabase-deps";
 import { seedCheck } from "@/server/test-mode/seed-check";
@@ -50,7 +51,7 @@ function answer(c: OutboundCall) {
 }
 
 export default async function SystemHealthPage() {
-  await pageUserWith("systemHealth.view");
+  const user = await pageUserWith("systemHealth.view");
   const deps = await supabaseDeps();
   const [stored, testMode] = await Promise.all([deps.settingsStore.list(), deps.testMode()]);
   const [runs, calls, slackMessages, clients, deals] = await Promise.all([
@@ -101,7 +102,7 @@ export default async function SystemHealthPage() {
                   {check.clients} clients · {check.deals} channel deals · {money(check.monthlyTotal)} a month
                   {check.exceptions ? ` · ${check.exceptions} client exception${check.exceptions === 1 ? "" : "s"}` : ""}
                 </span>
-                {check.matches ? <Pill status="on-track">Matches the seed reference</Pill> : <Pill status="critical">Changed since the seed was loaded</Pill>}
+                {check.matches ? <Pill status="on-track">Matches the seed reference</Pill> : <Pill status="over">Changed since the seed was loaded</Pill>}
                 <span className={styles.fingerprint}>
                   Fingerprint {check.fingerprint} (seed {check.expected})
                 </span>
@@ -278,7 +279,7 @@ export default async function SystemHealthPage() {
                     <SubText>{callPath(c)}</SubText>
                   </td>
                   <td>{answer(c)}</td>
-                  <td>{c.fake ? <Pill status="over">Fake response</Pill> : <Pill status="critical">Live</Pill>}</td>
+                  <td>{c.fake ? <Pill status="over">Fake response</Pill> : <Pill status="over">Live</Pill>}</td>
                   {testMode && (
                     <td className={tableStyles.actions}>
                       {c.status !== null && (
@@ -297,9 +298,15 @@ export default async function SystemHealthPage() {
         title="Runs"
         description={
           <>
-            A run that loads nothing where data was expected is marked failed, the same as a crash, and is sent to Sentry.
+            A run that loads nothing where data was expected is marked failed, the same as a crash, and is sent to Sentry. The HubSpot reconcile runs every night at 2:00 am
+            and after every budget save; Force reconcile runs it now.
             {testMode ? " Showing test-mode runs." : " Test-mode runs are hidden while test mode is off."}
           </>
+        }
+        actions={
+          can(user.role, "hubspot.reconcile") ? (
+            <TestModeButtons actions={[{ label: "Force reconcile", url: "/api/hubspot/reconcile", icon: <RefreshCw size={14} />, done: "Reconcile finished. See Runs and any out-of-sync alerts." }]} />
+          ) : undefined
         }
         padded={false}
       >

@@ -10,6 +10,7 @@ import { pageUserWith } from "@/server/page-access";
 import { supabaseDeps } from "@/server/supabase-deps";
 import styles from "../clients.module.css";
 import clientStyles from "./client.module.css";
+import { budgetMismatch, RECONCILE_DRIFT } from "@/lib/budget-check";
 import { monthToDate } from "./ad-figures";
 import { Activity, ClientAlerts } from "./activity";
 import { Campaigns } from "./campaigns";
@@ -20,6 +21,7 @@ import { RetryWrite } from "./retry-write";
 import { editWorld } from "@/server/budget/edit";
 import { FlightPlanner, type PlannerChannel } from "./flight-planner";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
+import { ClientSettings } from "./client-settings";
 import { clientThresholds, pacingWorld } from "@/server/pacing";
 import { forecastReading, formatVariance, monthOf } from "@/lib/pacing";
 import { overallPace, PACE_TONE, paceWords } from "@/lib/pacing-view";
@@ -27,6 +29,7 @@ import { editorOf, kpiWorld, type ClientKpis } from "@/server/kpis";
 import { chipsOf } from "@/lib/kpi-view";
 import { changeWords, formatKpi, KPIS, OVERALL, overallMain } from "@/lib/kpis";
 import { KpisTab } from "./kpis-tab";
+import { worstTone } from "@/lib/alert-level";
 
 /** The Main KPI tile: the client's overall main KPI (or its type's), its value, target and change. */
 function mainKpiTile(ck: ClientKpis) {
@@ -111,7 +114,7 @@ const TABS = [
   { id: "kpis", label: "KPIs", icon: Target },
   { id: "alerts", label: "Alerts", icon: Bell },
   { id: "activity", label: "Activity", icon: History },
-  { id: "settings", label: "Settings", icon: Settings2, soon: "The client's Settings tab comes with ticket #22 (Settings and Team screens)" },
+  { id: "settings", label: "Settings", icon: Settings2 },
 ] as const;
 
 /**
@@ -120,12 +123,12 @@ const TABS = [
  * on the right; the four headline figures; then the five tabs in one card. Figures and tabs a
  * later ticket builds show a dashed placeholder naming it.
  */
-export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string; trend?: string; alert?: string; scope?: string }> }) {
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string; trend?: string; alert?: string; scope?: string; only?: string }> }) {
   const user = await pageUserWith("board.view");
   const { id } = await params;
-  const { tab: asked, ch, trend, alert: focusRef, scope } = await searchParams;
+  const { tab: asked, ch, trend, alert: focusRef, scope, only } = await searchParams;
   // Links to one alert sent before alerts had their own tab (Slack, 16-17 Dec) said tab=activity.
-  const tab = TABS.find((t) => t.id === (asked === "activity" && focusRef ? "alerts" : asked) && !("soon" in t))?.id ?? "plan";
+  const tab = TABS.find((t) => t.id === (asked === "activity" && focusRef ? "alerts" : asked))?.id ?? "plan";
   const deps = await supabaseDeps();
   const [client, all, deals, links] = await Promise.all([deps.clients.get(id), deps.clients.list(), deps.deals.list(), deps.linkedAccounts.list()]);
   const linked = new Set(links.map((l) => l.dealId));
@@ -153,6 +156,10 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const canEdit = can(user.role, "budgets.write");
   const ew = v.active ? await editWorld(deps, client) : null;
   const failedWrites = await deps.budgetEdits.list({ clientId: client.id, statuses: ["failed"] });
+  // Ticket #15: the client total against its active channels (F-08), and what last night's reconcile found (F-09).
+  const mismatch = v.active ? budgetMismatch(client, deals) : null;
+  const drift = openAlerts.filter((a) => a.type === RECONCILE_DRIFT);
+  const attention = failedWrites.length > 0 || mismatch !== null || drift.length > 0;
   const editProps: Omit<EditBudgetProps, "place"> | null =
     ew && ew.ctx.deals.length
       ? {
@@ -210,7 +217,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             {v.active && pacing && pacing.overall.worst && <Pill status={pacing.overall.tone}>{pacing.overall.label}</Pill>}
             {openAlerts.length > 0 && (
               <Link href={`/clients/${client.id}?tab=alerts`} className={styles.alertLink}>
-                <Pill status="critical">{openAlerts.length} open alert{openAlerts.length === 1 ? "" : "s"}</Pill>
+                <Pill status={worstTone(openAlerts, deps.now())}>{openAlerts.length} open alert{openAlerts.length === 1 ? "" : "s"}</Pill>
               </Link>
             )}
           </span>
@@ -236,9 +243,30 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         }
       />
       <div className={styles.stack}>
-        {failedWrites.length > 0 && (
+        {attention && (
           <Card title="Things need attention">
             <ul className={clientStyles.attention}>
+              {mismatch && (
+                <li className={`${clientStyles.attentionItem} ${clientStyles.attentionStrong}`}>
+                  <div>
+                    <strong>Client total and channels don&apos;t add up</strong>
+                    <p className={clientStyles.attentionDetail}>
+                      Client Total Budget {money(mismatch.total)} vs channels {money(mismatch.channels)}: {money(Math.abs(mismatch.gap))} {mismatch.gap > 0 ? "not given to any channel" : "more than the total"}. Pacing uses the channel budgets. Fix either side, in HubSpot or with Edit budget.
+                    </p>
+                    <span className={clientStyles.tags}>
+                      <Pill status="critical-strong">Budget mismatch</Pill>
+                    </span>
+                  </div>
+                </li>
+              )}
+              {drift.map((a) => (
+                <li key={a.ref} className={clientStyles.attentionItem}>
+                  <div>
+                    <strong>{a.title}</strong>
+                    <p className={clientStyles.attentionDetail}>{a.detail}</p>
+                  </div>
+                </li>
+              ))}
               {failedWrites.map((e) => (
                 <li key={e.id} className={clientStyles.attentionItem}>
                   <div>
@@ -268,8 +296,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         <div className={styles.summaryTiles}>
           <StatTile
             label="Spent / budget"
-            value={<>{mtd.spent !== null ? money(Math.round(mtd.spent)) : "—"} <span className={styles.of}>/ {money(client.totalBudget)}</span></>}
-            note={mtd.to ? `Month to date, to ${shortDay(mtd.to)}` : "Waiting for data"}
+            value={<>{mtd.spent !== null ? money(Math.round(mtd.spent)) : "—"} <span className={styles.of}>/ {money(mismatch ? mismatch.channels : client.totalBudget)}</span></>}
+            note={mismatch ? `Channel budgets; client total is ${money(mismatch.total)}` : mtd.to ? `Month to date, to ${shortDay(mtd.to)}` : "Waiting for data"}
           />
           <StatTile
             label="Overall pace"
@@ -305,18 +333,18 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               href: t.id === "plan" ? `/clients/${client.id}` : `/clients/${client.id}?tab=${t.id}`,
               label: <><Icon size={16} aria-hidden="true" />{t.label}{t.id === "alerts" && openAlerts.length > 0 && <TabCount tone="warn">{openAlerts.length}</TabCount>}</>,
               current: t.id === tab,
-              disabled: "soon" in t,
-              title: "soon" in t ? t.soon : undefined,
             };
           })}
         />
         <div className={styles.tabBody}>
 
-        {tab === "campaigns" && (v.active ? <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
+        {tab === "campaigns" && (v.active ? <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} pacing={pacing} /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
 
-        {tab === "kpis" && (ck && editor && kw ? <KpisTab ck={ck} rules={kw.rules} editor={editor} canEdit={can(user.role, "kpiTargets.write")} scope={scope} /> : <Notice tone="neutral">Not active, so no KPIs are checked.</Notice>)}
+        {tab === "kpis" && (ck && editor && kw ? <KpisTab now={deps.now()} ck={ck} rules={kw.rules} editor={editor} canEdit={can(user.role, "kpiTargets.write")} scope={scope} /> : <Notice tone="neutral">Not active, so no KPIs are checked.</Notice>)}
 
         {tab === "alerts" && <ClientAlerts name={client.name} alerts={openAlerts} now={deps.now()} canEdit={can(user.role, "alerts.write")} focusRef={focusRef} />}
+
+        {tab === "settings" && <ClientSettings client={client} stored={await deps.settingsStore.list()} role={user.role} only={only === "1"} />}
 
         {tab === "activity" && <Activity name={client.name} history={history} today={today} />}
 

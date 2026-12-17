@@ -1,10 +1,11 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { Target } from "@/lib/settings/resolve";
+import styles from "./setting-dialog.module.css";
 import { Button, Dialog, DialogClose, Field, Input, Notice, Select, Textarea, useToast, type ButtonVariant } from "@/components/ui";
 
-export type DialogSetting = { key: string; label: string; kind: "percent" | "count" | "domains" | "onOff" };
+export type DialogSetting = { key: string; label: string; kind: "percent" | "count" | "dollars" | "domains" | "onOff" };
 export type DialogTarget = { id: string; label: string; target: Target; current: Record<string, string | null> };
 
 /** Change a setting at one scope, with a required reason (F-22). */
@@ -19,7 +20,16 @@ export function SettingDialog(props: {
   triggerVariant?: ButtonVariant;
   /** Start the New value box with this, e.g. "on" when the switch is off. */
   initialValue?: string;
+  /**
+   * "useNormal": the "Use normal" button on a client's Settings tab and on Overrides. It removes
+   * the value at the one target given, so the next scope down applies; only the reason is asked.
+   */
+  mode?: "change" | "useNormal";
+  /** The value they go back to, shown in the "Use normal" pop-up. */
+  normal?: string;
 }) {
+  const useNormal = props.mode === "useNormal";
+  const formId = useId();
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -36,6 +46,7 @@ export function SettingDialog(props: {
   const percent = setting.kind === "percent";
   const onOff = setting.kind === "onOff";
   const count = setting.kind === "count";
+  const dollars = setting.kind === "dollars";
 
   const submit = async (remove: boolean) => {
     if (!target) return;
@@ -49,10 +60,13 @@ export function SettingDialog(props: {
           ? Number(value.replace("%", "").replace("−", "-").trim())
           : count
             ? Number(value.replace(/,/g, "").trim())
-            : value.split(",").map((d) => d.trim()).filter(Boolean);
+            : dollars
+              ? Number(value.replace("$", "").replace(/,/g, "").trim())
+              : value.split(",").map((d) => d.trim()).filter(Boolean);
     if (!remove && onOff && value !== "on" && value !== "off") return setError("Choose On or Off.");
     if (!remove && percent && (value.trim() === "" || Number.isNaN(parsed))) return setError("Enter a number, like 20 or -10.");
     if (!remove && count && (value.trim() === "" || !Number.isInteger(parsed))) return setError("Enter a whole number, like 2.");
+    if (!remove && dollars && (value.trim() === "" || Number.isNaN(parsed))) return setError("Enter a dollar amount, like 5.");
     setBusy(remove ? "remove" : "save");
     const res = await fetch("/api/settings", {
       method: "POST",
@@ -64,7 +78,7 @@ export function SettingDialog(props: {
     setOpen(false);
     setValue(props.initialValue ?? "");
     setReason("");
-    toast(onOff && !remove ? `${setting.label} switched ${value}` : remove ? `${target.label} uses the normal ${setting.label.toLowerCase()} again` : `${setting.label} saved for ${target.label.toLowerCase().startsWith("everyone") ? "everyone" : target.label}`);
+    toast(onOff && !remove ? `${setting.label} switched ${value}` : remove ? `${target.label} uses the normal value again. Logged.` : `${setting.label} saved for ${target.label.toLowerCase().startsWith("everyone") ? "everyone" : target.label}. Logged.`);
     router.refresh();
   };
 
@@ -76,13 +90,30 @@ export function SettingDialog(props: {
         if (!o) setError(null);
       }}
       trigger={
-        <Button variant={props.triggerVariant ?? (props.primary ? "primary" : "secondary")} size={props.primary ? "md" : "sm"}>
+        <Button variant={props.triggerVariant ?? (useNormal ? "ghost" : props.primary ? "primary" : "secondary")} size={props.primary ? "md" : "sm"}>
           {props.trigger}
         </Button>
       }
+      size="wide"
       title={props.title}
-      description={<>Now: <strong>{current ?? "uses the normal value"}</strong></>}
+      description={
+        useNormal ? (
+          <>Now <strong>{current ?? "—"}</strong>. Goes back to the normal value, <strong>{props.normal ?? "—"}</strong>.</>
+        ) : (
+          <>Now: <strong>{current ?? "uses the normal value"}</strong>{props.normal ? <>. Normal: {props.normal}</> : null}</>
+        )
+      }
       footer={
+        useNormal ? (
+          <>
+            <DialogClose asChild>
+              <Button>Cancel</Button>
+            </DialogClose>
+            <Button variant="primary" type="submit" form={formId} loading={busy === "remove"} disabled={busy !== null}>
+              Use normal
+            </Button>
+          </>
+        ) : (
         <>
           {props.canRemove && current !== null && target?.target.scope !== "global" && (
             <Button variant="ghost" loading={busy === "remove"} disabled={busy !== null} onClick={() => void submit(true)}>
@@ -92,21 +123,22 @@ export function SettingDialog(props: {
           <DialogClose asChild>
             <Button>Cancel</Button>
           </DialogClose>
-          <Button variant="primary" type="submit" form={`setting-${props.title}`} loading={busy === "save"} disabled={busy !== null}>
+          <Button variant="primary" type="submit" form={formId} loading={busy === "save"} disabled={busy !== null}>
             Save
           </Button>
         </>
+        )
       }
     >
       <form
-        id={`setting-${props.title}`}
-        style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
+        id={formId}
+        className={styles.form}
         onSubmit={(e) => {
           e.preventDefault();
-          void submit(false);
+          void submit(useNormal);
         }}
       >
-        {props.settings.length > 1 && (
+        {!useNormal && props.settings.length > 1 && (
           <Field label="Setting">
             {(id) => (
               <Select id={id} value={key} onChange={(e) => setKey(e.target.value)}>
@@ -117,7 +149,8 @@ export function SettingDialog(props: {
             )}
           </Field>
         )}
-        {props.targets.length > 1 && (
+        <div className={setting.kind === "domains" ? styles.stack : styles.pair}>
+        {!useNormal && props.targets.length > 1 && (
           <Field label="Where">
             {(id) => (
               <Select id={id} value={targetId} onChange={(e) => setTargetId(e.target.value)}>
@@ -128,7 +161,7 @@ export function SettingDialog(props: {
             )}
           </Field>
         )}
-        <Field label={percent ? "New value (%)" : "New value"} hint={percent || onOff || count ? undefined : "Separate domains with commas."}>
+        {!useNormal && <Field label={percent ? "New value (%)" : dollars ? "New value ($)" : "New value"} hint={percent || onOff || count || dollars ? undefined : "Separate domains with commas."}>
           {(id, d) =>
             onOff ? (
               <Select id={id} aria-describedby={d} value={value} onChange={(e) => setValue(e.target.value)}>
@@ -142,12 +175,13 @@ export function SettingDialog(props: {
               aria-describedby={d}
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              inputMode={percent ? "decimal" : count ? "numeric" : undefined}
-              placeholder={percent ? "e.g. 20" : count ? "e.g. 2" : "aperitif.agency"}
+              inputMode={percent || dollars ? "decimal" : count ? "numeric" : undefined}
+              placeholder={percent ? "e.g. 20" : count ? "e.g. 2" : dollars ? "e.g. 5" : "aperitif.agency"}
             />
             )
           }
-        </Field>
+        </Field>}
+        </div>
         <Field label="Why are you changing it?" hint="Saved in the change log with the change.">
           {(id, d) => <Textarea id={id} aria-describedby={d} value={reason} onChange={(e) => setReason(e.target.value)} />}
         </Field>

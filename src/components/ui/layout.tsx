@@ -67,8 +67,9 @@ type NavItem = { href: string; label: ReactNode; icon?: ReactNode; count?: numbe
 /**
  * A settings-style page split: a list of sections on the left and the chosen section on the
  * right. Each section is a link, so the choice survives a reload. `groups` are separated by a rule.
+ * `top` sits above the list (Settings' "Find a setting"); `foot` below it (Settings' "Only changed").
  */
-export function SectionNav({ label, groups, top, children }: { label: string; groups: NavItem[][]; top?: ReactNode; children: ReactNode }) {
+export function SectionNav({ label, groups, top, foot, children }: { label: string; groups: NavItem[][]; top?: ReactNode; foot?: ReactNode; children: ReactNode }) {
   return (
     <div className={styles.split}>
       <nav className={styles.nav} aria-label={label}>
@@ -84,6 +85,7 @@ export function SectionNav({ label, groups, top, children }: { label: string; gr
             ))}
           </div>
         ))}
+        {foot && <div className={styles.navFoot}>{foot}</div>}
       </nav>
       <div className={styles.splitMain}>{children}</div>
     </div>
