@@ -330,7 +330,8 @@ describe("scenario 6: a missed webhook is still caught", () => {
     expect((await checkNow(post("/api/hubspot/check"), deps)).status).toBe(201);
     c = await byName(deps, "easyaml.com");
     expect((await dealsOf(deps, c)).find((d) => d.channel === "linkedin")!.monthlyBudget).toBe(1500);
-    const [e] = await deps.changeLog.list({ clientIds: [c.id] });
+    // Ticket #14: the monthly budget follows the channel (logged too), so find the LinkedIn line.
+    const e = (await deps.changeLog.list({ clientIds: [c.id] })).find((x) => x.subject === "easyaml.com · LinkedIn");
     expect(e).toMatchObject({ source: "hubspot", subject: "easyaml.com · LinkedIn", scopeLabel: "Client Channel Budget", before: 1200, after: 1500, reason: "From HubSpot (15-minute check)" });
   });
 

@@ -224,7 +224,7 @@ export default async function AlertsLogPage({ searchParams }: { searchParams: Pr
                           {a.type === "unmapped" ? (
                             <Link href="/clients/accounts" className={buttonClass("secondary", "sm")}>Link account</Link>
                           ) : (
-                            <AlertActions id={a.id} alertRef={a.ref} status={a.status as "open" | "known"} canEdit={canEdit} />
+                            <AlertActions id={a.id} alertRef={a.ref} status={a.status as "open" | "known"} canEdit={canEdit} type={a.type} />
                           )}
                         </td>
                       </>

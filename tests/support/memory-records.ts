@@ -136,6 +136,10 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       const c = clients.get(id);
       return c && c.isTest === (await testMode()) ? c : null;
     },
+    setSizeBand: async (id, band) => {
+      const c = clients.get(id);
+      if (c) clients.set(id, { ...c, sizeBand: band });
+    },
   };
 
   const dealStore: DealStore = {
@@ -470,9 +474,29 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
     },
     addHeld: async (h) => {
       const t = await testMode();
-      const row = { ...h, id: heldRows.length + 1, status: "waiting" as const, createdAt: new Date(tick).toISOString(), isTest: t };
+      const row: HeldChange & { isTest: boolean } = {
+        ...h,
+        conflictEditId: h.conflictEditId ?? null,
+        id: heldRows.length + 1,
+        status: "waiting",
+        escalatedAt: null,
+        reminders: 0,
+        lastRemindedAt: null,
+        resolvedBy: null,
+        reason: null,
+        resolvedAt: null,
+        createdAt: clock.now.toISOString(),
+        isTest: t,
+      };
       heldRows.push(row);
       return strip(row);
+    },
+    updateHeld: async (id, patch, o = {}) => {
+      const t = await testMode();
+      const i = heldRows.findIndex((h) => h.id === id && h.isTest === t && (!o.whileWaiting || h.status === "waiting"));
+      if (i < 0) return null;
+      heldRows[i] = { ...heldRows[i], ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) };
+      return strip(heldRows[i]);
     },
   };
 
@@ -668,6 +692,13 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       if (!a) return null;
       if (!q.note.trim()) throw new Error("note required");
       Object.assign(a, { status: "known", knownAt: clock.now.toISOString(), knownBy: q.by, knownNote: q.note, remindOn: q.remindOn });
+      return strip(a);
+    },
+    markEscalated: async (id) => {
+      const t = await testMode();
+      const a = alerts.find((x) => x.isTest === t && x.id === id && x.status !== "closed");
+      if (!a) return null;
+      a.escalatedAt = a.escalatedAt ?? clock.now.toISOString();
       return strip(a);
     },
     remind: async (id, q) => {

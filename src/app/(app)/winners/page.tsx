@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Trophy } from "lucide-react";
+import { ArrowRight, Trophy } from "lucide-react";
 import { Card, ChannelIcon, Collapsible, Count, EmptyState, FilterForm, PageHeader, Select, SubText, Table, Tag, Toolbar, buttonClass } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { defaultWho, isMineAlert } from "@/lib/alerts";
@@ -32,6 +32,9 @@ const WHY: Record<NotScanned["why"], string> = {
 /** One winner (or almost winner): who, what, its result against its peers, and by how much. */
 function Row({ w, near }: { w: WinnerItem; near?: boolean }) {
   const href = `/clients/${w.clientId}?tab=campaigns&ch=${w.channel}`;
+  // Straight to it on the Campaigns tab: unfolded, outlined and scrolled into view.
+  const show = `${href}&focus=${encodeURIComponent(`${w.level}:${w.accountId}:${w.entityId}`)}#focus`;
+  const what = levelName(w.channel, w.level).toLowerCase();
   return (
     <tr>
       <td className={styles.client}>
@@ -45,7 +48,9 @@ function Row({ w, near }: { w: WinnerItem; near?: boolean }) {
       <td>
         <span className={styles.name}>
           <Trophy size={16} className={near ? styles.nearMark : styles.mark} aria-hidden="true" />
-          <strong>{w.name}</strong>
+          <Link href={show} className={styles.nameLink}>
+            <strong>{w.name}</strong>
+          </Link>
           <Tag>{levelName(w.channel, w.level)}</Tag>
         </span>
         {w.path.length > 0 && <SubText className={styles.path}>{w.path.join(" › ")}</SubText>}
@@ -66,6 +71,12 @@ function Row({ w, near }: { w: WinnerItem; near?: boolean }) {
             : `${count(w.conversions)} conv`}
         </SubText>
       </td>
+      <td className={styles.action}>
+        <Link href={show} className={buttonClass("secondary", "sm")} aria-label={`Show ${w.name} on ${w.clientName}'s Campaigns tab`}>
+          Show {what}
+          <ArrowRight size={14} aria-hidden="true" />
+        </Link>
+      </td>
     </tr>
   );
 }
@@ -79,6 +90,7 @@ function List({ items, near }: { items: WinnerItem[]; near?: boolean }) {
           <th>{near ? "Almost winner" : "Winner"}</th>
           <th>Result</th>
           <th className={styles.uplift}>Uplift</th>
+          <th className={styles.action}><span className="sr-only">Go to it</span></th>
         </tr>
       </thead>
       <tbody>

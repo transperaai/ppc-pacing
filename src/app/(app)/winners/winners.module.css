@@ -8,12 +8,16 @@
 .channel > span:last-child { margin: 0; }
 .name { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .name strong { font: var(--text-label); }
+.nameLink { color: var(--ink); text-decoration: none; }
+.nameLink:hover strong, .nameLink:focus-visible strong { text-decoration: underline; }
 .mark { color: var(--gold); flex: none; }
 .nearMark { color: var(--ink-muted); flex: none; }
 .path { display: block; margin-top: var(--space-1); }
 .figure { font: var(--text-label); font-variant-numeric: tabular-nums; }
 .uplift { text-align: right; white-space: nowrap; }
 .uplift strong { display: block; font: var(--text-heading); color: var(--on-track-ink); font-variant-numeric: tabular-nums; }
+.action { width: 1%; white-space: nowrap; text-align: right; }
+.action a { gap: var(--space-1); }
 .note { margin: 0; font: var(--text-small); color: var(--ink-muted); }
 @media (max-width: 720px) {
   .select { width: 100%; }
@@ -24,6 +28,7 @@
   .table tr { display: block; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
   .table td { display: block; padding: var(--space-1) 0; border: 0; white-space: normal; }
   .uplift { text-align: left; }
+  .action { width: auto; text-align: left; padding-top: var(--space-2); }
   .uplift strong { display: inline; margin-right: var(--space-2); }
   .client { white-space: normal; }
 }

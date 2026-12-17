@@ -163,7 +163,8 @@ describe("Story 2 · two edits can't collide", () => {
     const { deps, joe } = await world();
     const google = seed("Aussie Buckets").deals.find((d) => d.channel === "google_ads")!;
     deps.signInAs(joe);
-    expect((await portalAction(post("/api/test-mode/hubspot", { action: "hold_big_change", dealId: google.hubspotDealId, budget: 10500 }), deps)).status).toBe(201);
+    // Ticket #14's rule holds it: +75% and $4,500 on a Medium client.
+    expect((await portalAction(post("/api/test-mode/hubspot", { action: "update_deal", dealId: google.hubspotDealId, budget: 10500, webhook: "send" }), deps)).status).toBe(201);
     // Held: pacing stays on $6,000.
     expect((await deps.deals.list()).find((d) => d.id === google.id)!.monthlyBudget).toBe(6000);
     deps.signInAs((await deps.users.findByEmail("shrishti@aperitif.agency"))!);
