@@ -604,7 +604,7 @@ export function FlightPlanner({
                   </div>
                   <PlanParts
                     stacked
-                    normal={{ amount: ch.normalBudget, planned: preview.next.normalExpected, dates: ch.spread }}
+                    normal={{ amount: ch.normalBudget, planned: preview.next.normalExpected, dates: ch.spread, spent: preview.next.normalSpent }}
                     extras={proposed.map((x) => {
                       const e = preview.next.extras.find((p) => p.id === x.id);
                       return { ...x, plannedToDate: e?.plannedToDate ?? 0, own: e?.own };
@@ -623,7 +623,7 @@ export function FlightPlanner({
                     return (
                       <PlanParts
                         stacked
-                        normal={{ amount: ch.normalBudget, planned: p.normalExpected, dates: ch.spread }}
+                        normal={{ amount: ch.normalBudget, planned: p.normalExpected, dates: ch.spread, spent: p.normalSpent }}
                         extras={ch.extras.map((x) => { const e = p.extras.find((y) => y.id === x.id); return { ...x, plannedToDate: e?.plannedToDate ?? 0, own: e?.own }; })}
                         total={{ spent: p.spent, budget: p.budget, expected: p.expected }}
                       />
