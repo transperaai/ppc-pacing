@@ -306,7 +306,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         />
         <div className={styles.tabBody}>
 
-        {tab === "campaigns" && (v.active ? <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
+        {tab === "campaigns" && (v.active ? <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} pacing={pacing} /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
 
         {tab === "kpis" && (ck && editor && kw ? <KpisTab ck={ck} rules={kw.rules} editor={editor} canEdit={can(user.role, "kpiTargets.write")} scope={scope} /> : <Notice tone="neutral">Not active, so no KPIs are checked.</Notice>)}
 

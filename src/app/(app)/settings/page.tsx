@@ -20,7 +20,7 @@ const toDialog = (d: SettingDef): DialogSetting => ({ key: d.key, label: d.label
  * to it; each catalogue section sits under one group (as a sub-heading when a group has several).
  */
 const GROUPS = [
-  { id: "pacing", name: "Pacing", about: "When a client counts as off pace, and what gets flagged.", icon: <Activity size={16} />, sections: ["Pacing thresholds"] },
+  { id: "pacing", name: "Pacing", about: "When a client counts as off pace, and what gets flagged.", icon: <Activity size={16} />, sections: ["Pacing thresholds", "Budget suggestions"] },
   { id: "kpis", name: "KPI alerts", about: "When a KPI counts as off target, and how much volume it needs first.", icon: <TargetIcon size={16} />, sections: ["KPI alerts"] },
   { id: "connections", name: "Connections and safety", about: "Who can sign in, how HubSpot is read, and the switches that keep things safe.", icon: <ShieldCheck size={16} />, sections: ["Sign-in", "HubSpot", "Protections and system"] },
 ] as const;

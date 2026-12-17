@@ -216,6 +216,12 @@ const TIKTOK_SMART_PLUS: Record<string, string> = { "7301844291056": "Summer Awa
 /** ChatGPT ads spend limits per account: easyaml.com sets none (ticket #7 scenario 2); Leaselab caps its campaign per day. */
 const CHATGPT_DAILY_LIMIT: Record<string, boolean> = { oa_leaselab_01: true };
 
+/**
+ * Ticket #19 scenario 1: Bargain Car Rentals' three Google campaigns run at $200, $150 and
+ * $100 a day, so the suggestions can be worked by hand. Other campaigns' budgets are made up.
+ */
+export const FIXED_DAILY_BUDGETS: Record<string, readonly number[]> = { "581-204-3367": [200, 150, 100] };
+
 /** Microsoft shared budgets: Aussie Buckets' two campaigns draw on one daily budget. */
 const BING_SHARED_BUDGETS: Record<string, { id: string; daily: number }> = { B013572468: { id: "86420013", daily: 40 } };
 
@@ -516,7 +522,7 @@ function rowsFor(connector: string, a: Account, from: string, to: string, level:
       const topType = google ? campaignType(name) : "";
       // Daily budget: about 110% of the campaign's average day, to the nearest $5.
       const avgDay = (a.spendToDate / 14) * (splitTop(10_000)[i] / 10_000);
-      const topDailyBudget = Math.max(5, Math.round((avgDay * 1.1) / 5) * 5);
+      const topDailyBudget = FIXED_DAILY_BUDGETS[a.accountId]?.[i] ?? Math.max(5, Math.round((avgDay * 1.1) / 5) * 5);
       const topId = numericId(`${a.accountId}:${name}`, 11);
       // Frequency and IS lost to budget: steady per campaign too, give or take 3% a day.
       const steady = (what: string, lo: number, span: number, dp: number) =>
