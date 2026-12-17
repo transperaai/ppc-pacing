@@ -159,3 +159,27 @@ export const router = {
       who,
     ),
 };
+
+/**
+ * The Claude maintenance task (ticket #24): fired only when a check finds something, with
+ * the build, run type and findings as its text. The task treats that text as data and
+ * follows maintenance/procedures/scheduled-runs.md.
+ */
+export const claudeTask = {
+  fire: (outbound: Outbound, text: string, q: { purpose: string }, who: Who = {}) =>
+    outbound.call({ service: "claude", method: "POST", url: env.claudeTaskFireUrl(), body: { text }, purpose: q.purpose }, who),
+};
+
+/** Sentry's issues API (read only): this project's issues first seen in the last 24 hours. */
+export const sentryApi = {
+  newIssues: (outbound: Outbound, q: { org: string; project: string }, who: Who = {}) =>
+    outbound.call(
+      {
+        service: "sentry",
+        method: "GET",
+        url: `https://sentry.io/api/0/projects/${encodeURIComponent(q.org)}/${encodeURIComponent(q.project)}/issues/?query=${encodeURIComponent("is:unresolved firstSeen:-24h")}&statsPeriod=24h`,
+        purpose: "Daily checks: new Sentry issues in the last 24 hours",
+      },
+      who,
+    ),
+};

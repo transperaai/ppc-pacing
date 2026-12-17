@@ -5,10 +5,10 @@
 // fall through to the real service. Live calls get their credentials added here, so
 // no connector handles a key and no key reaches the log.
 
-export const SERVICES = ["hubspot", "windsor", "slack", "router", "openrouter"] as const;
+export const SERVICES = ["hubspot", "windsor", "slack", "router", "openrouter", "claude", "sentry"] as const;
 export type Service = (typeof SERVICES)[number];
 
-export const SERVICE_LABELS: Record<Service, string> = { hubspot: "HubSpot", windsor: "Windsor", slack: "Slack", router: "Alert router", openrouter: "OpenRouter" };
+export const SERVICE_LABELS: Record<Service, string> = { hubspot: "HubSpot", windsor: "Windsor", slack: "Slack", router: "Alert router", openrouter: "OpenRouter", claude: "Claude maintenance task", sentry: "Sentry" };
 
 export type OutboundRequest = {
   service: Service;
@@ -90,6 +90,9 @@ export async function routerSignature(secret: string, timestamp: string, method:
 
 export const ROUTER_BUILD_HEADER = "ppc-pacing";
 
+/** The beta header the Claude scheduled task's /fire endpoint ships under (code.claude.com/docs/en/routines). */
+export const CLAUDE_FIRE_BETA = "experimental-cc-routine-2026-04-01";
+
 async function withCredentials(req: OutboundRequest, creds: LiveCredentials, body: string): Promise<{ url: string; headers: Record<string, string> }> {
   const key = creds[req.service];
   if (!key) throw new Error(`${SERVICE_LABELS[req.service]} is not connected yet (no credentials set).`);
@@ -107,6 +110,11 @@ async function withCredentials(req: OutboundRequest, creds: LiveCredentials, bod
     return { url: u.toString(), headers };
   }
   headers.authorization = `Bearer ${key}`;
+  if (req.service === "claude") {
+    // The scheduled task's /fire endpoint (research preview) is under a dated beta header.
+    headers["anthropic-beta"] = CLAUDE_FIRE_BETA;
+    headers["anthropic-version"] = "2023-06-01";
+  }
   return { url: req.url, headers };
 }
 
