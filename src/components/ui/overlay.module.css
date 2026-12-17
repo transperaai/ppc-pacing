@@ -76,6 +76,8 @@
 @keyframes toastOut { to { opacity: 0; transform: translateY(8px); } }
 
 .tab[data-disabled] { cursor: not-allowed; opacity: 0.55; }
+/* PanelTabs: a hidden panel stays hidden whatever layout class it carries. */
+.panel[hidden] { display: none; }
 
 /* DialogSection: one titled part of a longer (lg) dialog, with a rule between parts. */
 .dialogSection { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--space-5); padding: var(--space-5) 0; border-top: 1px solid var(--border); }

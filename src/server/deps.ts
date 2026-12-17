@@ -255,7 +255,7 @@ export interface MetricStore {
    * Ticket #18: every campaign, ad set / ad group and ad's figures added up from one day to
    * another, per channel deal, with its names and its newest status (current world).
    */
-  windowTotals(fromDate: string, toDate: string): Promise<(EntityTotals & { dealId: string; clientId: string; channel: string })[]>;
+  windowTotals(fromDate: string, toDate: string, /** Only this client's (client page). */ clientId?: string): Promise<(EntityTotals & { dealId: string; clientId: string; channel: string })[]>;
 }
 
 /** One change-log line for a KPI setup change (kind "kpi"): "Leaselab · Google Ads", "Google Ads KPIs", old and new in words. */

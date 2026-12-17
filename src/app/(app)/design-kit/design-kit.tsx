@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2, Trophy } from "lucide-react";
 import {
   TreeTable, Badge, Button, ButtonTabs, KpiCard, KpiCardGrid, RowCheckbox, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, Checkbox, MoneyInput, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, DialogSection, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
-  MenuLabel, MenuSeparator, MenuTrigger, Notice, PageSkeleton, Pill, StatusDot, TrendChart, TrendExtrasKey, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, ChoiceCards, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
+  MenuLabel, MenuSeparator, MenuTrigger, Notice, PageSkeleton, PanelTabs, Pill, StatusDot, TrendChart, TrendExtrasKey, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, ChoiceCards, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
 import { TestModeBanner } from "@/components/test-mode-banner";
@@ -295,6 +295,15 @@ export function DesignKit() {
         />
         <p className={styles.note}>Link tabs look the same but are links, for a filter kept in the address (like the Change log&apos;s source filter).</p>
         <LinkTabs label="Filter changes (sample)" tabs={[{ href: "/design-kit", label: <>All <TabCount>20</TabCount></>, current: true }, { href: "/design-kit?source=app", label: <>App <TabCount>13</TabCount></>, current: false }, { href: "/design-kit?source=hubspot", label: <>HubSpot <TabCount>5</TabCount></>, current: false }]} />
+        <p className={styles.note}>Panel tabs look the same and keep the tab in the address too, but every panel comes with the page, so a click switches at once with no wait (like a client page&apos;s tabs). Use them when the panels are already loaded; use link tabs when a tab needs its own request.</p>
+        <PanelTabs
+          label="Client sections (sample)"
+          param="kitTab"
+          initial="plan"
+          initialSearch=""
+          tabs={[{ id: "plan", href: "/design-kit", label: "Plan & pacing" }, { id: "campaigns", href: "/design-kit?kitTab=campaigns", label: "Campaigns" }, { id: "alerts", href: "/design-kit?kitTab=alerts", label: <>Alerts <TabCount tone="warn">2</TabCount></> }]}
+          panels={{ plan: <p className={styles.note}>Budget split and channel pacing.</p>, campaigns: <p className={styles.note}>Campaign table.</p>, alerts: <p className={styles.note}>Two open alerts.</p> }}
+        />
       </Section>
 
       <Section title="List toolbars" description="From the prototype: filters on the left; the count, search and main action on the right. Segmented switches flip between views of one list (Mine / All AMs). Inset, the toolbar sits inside a card above its table.">

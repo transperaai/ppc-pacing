@@ -1,8 +1,9 @@
 "use client";
 import { useEffect } from "react";
 import { SESSION_CHECK_INTERVAL_MS } from "@/lib/auth/session-check";
+import { PANEL_SWITCHED } from "@/components/ui/panel-tabs";
 
-/** Asks the server every 30 s whether this user is still active; signs out the moment they aren't, and shows "paused" after a cut-off. */
+/** Asks the server every 30 s, on focus, and when a panel tab switches in the browser (client page, 17 Dec) whether this user is still active; signs out the moment they aren't, and shows "paused" after a cut-off. */
 export function SessionCheck() {
   useEffect(() => {
     const check = async () => {
@@ -18,7 +19,9 @@ export function SessionCheck() {
     const timer = setInterval(check, SESSION_CHECK_INTERVAL_MS);
     const onFocus = () => void check();
     window.addEventListener("focus", onFocus);
+    window.addEventListener(PANEL_SWITCHED, onFocus);
     return () => {
+      window.removeEventListener(PANEL_SWITCHED, onFocus);
       clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
