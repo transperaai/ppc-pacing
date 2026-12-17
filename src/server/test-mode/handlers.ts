@@ -15,6 +15,9 @@ import { recordRun } from "../runs/record-run";
 import { windsorTestLoad } from "../runs/test-load";
 import { checkWindsorAccounts } from "../windsor/accounts";
 import { summaryFlights } from "../flights";
+import { loadToday } from "../windsor/daily-load";
+import { winnersForThread, winnersScan } from "../winners";
+import { scanWindow } from "@/lib/winners";
 
 // Test mode (F-29, maintenance kit A8): load or reset the seed, try the calls that
 // would leave the app, and replay any logged call. All Admin only, all refused unless
@@ -130,9 +133,11 @@ export async function buildSummary(deps: Deps, today = agencyToday()): Promise<S
     const ended = flights.ended.filter((e) => e.clientId === c.id).map((e) => `   ${e.text}`);
     byAm.set(am, [...(byAm.get(am) ?? []), [`• ${c.name} (AM ${am}): ${money(c.totalBudget ?? 0)}/month. ${ch}${v.muted ? " Muted." : ""}`, ...ended].join("\n")]);
   }
+  // Ticket #18 (F-19): on Mondays, each AM's thread ends with their clients' winners.
+  const scan = scanWindow(today).scanDate === today ? await winnersScan(deps, { today }) : null;
   const threads = [...byAm.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([am, lines]) => ({ am, text: [`${am}: your clients (${lines.length})`, ...lines].join("\n") }));
+    .map(([am, lines]) => ({ am, text: [`${am}: your clients (${lines.length})`, ...lines, ...(scan ? winnersForThread(scan, am) : [])].join("\n") }));
 
   return { main, threads, removals: { clientIds: removedClients.map((c) => c.id), dealIds: removedDeals.map((d) => d.id) }, extrasEnded: flights.ended.map((e) => e.id) };
 }
@@ -156,8 +161,9 @@ async function tryBudgetSave(deps: Deps, user: AppUser) {
   return jsonResponse(res.call, 201);
 }
 
-async function trySlackSummary(deps: Deps, user: AppUser) {
-  const s = await buildSummary(deps);
+async function trySlackSummary(deps: Deps, user: AppUser, o: { monday?: boolean } = {}) {
+  // "Monday's summary": as if today were this week's scan Monday, so its threads carry the winners (ticket #18).
+  const s = await buildSummary(deps, o.monday ? scanWindow(await loadToday(deps)).scanDate : agencyToday());
   const res = await slack.postMessage(deps.outbound, { channel: SLACK_TEST_CHANNEL, text: s.main, purpose: "Daily summary to Slack" }, { actorId: user.id });
   const ts = (res.body as { ts?: string }).ts;
   for (const t of s.threads) {
@@ -174,7 +180,7 @@ async function trySlackSummary(deps: Deps, user: AppUser) {
   return jsonResponse(res.call, 201);
 }
 
-const tryBody = z.object({ action: z.enum(["budget_save", "slack_summary", "windsor_load"]) }).strict();
+const tryBody = z.object({ action: z.enum(["budget_save", "slack_summary", "slack_summary_monday", "windsor_load"]) }).strict();
 
 /** Scenario 2: run a budget save, a Slack summary or a Windsor load, and see that only fake responses come back. */
 export const tryOutbound = guarded("jobs.runTest", async (req, { user, deps }) => {
@@ -186,6 +192,8 @@ export const tryOutbound = guarded("jobs.runTest", async (req, { user, deps }) =
       return tryBudgetSave(deps, user);
     case "slack_summary":
       return trySlackSummary(deps, user);
+    case "slack_summary_monday":
+      return trySlackSummary(deps, user, { monday: true });
     case "windsor_load":
       return jsonResponse(await windsorTestLoad(deps, { response: "normal", userId: user.id }), 201);
   }

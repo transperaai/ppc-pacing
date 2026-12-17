@@ -48,6 +48,18 @@ export function campaignFrom(window: { from: string; yesterday: string }, newest
   return newestLoaded.some((d) => d === null) && history < window.from ? history : window.from;
 }
 
+/** Days of ad group and ad figures the winners scan needs (ticket #18): up to 6 days since Monday, plus its 14 days. */
+export const WINNERS_HISTORY_DAYS = 21;
+
+/**
+ * Where a load's ad group and ad requests start (ticket #18): an account with nothing loaded
+ * yet is filled back WINNERS_HISTORY_DAYS, so the Monday scan has its 14 days at every level.
+ */
+export function lowerFrom(window: { from: string; yesterday: string }, newestLoaded: (string | null)[]): string {
+  const history = addDays(window.yesterday, -(WINNERS_HISTORY_DAYS - 1));
+  return newestLoaded.some((d) => d === null) && history < window.from ? history : window.from;
+}
+
 export type CheckFailure = {
   kind: "connection" | "empty" | "over_quota" | "fields" | "missing_account" | "stale";
   /** Plain words, shown on the alert and in Slack. */

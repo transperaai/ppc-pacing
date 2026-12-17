@@ -825,6 +825,38 @@ export function metricStore(db: SupabaseClient, testMode: () => Promise<boolean>
         })),
       );
     },
+    windowTotals: async (from, to) => {
+      // Added up per channel deal and entity in the database (winner_totals), names from the newest day.
+      type Row = {
+        deal_id: string; client_id: string; channel: string; account_id: string; level: "campaign" | "ad_group" | "ad"; entity_id: string;
+        campaign_id: string; campaign_name: string; campaign_type: string | null; campaign_status: string | null;
+        ad_group_id: string | null; ad_group_name: string | null; ad_group_status: string | null; ad_name: string | null;
+        spend: number | string; conversions: number | string; value: number | string | null; impressions: number | string; clicks: number | string;
+      };
+      const t = await testMode();
+      const rows = await readAll<Row>((a, b) => db.rpc("winner_totals", { p_is_test: t, p_from: from, p_to: to }).range(a, b));
+      return rows.map((r) => ({
+        dealId: r.deal_id,
+        clientId: r.client_id,
+        channel: r.channel,
+        accountId: r.account_id,
+        level: r.level,
+        entityId: r.entity_id,
+        campaignId: r.campaign_id,
+        campaignName: r.campaign_name,
+        campaignType: r.campaign_type,
+        campaignStatus: r.campaign_status,
+        adGroupId: r.ad_group_id,
+        adGroupName: r.ad_group_name,
+        adGroupStatus: r.ad_group_status,
+        adName: r.ad_name,
+        spend: Number(r.spend),
+        conversions: Number(r.conversions),
+        value: r.value === null ? null : Number(r.value),
+        impressions: Number(r.impressions),
+        clicks: Number(r.clicks),
+      }));
+    },
   };
 }
 

@@ -10,6 +10,7 @@ import type { WindsorAccount } from "@/lib/linking";
 import type { SettingValue } from "@/lib/settings/catalogue";
 import type { StoredSetting, Target } from "@/lib/settings/resolve";
 import type { ClientKpiSetup, DayFigures } from "@/lib/kpis";
+import type { EntityTotals } from "@/lib/winners";
 
 /** A person in the Team list (F-23). Invited people have no authUserId until they first sign in. */
 export type AppUser = {
@@ -245,6 +246,11 @@ export interface MetricStore {
   campaignSpend(fromDate: string): Promise<{ dealId: string; campaignId: string; campaignName: string; date: string; spend: number }[]>;
   /** Ticket #17: the figures KPIs are worked out from, per client + channel per day, campaign level, from a day on (current world). */
   kpiFigures(fromDate: string): Promise<(DayFigures & { clientId: string; channel: string })[]>;
+  /**
+   * Ticket #18: every campaign, ad set / ad group and ad's figures added up from one day to
+   * another, per channel deal, with its names and its newest status (current world).
+   */
+  windowTotals(fromDate: string, toDate: string): Promise<(EntityTotals & { dealId: string; clientId: string; channel: string })[]>;
 }
 
 /** One change-log line for a KPI setup change (kind "kpi"): "Leaselab · Google Ads", "Google Ads KPIs", old and new in words. */

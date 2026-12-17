@@ -12,6 +12,7 @@ import {
   isRetryLater,
   loadWindow,
   campaignFrom,
+  lowerFrom,
   melbourneToday,
   toCommonRow,
   toMetricRows,
@@ -115,7 +116,8 @@ async function loadChannel(deps: Deps, channel: ProfiledChannel, run: Run, o: Lo
   // Ticket #16's time travel reads from the old today, so figures loaded earlier stay as they were.
   const window = o.from && o.from <= usual.to ? { ...usual, from: o.from } : usual;
   // Ticket #17: the first load of an account also reads its earlier weeks at campaign level, for KPI baselines.
-  const fromFor = (level: string) => (level === "campaign" ? campaignFrom(window, newestLoaded) : window.from);
+  // Ticket #18: and its ad groups and ads back far enough for the Monday winners scan.
+  const fromFor = (level: string) => (level === "campaign" ? campaignFrom(window, newestLoaded) : lowerFrom(window, newestLoaded));
 
   // Per client channel: the first failure wins; rows wait until every level passed.
   const failed = new Map<string, CheckFailure>();

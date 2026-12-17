@@ -85,6 +85,9 @@ button.tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset
 .tag { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); font: var(--text-small); color: var(--ink); white-space: nowrap; }
 .tagIcon { padding-left: 4px; }
 .tagWarn { border-color: color-mix(in srgb, var(--over) 45%, transparent); background: var(--over-tint); color: var(--over-ink); }
+/* Winners (ticket #18): gold, the design system's Winners colour. The icon carries the gold; the words stay ink for contrast. */
+.tagWinner { border-color: color-mix(in srgb, var(--gold) 60%, transparent); background: color-mix(in srgb, var(--gold) 14%, var(--surface)); }
+.tagWinner svg { color: var(--gold); }
 
 /* Collapsible: a card that starts closed (the "Not active" list). */
 .collapsible { overflow: hidden; }
