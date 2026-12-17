@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { LayoutGrid, Pencil, X } from "lucide-react";
+import { Info, LayoutGrid, Pencil, X } from "lucide-react";
 import { Button, ButtonTabs, ChannelIcon, Dialog, DialogClose, Field, Input, Notice, Pill, Select, StatusDot, Textarea, useToast } from "@/components/ui";
 import { CHANNEL_ICON } from "@/components/channel-icon-map";
 import { CHANNEL_LABELS } from "@/lib/clients";
@@ -146,7 +146,7 @@ export function KpiEditor({ client, open, onOpenChange, canEdit, startOn }: { cl
     const needsMain = s !== OVERALL && !mainOf(draft, s);
     return (
       <span className={styles.tab}>
-        {s === OVERALL ? <><LayoutGrid size={14} aria-hidden="true" />Overall</> : <><ChannelIcon channel={CHANNEL_ICON[s]} size={18} label={CHANNEL_LABELS[s]} /><span className={styles.tabName}>{CHANNEL_LABELS[s]}</span></>}
+        {s === OVERALL ? <><LayoutGrid size={14} aria-hidden="true" />Overall</> : <><ChannelIcon channel={CHANNEL_ICON[s]} size={18} /><span className={styles.tabName}>{CHANNEL_LABELS[s]}</span></>}
         {needsMain && <span title="Needs a main KPI" aria-label="needs a main KPI"><StatusDot status="over" /></span>}
       </span>
     );
@@ -156,7 +156,9 @@ export function KpiEditor({ client, open, onOpenChange, canEdit, startOn }: { cl
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
+      size="wide"
       title={`KPI targets: ${client.name}`}
+      description="Pick each channel's main KPI and set its targets. A blank target means the KPI is compared with its own last 4 weeks."
       footer={
         <>
           <span className={styles.sum}>{!canEdit ? "Read-only" : changes ? `${changes} change${changes === 1 ? "" : "s"}` : "No changes yet"}</span>
@@ -171,14 +173,16 @@ export function KpiEditor({ client, open, onOpenChange, canEdit, startOn }: { cl
         </>
       }
     >
-      <Field label="Client type" hint={draft.clientType && draft.clientType !== "custom" ? `${TEMPLATES[draft.clientType].name} clients start with ${TEMPLATES[draft.clientType].kpis.map((k) => KPIS[k].name).join(", ")}.` : undefined}>
-        {(id, d) => (
-          <Select id={id} aria-describedby={d} value={pendingType ?? draft.clientType ?? ""} disabled={!canEdit} onChange={(e) => setPendingType(e.target.value && e.target.value !== draft.clientType ? (e.target.value as ClientType) : null)}>
-            <option value="">Choose a client type</option>
-            {CLIENT_TYPES.map((t) => <option key={t} value={t}>{TEMPLATES[t].name}</option>)}
-          </Select>
-        )}
-      </Field>
+      <div className={styles.typeRow}>
+        <Field label="Client type" hint={draft.clientType && draft.clientType !== "custom" ? `${TEMPLATES[draft.clientType].name} clients start with ${TEMPLATES[draft.clientType].kpis.map((k) => KPIS[k].name).join(", ")}.` : undefined}>
+          {(id, d) => (
+            <Select id={id} aria-describedby={d} value={pendingType ?? draft.clientType ?? ""} disabled={!canEdit} onChange={(e) => setPendingType(e.target.value && e.target.value !== draft.clientType ? (e.target.value as ClientType) : null)}>
+              <option value="">Choose a client type</option>
+              {CLIENT_TYPES.map((t) => <option key={t} value={t}>{TEMPLATES[t].name}</option>)}
+            </Select>
+          )}
+        </Field>
+      </div>
       {pendingType && (
         <Notice tone="info">
           {pendingType === "custom" ? (
@@ -198,26 +202,29 @@ export function KpiEditor({ client, open, onOpenChange, canEdit, startOn }: { cl
       <ButtonTabs label="KPI scope" items={scopes.map((s) => ({ label: tabLabel(s), current: s === scope, onSelect: () => setScope(s) }))} />
 
       <section className={styles.pane} aria-label={`${label} KPIs`}>
-        <div className={styles.head}>
-          <h3 className={styles.title}>{scope === OVERALL ? "KPIs for the whole client" : `${label} KPIs`}</h3>
-          <span className={styles.muted}>Blank target = compared with its last 4 weeks.</span>
-        </div>
+        <h3 className={styles.title}>{scope === OVERALL ? "KPIs for the whole client" : `${label} KPIs`}</h3>
         {lines.length ? (
-          <ul className={styles.list}>
+          <ul className={styles.list} aria-label={`${label} KPIs`}>
+            <li className={styles.headRow} aria-hidden="true">
+              <span>KPI</span>
+              <span>Last 7 days</span>
+              <span>Target</span>
+              <span />
+            </li>
             {lines.map((l) => {
               const u = unitHint(l.kpi);
               const off = (client.alerting[scope] ?? []).includes(l.kpi);
               return (
                 <li key={l.kpi} className={styles.row}>
                   <span className={styles.name}>
-                    <span>
-                      <strong>{KPIS[l.kpi].name}</strong>{" "}
+                    <span className={styles.nameLine}>
+                      <strong>{KPIS[l.kpi].name}</strong>
                       {main === l.kpi ? <span className={styles.main}>Main</span> : canEdit ? <button type="button" className={styles.make} onClick={() => makeMain(l.kpi)}>Make main</button> : null}
                     </span>
                     <span className={styles.muted}>{KPIS[l.kpi].worse === "higher" ? "Lower is better" : "Higher is better"}</span>
                   </span>
                   <span className={styles.now}>
-                    <span className={styles.muted}>Now</span> <strong>{client.now[scope]?.[l.kpi] ?? "—"}</strong>
+                    <strong>{client.now[scope]?.[l.kpi] ?? "—"}</strong>
                     {off && <Pill status="critical">Off target</Pill>}
                   </span>
                   <span className={styles.input}>
@@ -259,7 +266,10 @@ export function KpiEditor({ client, open, onOpenChange, canEdit, startOn }: { cl
             {addable.map((k) => <option key={k} value={k}>{KPIS[k].name}</option>)}
           </Select>
         )}
-        <p className={styles.muted}>{scope === OVERALL ? ruleWords(DEFAULT_RULES, true) : client.rule}</p>
+        <p className={styles.rule}>
+          <Info size={16} aria-hidden="true" />
+          <span>{scope === OVERALL ? ruleWords(DEFAULT_RULES, true) : client.rule}</span>
+        </p>
       </section>
 
       {canEdit && (

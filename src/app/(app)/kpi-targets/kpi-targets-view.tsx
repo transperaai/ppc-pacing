@@ -17,7 +17,6 @@ import {
   ProgressBar,
   RowCheckbox,
   SearchField,
-  Segmented,
   Select,
   Table,
   TabCount,
@@ -46,7 +45,6 @@ export type KpiTargetRow = {
 };
 
 type Tab = "need" | "done" | "all";
-const first = (n: string | null) => (n ?? "No AM").split(" ")[0];
 const TEMPLATE_CHOICES = ["lead_gen", "ecommerce", "awareness"] as const satisfies readonly ClientType[];
 
 /** The list under the KPI targets header: progress, tabs and filters, the bulk bar and the table. */
@@ -77,7 +75,7 @@ export function KpiTargetsView({ rows, canEdit }: { rows: KpiTargetRow[]; canEdi
         <span className={styles.muted}>{rows.length - done} still need a main KPI on every channel</span>
       </div>
 
-      <div className={styles.bar}>
+      <div className={styles.toolbar}>
         <ButtonTabs
           label="Setup status"
           items={([
@@ -87,7 +85,10 @@ export function KpiTargetsView({ rows, canEdit }: { rows: KpiTargetRow[]; canEdi
           ] as const).map(([k, l]) => ({ label: <>{l} <TabCount>{counts[k]}</TabCount></>, current: tab === k, onSelect: () => setTab(k) }))}
         />
         <span className={styles.filters}>
-          <Segmented label="Owner" items={[{ label: "All", current: !am, onSelect: () => setAm("") }, ...ams.map((a) => ({ label: first(a), current: am === a, onSelect: () => setAm(a) }))]} />
+          <Select aria-label="Account manager" value={am} onChange={(e) => setAm(e.target.value)} className={styles.amSelect}>
+            <option value="">All account managers</option>
+            {ams.map((a) => <option key={a} value={a}>{a}</option>)}
+          </Select>
           <SearchField placeholder="Search clients" aria-label="Search clients" value={q} onChange={(e) => setQ(e.target.value)} />
         </span>
       </div>

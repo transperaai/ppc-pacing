@@ -16,10 +16,12 @@
 .countMiss { font-variant-numeric: tabular-nums; color: var(--over-ink); text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .text { margin: 0; font: var(--text-body); color: var(--ink); }
 .preview { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); font: var(--text-small); color: var(--ink); }
-.bar { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
-.bar > div:first-child { flex: 1; }
+.toolbar { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+.toolbar > div:first-child { flex: 1; }
+.amSelect { width: 200px; }
 @media (max-width: 720px) {
-  .bar { flex-direction: column; align-items: stretch; }
+  .toolbar { flex-direction: column; align-items: stretch; }
+  .amSelect { width: auto; flex: 1 1 160px; }
   .filters { flex-wrap: wrap; }
   /* On a phone: the client and its button (Set up while incomplete); greyed channel icons show what is missing. */
   .wide { display: none; }

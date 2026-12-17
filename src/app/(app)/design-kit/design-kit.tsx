@@ -36,6 +36,7 @@ export function DesignKit() {
   const [twisty, setTwisty] = useState(true);
   const [picked, setPicked] = useState<string[]>([]);
   const [dialog, setDialog] = useState(false);
+  const [wide, setWide] = useState(false);
   const [replay, setReplay] = useState(0);
 
   return (
@@ -338,6 +339,15 @@ export function DesignKit() {
             title="Deactivate Sam Lee?"
             description="They are signed out within a minute and can&apos;t sign back in. You can reactivate them later with the same role."
             footer={<><DialogClose asChild><Button>Cancel</Button></DialogClose><Button variant="danger" onClick={() => { setDialog(false); toast("Sam Lee deactivated"); }}>Deactivate</Button></>}
+          />
+          <Dialog
+            open={wide}
+            onOpenChange={setWide}
+            size="wide"
+            trigger={<Button>Open wide dialog</Button>}
+            title="KPI targets: Leaselab (sample)"
+            description="Wide (760px) is for an editing task with a table of rows, such as KPI targets. Confirmations stay at the default width."
+            footer={<><DialogClose asChild><Button>Cancel</Button></DialogClose><Button variant="primary" onClick={() => setWide(false)}>Save</Button></>}
           />
         </div>
         <p className={styles.note}>A detail list shows one record&apos;s fields, such as a change in the change log.</p>
