@@ -81,6 +81,9 @@ function WinnerTag({ w, scanDate }: { w: WinnerItem | undefined; scanDate: strin
   return <Tag tone="winner" icon={<Trophy size={14} aria-hidden="true" />} title={title}>Winner +{Math.round(w.uplift * 100)}%</Tag>;
 }
 
+/** The Winners page's link target for a row: level, account and entity. */
+export const focusKey = (r: { level: string; accountId: string; entityId: string }) => `${r.level}:${r.accountId}:${r.entityId}`;
+
 const VERDICT_TONE: Record<"about_right" | "too_high" | "too_low", Status> = { about_right: "on-track", too_high: "over", too_low: "under" };
 
 type Totals = { spend: number; impressions: number; clicks: number; conversions: number; value: number };
@@ -117,7 +120,7 @@ function Chips({ t, extra, short }: { t: Totals; extra?: { label: string; value:
  * and suggested daily budgets from the pacing engine and ticket #19's suggestions. Read only:
  * staff make the changes in the ad platform.
  */
-export async function Campaigns({ deps, client, deals, channel, pacing }: { deps: Deps; client: Client; deals: ChannelDeal[]; channel?: string; pacing: ClientPacing | null }) {
+export async function Campaigns({ deps, client, deals, channel, pacing, focus }: { deps: Deps; client: Client; deals: ChannelDeal[]; channel?: string; pacing: ClientPacing | null; focus?: string }) {
   const today = await loadToday(deps);
   const monthStart = `${addDays(today, -1).slice(0, 8)}01`;
   const [feeds, rows, links] = await Promise.all([deps.feeds.list(), deps.metrics.forClient(client.id, monthStart), deps.linkedAccounts.list()]);
@@ -177,6 +180,11 @@ export async function Campaigns({ deps, client, deals, channel, pacing }: { deps
   // Ticket #18: this week's winners on this channel, by account + level + entity.
   const wins = new Map(scan.winners.filter((w) => w.dealId === deal.id).map((w) => [`${w.accountId}:${w.level}:${w.entityId}`, w]));
   const winOf = (r: StoredMetric) => wins.get(`${r.accountId}:${r.level}:${r.entityId}`);
+  // Ticket #18: "Show" on the Winners page opens the tab at one campaign, ad set or ad (focus=level:account:entity), unfolded and in view.
+  const isFocus = (r: StoredMetric) => focus === focusKey(r);
+  const holds = (r: StoredMetric, level: "campaign" | "ad_group") =>
+    !!focus && own.some((x) => focus === focusKey(x) && x.accountId === r.accountId && (level === "campaign" ? x.campaignId === r.campaignId && x.level !== "campaign" : x.adGroupId === r.adGroupId && x.level === "ad"));
+  const focusProps = (r: StoredMetric, base: string) => (isFocus(r) ? { id: "focus", className: `${base} ${styles.focused}` } : { className: base });
   const ok = sg.available ? sg : null;
   const holderOf = (r: StoredMetric): BudgetHolder | undefined =>
     sg.holders.find((h) => (h.kind === "shared" ? h.entityId === r.entityId && r.level === "campaign" : h.key === `${r.accountId}:${r.entityId}` && h.level === r.level));
@@ -297,7 +305,7 @@ export async function Campaigns({ deps, client, deals, channel, pacing }: { deps
             const nAds = kids.reduce((n, k) => n + adsOf(k.g).length, 0);
             const st = status(c.campaignStatus);
             return (
-              <div key={c.entityId} className={styles.campaign}>
+              <div key={c.entityId} {...focusProps(c, styles.campaign)}>
                 <div className={styles.campaignTop}>
                   <div className={styles.campaignName}>
                     <Tag icon={<Folder size={14} />}>{names.campaign}</Tag>
@@ -343,10 +351,10 @@ export async function Campaigns({ deps, client, deals, channel, pacing }: { deps
                   <Chips t={t} extra={lastFigure(c)} />
                 </div>
                 {kids.length > 0 && (
-                  <details className={styles.kids}>
+                  <details className={styles.kids} open={holds(c, "campaign") || undefined}>
                     <summary><ChevronRight size={14} aria-hidden="true" />Show {kids.length} {names.ad_group.toLowerCase()}{kids.length === 1 ? "" : "s"}</summary>
                     {kids.map(({ g, t: gt }) => (
-                      <div key={g.entityId} className={styles.kid}>
+                      <div key={g.entityId} {...focusProps(g, styles.kid)}>
                         <div className={styles.campaignTop}>
                           <div className={styles.campaignName}>
                             <Tag>{names.ad_group}</Tag>
@@ -372,11 +380,11 @@ export async function Campaigns({ deps, client, deals, channel, pacing }: { deps
                         </div>
                         <Chips t={gt} extra={LAST_COLUMN[pch] === "frequency" ? lastFigure(g) : undefined} />
                         {adsOf(g).length > 0 && (
-                          <details className={styles.kids}>
+                          <details className={styles.kids} open={holds(g, "ad_group") || undefined}>
                             <summary><ChevronRight size={14} aria-hidden="true" />Show {adsOf(g).length} {names.ad.toLowerCase()}{adsOf(g).length === 1 ? "" : "s"}</summary>
                             <ul className={styles.ads}>
                               {adsOf(g).map(({ a, t: at }) => (
-                                <li key={a.entityId} className={styles.ad}>
+                                <li key={a.entityId} {...focusProps(a, styles.ad)}>
                                   <Tag>{names.ad}</Tag>
                                   <span className={styles.adName}>{a.adName} <WinnerTag w={winOf(a)} scanDate={scan.scanDate} /></span>
                                   <Chips t={at} short />

@@ -109,3 +109,6 @@
 @media (max-width: 800px) { .ad { grid-template-columns: auto minmax(0, 1fr) auto; } .ad .chips { grid-column: 1 / -1; } }
 .verdict svg { flex: none; }
 .verdict strong { flex: 1 1 200px; }
+
+/* Ticket #18: the campaign, ad set or ad opened from the Winners page's "Show" button. */
+.focused { outline: 2px solid var(--gold); outline-offset: 2px; scroll-margin-top: var(--space-8); }
