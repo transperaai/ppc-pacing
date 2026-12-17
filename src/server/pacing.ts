@@ -39,7 +39,7 @@ export async function pacingWorld(deps: Deps, only?: { clientId?: string; /** Pa
   const today = await loadToday(deps);
   const m = monthOf(only?.month ?? today);
   const lastMonth = monthOf(addDays(m.start, -1));
-  const [allClients, deals, feeds, links, stored, changes, spendRows, runs, monthLines, extras] = await Promise.all([
+  const [allClients, deals, feeds, links, stored, changes, spendRows, runs, monthLines, extras, campaignRows] = await Promise.all([
     deps.clients.list(),
     deps.deals.list(),
     deps.feeds.list(),
@@ -51,7 +51,20 @@ export async function pacingWorld(deps: Deps, only?: { clientId?: string; /** Pa
     deps.runs.list(50),
     deps.budgetEdits.lines(m.start),
     deps.extras.list(m.start),
+    // A flight's spend is its linked campaigns' spend on its dates (Austin, 17 Dec).
+    deps.metrics.campaignSpend(m.start),
   ]);
+  /** A linked flight's spend by day: its campaigns' spend on its dates, to the day before today. */
+  const flightSpend = (x: Extra): Record<string, number> | undefined => {
+    if (!x.campaigns.length) return undefined;
+    const ids = new Set(x.campaigns.map((c) => c.id));
+    const out: Record<string, number> = {};
+    for (const r of campaignRows) {
+      if (r.dealId !== x.dealId || !ids.has(r.campaignId) || r.date < x.start || r.date > x.end || r.date >= today) continue;
+      out[r.date] = Math.round(((out[r.date] ?? 0) + r.spend) * 100) / 100;
+    }
+    return out;
+  };
   const now = deps.now();
   const linked = new Set(links.map((l) => l.dealId));
   const agency = agencyToday(now);
@@ -92,7 +105,7 @@ export async function pacingWorld(deps: Deps, only?: { clientId?: string; /** Pa
             return { nothingToPace: st.nothingToPace, paused: st.status === "paused" };
           })(),
           thresholds: thresholds[d.id],
-          extras: extras.filter((x) => x.dealId === d.id && x.start <= m.end).map((x) => ({ id: x.id, start: x.start, end: x.end, amount: x.amount })),
+          extras: extras.filter((x) => x.dealId === d.id && x.start <= m.end).map((x) => ({ id: x.id, start: x.start, end: x.end, amount: x.amount, spend: flightSpend(x) })),
           spentLastMonth,
         }),
       };

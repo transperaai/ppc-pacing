@@ -26,7 +26,10 @@ import { pace, type ExtraOwnPace, type PacingInput } from "@/lib/pacing";
 import { PACE_TONE, ownWords, paceWords } from "@/lib/pacing-view";
 import styles from "./client.module.css";
 
-export type PlannerExtra = { id: string; name: string; amount: number; start: string; end: string; reason: string; ended: boolean; spent: number | null; unspent: number | null };
+export type PlannerExtra = { id: string; name: string; amount: number; start: string; end: string; reason: string; campaigns: { id: string; name: string }[]; ended: boolean; spent: number | null; unspent: number | null };
+
+/** A campaign on the channel this month, with its spend by day (for the preview). */
+export type PlannerCampaign = { id: string; name: string; spend: Record<string, number> };
 
 export type PlannerChannel = {
   dealId: string;
@@ -38,10 +41,23 @@ export type PlannerChannel = {
   extras: PlannerExtra[];
   /** The engine's input without Extras, for the preview; null when the channel has no figures yet. */
   input: Omit<PacingInput, "extras"> | null;
+  /** The channel's campaigns this month: a flight is tied to the ones that run it (Austin, 17 Dec). */
+  campaigns: PlannerCampaign[];
+};
+
+/** A flight's spend by day: its campaigns' spend on its dates. Undefined for an Extra with no campaigns (saved before linking). */
+const flightSpend = (campaigns: PlannerCampaign[], ids: string[], start: string, end: string) => {
+  if (!ids.length) return undefined;
+  const out: Record<string, number> = {};
+  for (const c of campaigns) {
+    if (!ids.includes(c.id)) continue;
+    for (const [d, v] of Object.entries(c.spend)) if (d >= start && d <= end) out[d] = Math.round(((out[d] ?? 0) + v) * 100) / 100;
+  }
+  return out;
 };
 
 type Job = null | "add" | "edit" | "remove";
-type Form = { id: string | null; name: string; amount: string; start: string; end: string; reason: string; approved: boolean; retype: string };
+type Form = { id: string | null; name: string; amount: string; start: string; end: string; campaigns: string[]; reason: string; approved: boolean; retype: string };
 
 const k = (n: number) => (Math.abs(n) >= 1000 ? `$${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k` : `$${Math.round(n).toLocaleString("en-AU")}`);
 const tomorrow = (d: string) => {
@@ -89,6 +105,7 @@ export function FlightPlanner({
     amount: "",
     start: today > monthEnd ? monthEnd : tomorrow(today) > monthEnd ? today : tomorrow(today),
     end: monthEnd,
+    campaigns: [],
     reason: "",
     approved: false,
     retype: "",
@@ -119,6 +136,7 @@ export function FlightPlanner({
             end: existing?.end ?? today,
             reason: form.reason,
             clientApproved: false,
+            campaigns: [],
             retype: "",
             remove: true,
           }
@@ -131,6 +149,7 @@ export function FlightPlanner({
             end: form.end,
             reason: form.reason,
             clientApproved: form.approved,
+            campaigns: ch.campaigns.filter((c) => form.campaigns.includes(c.id)).map((c) => ({ id: c.id, name: c.name })),
             retype: form.retype,
             remove: false,
           };
@@ -141,7 +160,8 @@ export function FlightPlanner({
     existing.name !== input.name.trim() ||
     existing.amount !== input.amount ||
     existing.start !== input.start ||
-    existing.end !== input.end;
+    existing.end !== input.end ||
+    existing.campaigns.map((c) => c.id).sort().join() !== input.campaigns.map((c) => c.id).sort().join();
   const problem = input
     ? (extraProblem(input, { today, existing: existing ? { amount: existing.amount, start: existing.start, end: existing.end } : null }) ??
       (changed ? null : "Nothing has changed yet."))
@@ -163,6 +183,7 @@ export function FlightPlanner({
         start: input.start,
         end: input.end < input.start ? input.start : input.end,
         reason: input.reason,
+        campaigns: input.campaigns,
         ended: false,
         spent: null,
         unspent: null,
@@ -172,8 +193,10 @@ export function FlightPlanner({
 
   const preview = useMemo(() => {
     if (!ch?.input || !proposed) return null;
-    const now = pace({ ...ch.input, extras: ch.extras.filter((x) => x.amount > 0).map((x) => ({ id: x.id, start: x.start, end: x.end, amount: x.amount })) });
-    const next = pace({ ...ch.input, extras: proposed.filter((x) => x.amount > 0).map((x) => ({ id: x.id, start: x.start, end: x.end, amount: x.amount })) });
+    const lines = (xs: PlannerExtra[]) =>
+      xs.filter((x) => x.amount > 0).map((x) => ({ id: x.id, start: x.start, end: x.end, amount: x.amount, spend: flightSpend(ch.campaigns, x.campaigns.map((c) => c.id), x.start, x.end) }));
+    const now = pace({ ...ch.input, extras: lines(ch.extras) });
+    const next = pace({ ...ch.input, extras: lines(proposed) });
     const words = (p: typeof now) => paceWords(p);
     return {
       next,
@@ -406,6 +429,32 @@ export function FlightPlanner({
                     </div>
                   </div>
                   <div className={styles.fpSection}>
+                    <span className={styles.fpSectionTitle}>Campaigns that run it</span>
+                    <p className={styles.muted}>
+                      The flight&apos;s spend is these campaigns&apos; spend on its dates. More budget with no campaigns of its own? That&apos;s a temporary budget increase: use Edit budget to add a dated budget instead.
+                    </p>
+                    {ch.campaigns.length === 0 ? (
+                      <Notice tone="info">No campaigns have loaded for {ch.label} this month yet, so a flight can&apos;t be tied to one. Try again after the next 6:00 load.</Notice>
+                    ) : (
+                      <div className={styles.fpCampaigns} role="group" aria-label="Campaigns that run this flight">
+                        {ch.campaigns.map((c) => (
+                          <Checkbox
+                            key={c.id}
+                            checked={form.campaigns.includes(c.id)}
+                            invalid={tried && is(/campaigns/)}
+                            onCheckedChange={(v) => setForm({ ...form, campaigns: v ? [...form.campaigns, c.id] : form.campaigns.filter((x) => x !== c.id) })}
+                            label={c.name}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    {tried && is(/campaigns/) && (
+                      <span className={styles.fpErr} role="alert">
+                        {problem}
+                      </span>
+                    )}
+                  </div>
+                  <div className={styles.fpSection}>
                     <span className={styles.fpSectionTitle}>Why and sign-off</span>
                     <Field label="Why? (required)" hint="Goes in the change log for everyone to see, and in Slack status lines while the Extra runs." error={err(is(/^Say why/))}>
                       {(id, d) => (
@@ -487,7 +536,7 @@ export function FlightPlanner({
                                 onClick={() => {
                                   reset("edit");
                                   setFromEdit(true);
-                                  setForm({ id: x.id, name: x.name, amount: String(x.amount), start: x.start, end: x.end, reason: "", approved: false, retype: "" });
+                                  setForm({ id: x.id, name: x.name, amount: String(x.amount), start: x.start, end: x.end, campaigns: x.campaigns.map((c) => c.id), reason: "", approved: false, retype: "" });
                                 }}
                               >
                                 Edit
@@ -570,7 +619,7 @@ export function FlightPlanner({
                     <span className={styles.muted}>to today</span>
                   </div>
                   {(() => {
-                    const p = pace({ ...ch.input, extras: ch.extras.map((x) => ({ id: x.id, start: x.start, end: x.end, amount: x.amount })) });
+                    const p = pace({ ...ch.input, extras: ch.extras.map((x) => ({ id: x.id, start: x.start, end: x.end, amount: x.amount, spend: flightSpend(ch.campaigns, x.campaigns.map((c) => c.id), x.start, x.end) })) });
                     return (
                       <PlanParts
                         stacked
@@ -605,7 +654,8 @@ export function PlanParts({
   status = "neutral",
   stacked = false,
 }: {
-  normal: { amount: number; planned: number; dates: string };
+  /** spent: the normal budget's own spend when every flight is tied to campaigns (else only its plan is shown). */
+  normal: { amount: number; planned: number; dates: string; spent?: number | null };
   /** Each Extra with its planned-to-date and, from the engine, its own pacing (Austin, 17 Dec). */
   extras: (PlannerExtra & { plannedToDate: number; own?: ExtraOwnPace })[];
   total: { spent: number; budget: number; expected: number };
@@ -635,19 +685,37 @@ export function PlanParts({
         <span className={styles.partName} title="Spread evenly across the month">
           Normal budget<span className={styles.muted}>{normal.dates}</span>
         </span>
-        <ProgressBar
-          value={normal.planned}
-          max={normal.amount || 1}
-          status="neutral"
-          label={`Normal budget: ${moneyWhole(normal.planned)} planned by today of ${moneyWhole(normal.amount)}`}
-        />
-        <span className={styles.partRight}>
-          {moneyWhole(normal.planned)} planned of {k(normal.amount)}
-        </span>
+        {normal.spent !== undefined && normal.spent !== null ? (
+          <>
+            <ProgressBar
+              value={normal.spent}
+              max={normal.amount || 1}
+              plan={normal.planned}
+              status="neutral"
+              label={`Normal budget: ${moneyWhole(normal.spent)} spent of ${moneyWhole(normal.amount)}, plan for today ${moneyWhole(normal.planned)}`}
+            />
+            <span className={styles.partRight}>
+              <strong>{moneyWhole(normal.spent)}</strong> of {k(normal.amount)}
+              <span className={styles.partNote}>plan {moneyWhole(normal.planned)}</span>
+            </span>
+          </>
+        ) : (
+          <>
+            <ProgressBar
+              value={normal.planned}
+              max={normal.amount || 1}
+              status="neutral"
+              label={`Normal budget: ${moneyWhole(normal.planned)} planned by today of ${moneyWhole(normal.amount)}`}
+            />
+            <span className={styles.partRight}>
+              {moneyWhole(normal.planned)} planned of {k(normal.amount)}
+            </span>
+          </>
+        )}
       </div>
       {list.map((x) => (
         <div key={x.id} className={`${styles.part} ${x.ended ? styles.partEnded : ""}`}>
-          <span className={styles.partName} title={`${x.name}: ${x.reason}`}>
+          <span className={styles.partName} title={`${x.name}: ${x.reason}${x.campaigns.length ? `\nCampaigns: ${x.campaigns.map((c) => c.name).join(", ")}` : ""}`}>
             {x.ended ? `${x.name} · ended` : `Extra · ${x.name}`}
             {!x.ended && <span className={styles.muted}>{extraDates(x.start, x.end)}</span>}
           </span>

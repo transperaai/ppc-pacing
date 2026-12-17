@@ -58,7 +58,19 @@ export type PaceTab = "critical" | "over" | "under" | "on_track";
 export const tabOf = (s: PaceStatus): PaceTab => (s === "critical_over" || s === "critical_under" ? "critical" : s);
 
 /** Money on top of the normal budget for set dates (ticket #16). */
-export type ExtraLine = { id?: string; start: string; end: string; amount: number };
+export type ExtraLine = {
+  id?: string;
+  start: string;
+  end: string;
+  amount: number;
+  /**
+   * The spend of the campaigns that run this flight, by day (Austin, 17 Dec: a flight is tied to
+   * its campaigns). When given, the flight's spend is exactly this on its dates and the normal
+   * budget is paced on the rest; without it (an Extra saved before campaigns were linked) the
+   * flight's spend is the spend above the rest of the plan.
+   */
+  spend?: Record<string, number>;
+};
 
 export type ExtraPace = {
   id: string | null;
@@ -69,7 +81,7 @@ export type ExtraPace = {
   plannedToDate: number;
   /** The figures have reached its last day. */
   ended: boolean;
-  /** Once ended: spend over its dates above the rest of the plan, combined (0 to its amount). */
+  /** Once ended: what it spent (its campaigns' spend on its dates, or the spend above the rest of the plan), $0 to its amount. */
   spent: number | null;
   /** Once ended: amount − spent. Not carried forward. */
   unspent: number | null;
@@ -84,8 +96,10 @@ export type ExtraPace = {
  * that settles an ended Extra, so the line and the "ended, $X unspent" figure agree.
  */
 export type ExtraOwnPace = {
-  /** Spend counted to the Extra so far. */
+  /** Spend counted to the Extra so far (its linked campaigns' spend on its dates; can pass its amount). */
   spent: number;
+  /** True when the figure comes from its linked campaigns, false when estimated from the spend above the plan. */
+  exact: boolean;
   /** The Extra's plan to `through`. */
   expected: number;
   /** (spent − expected) / expected; null before it starts. */
@@ -152,6 +166,8 @@ export type Pacing = {
   normalBudget: number;
   /** The normal budget's own plan to `through`. */
   normalExpected: number;
+  /** Spend on the normal budget to `through`: all spend less the linked flights' campaigns on their dates. Null when any Extra isn't linked to campaigns (it can't be split exactly). */
+  normalSpent: number | null;
   /** Each Extra, in the order given. */
   extras: ExtraPace[];
 };
@@ -236,7 +252,7 @@ export function pace(input: PacingInput): Pacing {
     const plannedToDate = through ? Math.min(x.amount, cents(own.filter((d) => d <= through).reduce((s, d) => s + extraDay(x, d), 0))) : 0;
     const own0 = null as unknown as ExtraOwnPace; // filled in once the channel's forecast rate is known
     if (!ended) return { id: x.id ?? null, start: x.start, end: x.end, amount: cents(x.amount), plannedToDate, ended, spent: null, unspent: null, own: own0 };
-    const above = own.reduce((s, d) => s + spendOn(d) - baseDay(d) - extrasDay(d, x), 0);
+    const above = x.spend ? own.reduce((s, d) => s + (x.spend![d] ?? 0), 0) : own.reduce((s, d) => s + spendOn(d) - baseDay(d) - extrasDay(d, x), 0);
     const spent = cents(Math.min(x.amount, Math.max(0, above)));
     return { id: x.id ?? null, start: x.start, end: x.end, amount: cents(x.amount), plannedToDate, ended, spent, unspent: cents(x.amount - spent), own: own0 };
   });
@@ -274,25 +290,35 @@ export function pace(input: PacingInput): Pacing {
       : perDayNowRaw * period.filter((x) => through !== null && x > through && x <= to && hasPlan(x)).length;
   const forecast = through ? cents(spent + ahead(input.periodEnd)) : cents(spent);
 
-  // Each Extra paced in its own right: its share of spend (above the rest of the plan), against its own plan.
+  // Each Extra paced in its own right: its campaigns' spend on its dates (or, unlinked, the spend above the rest of the plan), against its own plan.
   extrasIn.forEach((x, i) => {
     const own = period.filter((d) => d >= x.start && d <= x.end);
     const planTo = (d: string) => Math.min(x.amount, own.filter((y) => y <= d).reduce((s, y) => s + extraDay(x, y), 0));
-    const spentOwnTo = (d: string) => cents(Math.min(x.amount, Math.max(0, own.filter((y) => y <= d).reduce((s, y) => s + spendOn(y) - baseDay(y) - extrasDay(y, x), 0))));
+    const exact = !!x.spend;
+    const spentOwnTo = (d: string) =>
+      exact
+        ? sumCents(own.filter((y) => y <= d).map((y) => x.spend![y] ?? 0))
+        : cents(Math.min(x.amount, Math.max(0, own.filter((y) => y <= d).reduce((s, y) => s + spendOn(y) - baseDay(y) - extrasDay(y, x), 0))));
     const upcoming = !through || through < x.start;
     const ownThrough = upcoming ? null : through! > x.end ? x.end : through!;
     const ownSpent = ownThrough ? spentOwnTo(ownThrough) : 0;
     const expectedOwn = ownThrough ? planTo(ownThrough) : 0;
-    const r = flightAware ? rate : 1;
-    // Days still to come at the channel's recent pace; the Extra gets what lands above the rest of the plan, as for spend so far.
+    // Linked: the flight's own recent pace (its last 7 days of spend against its plan); unlinked: the channel's.
+    const recentOwn = ownThrough ? own.filter((d) => d <= ownThrough).slice(-7) : [];
+    const recentOwnPlan = recentOwn.reduce((s, d) => s + extraDay(x, d), 0);
+    const rOwn = exact ? (recentOwnPlan > 0 ? recentOwn.reduce((s, d) => s + (x.spend![d] ?? 0), 0) / recentOwnPlan : 1) : flightAware ? rate : 1;
     const aheadOwn = (to: string) =>
-      own.filter((d) => ownThrough !== null && d > ownThrough && d <= to).reduce((s, d) => s + Math.max(0, r * (baseDay(d) + extrasDay(d)) - baseDay(d) - extrasDay(d, x)), 0);
-    const ownForecast = upcoming ? cents(x.amount) : cents(Math.min(x.amount, ownSpent + aheadOwn(x.end)));
+      own
+        .filter((d) => ownThrough !== null && d > ownThrough && d <= to)
+        .reduce((s, d) => s + (exact ? rOwn * extraDay(x, d) : Math.max(0, rOwn * (baseDay(d) + extrasDay(d)) - baseDay(d) - extrasDay(d, x))), 0);
+    const cap = (v: number) => (exact ? v : Math.min(x.amount, v));
+    const ownForecast = upcoming ? cents(x.amount) : cents(cap(ownSpent + aheadOwn(x.end)));
     const variance = expectedOwn > 0 ? (ownSpent - expectedOwn) / expectedOwn : null;
     const { status, because } = upcoming ? { status: "on_track" as const, because: null } : statusFor(variance, x.amount > 0 ? ownForecast / x.amount : null, t);
     const daysLeftOwn = own.filter((d) => !ownThrough || d > ownThrough).length;
     extras[i].own = {
       spent: ownSpent,
+      exact,
       expected: cents(expectedOwn),
       variance,
       forecast: ownForecast,
@@ -305,7 +331,7 @@ export function pace(input: PacingInput): Pacing {
         date: d,
         plan: cents(planTo(d)),
         spent: ownThrough && d <= ownThrough ? spentOwnTo(d) : null,
-        forecast: ownThrough && d >= ownThrough && ownThrough < x.end ? cents(Math.min(x.amount, ownSpent + aheadOwn(d))) : null,
+        forecast: ownThrough && d >= ownThrough && ownThrough < x.end ? cents(cap(ownSpent + aheadOwn(d))) : null,
       })),
     };
   });
@@ -352,6 +378,9 @@ export function pace(input: PacingInput): Pacing {
     points,
     normalBudget,
     normalExpected: through ? cents(period.filter((d) => d <= through).reduce((s, d) => s + baseDay(d), 0)) : 0,
+    normalSpent: extrasIn.every((x) => x.spend)
+      ? cents(spent - extrasIn.reduce((s, x) => s + period.filter((d) => d >= x.start && d <= x.end && !!through && d <= through).reduce((a, d) => a + (x.spend![d] ?? 0), 0), 0))
+      : null,
     extras,
   };
 }

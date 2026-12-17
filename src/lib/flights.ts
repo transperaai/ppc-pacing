@@ -58,6 +58,8 @@ export type ExtraInput = {
   end: string;
   reason: string;
   clientApproved: boolean;
+  /** The campaigns that run this flight (Austin, 17 Dec): at least one. */
+  campaigns: { id: string; name: string }[];
   /** The amount typed again, as a check (paste is blocked in the form). */
   retype: string;
   remove: boolean;
@@ -74,6 +76,7 @@ export function extraProblem(x: ExtraInput, ctx: { today: string; existing: { am
   if (!x.reason.trim()) return x.remove ? "Say why it's being removed. It goes in the change log." : "Say why. It goes in the change log for everyone to see.";
   if (x.remove) return x.id ? null : "Choose an Extra to remove.";
   if (!x.name.trim()) return "Give the Extra a name, such as \"Boxing Day sale\".";
+  if (!x.campaigns.length) return "Tick the campaigns that run this flight. For more budget without its own campaigns, use Edit budget to add a dated budget instead.";
   if (!(x.amount > 0) || Math.round(x.amount * 100) !== x.amount * 100) return "Enter an amount above $0, to the cent.";
   if (x.end < x.start) return "The end date is before the start date.";
   if (x.start.slice(0, 7) !== x.end.slice(0, 7)) return "An Extra sits inside one month. Add one for each month.";

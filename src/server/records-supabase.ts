@@ -539,6 +539,7 @@ type ExtraRow = {
   end_date: string;
   reason: string;
   client_approved: boolean;
+  campaigns: { id: string; name: string }[] | null;
   created_at: string;
   ended_at: string | null;
   ended_spent: number | string | null;
@@ -554,6 +555,7 @@ const toExtra = (r: ExtraRow): Extra => ({
   end: r.end_date,
   reason: r.reason,
   clientApproved: r.client_approved,
+  campaigns: Array.isArray(r.campaigns) ? r.campaigns : [],
   createdAt: r.created_at,
   endedAt: r.ended_at,
   endedSpent: r.ended_spent === null ? null : Number(r.ended_spent),
@@ -582,6 +584,7 @@ export function extraStore(db: SupabaseClient, testMode: () => Promise<boolean>)
               p_actor_id: x.actor.id,
               p_actor_name: x.actor.name,
               p_subject: x.subject,
+              p_campaigns: x.campaigns,
             })
             .single<ChangeRow>(),
         ),
@@ -782,6 +785,20 @@ export function metricStore(db: SupabaseClient, testMode: () => Promise<boolean>
       for (const r of rows) {
         const k = `${r.client_id}|${r.channel}|${r.date}`;
         const prev = sums.get(k) ?? { clientId: r.client_id, channel: r.channel, date: r.date, spend: 0 };
+        prev.spend = Math.round((prev.spend + Number(r.spend)) * 100) / 100;
+        sums.set(k, prev);
+      }
+      return [...sums.values()];
+    },
+    campaignSpend: async (from) => {
+      const t = await testMode();
+      const rows = await readAll<{ deal_id: string; campaign_id: string; campaign_name: string; date: string; spend: number | string }>((a, b) =>
+        db.from("ad_metrics_daily").select("deal_id,campaign_id,campaign_name,date,spend").eq("is_test", t).eq("level", "campaign").gte("date", from).order("id").range(a, b),
+      );
+      const sums = new Map<string, { dealId: string; campaignId: string; campaignName: string; date: string; spend: number }>();
+      for (const r of rows) {
+        const k = `${r.deal_id}|${r.campaign_id}|${r.date}`;
+        const prev = sums.get(k) ?? { dealId: r.deal_id, campaignId: r.campaign_id, campaignName: r.campaign_name, date: r.date, spend: 0 };
         prev.spend = Math.round((prev.spend + Number(r.spend)) * 100) / 100;
         sums.set(k, prev);
       }

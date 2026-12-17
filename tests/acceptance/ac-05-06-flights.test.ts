@@ -87,6 +87,24 @@ describe("AC-05 · flights: the worked calculations match to the cent", () => {
     expect(o.points[9]).toMatchObject({ plan: 2000, spent: null, forecast: o.forecast });
   });
 
+  it("a flight tied to its campaigns: its spend is exactly theirs on its dates, and the normal budget is paced on the rest (Austin, 17 Dec)", () => {
+    const spend = evenly("2026-12-01", "2026-12-14", 300);
+    // The push's campaigns spent $120 a day on 10–14 Dec.
+    const p = pace({ ...DEC, spend, through: "2026-12-14", extras: [{ ...BOXING, spend: evenly("2026-12-10", "2026-12-14", 120) }] });
+    const o = p.extras[0].own;
+    expect(o.exact).toBe(true);
+    expect(o.spent).toBe(600);
+    expect(o.expected).toBe(1000);
+    expect(o.points[4]).toMatchObject({ plan: 1000, spent: 600 });
+    // Its forecast runs at its own pace: 600 + (600 ÷ 1,000) × 1,000 still to come.
+    expect(o.forecast).toBe(1200);
+    expect(o.perDayNeeded).toBe(280); // (2,000 − 600) ÷ 5
+    // The normal budget's own spend: everything less the flight's campaigns on its dates.
+    expect(p.normalSpent).toBe(14 * 300 - 600);
+    // Combined pacing is unchanged: the channel's total spend against normal + Extra.
+    expect(p.spent).toBe(4200);
+  });
+
   it("an Extra not started yet is on track with nothing spent; an ended one's own spend matches what it settled at", () => {
     const before = pace({ ...DEC, spend: evenly("2026-12-01", "2026-12-09", 190), through: "2026-12-09", extras: [BOXING] }).extras[0].own;
     expect(before).toMatchObject({ upcoming: true, spent: 0, status: "on_track", variance: null });
@@ -151,7 +169,13 @@ async function world() {
 type Deps = Awaited<ReturnType<typeof world>>["deps"];
 
 const boxingDay = { id: null as string | null, dealId: whiteMeta.id, name: "Boxing Day push", amount: 2000, start: "2026-12-10", end: "2026-12-19", reason: "Boxing Day sale agreed with the client", clientApproved: true, retype: "2,000", remove: false };
-const addExtra = (deps: Deps, body: Partial<typeof boxingDay> = {}) => saveExtra(post("/api/flights/extras", { ...boxingDay, ...body }), deps);
+/** White & Co. Meta's first campaign: the one the push runs in (a flight is tied to its campaigns, Austin 17 Dec). */
+const pushCampaign = async (deps: Deps) => {
+  const r = (await deps.metrics.campaignSpend("2026-12-01")).filter((x) => x.dealId === whiteMeta.id).sort((a, b) => a.campaignName.localeCompare(b.campaignName))[0];
+  return { id: r.campaignId, name: r.campaignName };
+};
+const addExtra = async (deps: Deps, body: Partial<typeof boxingDay> & { campaigns?: { id: string; name: string }[] } = {}) =>
+  saveExtra(post("/api/flights/extras", { ...boxingDay, campaigns: body.remove ? [] : [await pushCampaign(deps)], ...body }), deps);
 const whiteMetaPace = async (deps: Deps) => (await pacingWorld(deps)).clients.find((c) => c.client.id === white.id)!.channels.find((x) => x.deal.channel === "meta")!.pace;
 
 describe("Story 1 · an Extra on top of the normal budget for set dates", () => {
@@ -185,6 +209,17 @@ describe("Story 1 · an Extra on top of the normal budget for set dates", () => 
     expect(await err({ end: "2026-12-14", start: "2026-12-10" })).toMatch(/already be over/);
     expect(await err({ end: "2027-01-02" })).toMatch(/one month/);
     expect(deps.records.extraRows).toHaveLength(0);
+  });
+
+  it("a flight needs at least one of the channel's own campaigns; more budget with no campaigns is a dated budget, not a flight", async () => {
+    const { deps } = await world();
+    const err = async (b: Parameters<typeof addExtra>[1]) => ((await (await addExtra(deps, b)).json()) as { error: string }).error;
+    expect(await err({ campaigns: [] })).toMatch(/Tick the campaigns that run this flight.*Edit budget/);
+    expect(await err({ campaigns: [{ id: "not-a-meta-campaign", name: "Someone else's" }] })).toMatch(/isn't one of this channel's campaigns/);
+    expect(deps.records.extraRows).toHaveLength(0);
+    const res = await addExtra(deps);
+    expect(res.status).toBe(201);
+    expect(deps.records.extraRows[0].campaigns).toEqual([await pushCampaign(deps)]);
   });
 
   it("a Viewer can't add an Extra", async () => {

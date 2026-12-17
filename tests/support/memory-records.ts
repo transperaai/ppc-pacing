@@ -524,6 +524,18 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       }
       return [...sums.values()];
     },
+    campaignSpend: async (from) => {
+      const t = await testMode();
+      const sums = new Map<string, { dealId: string; campaignId: string; campaignName: string; date: string; spend: number }>();
+      for (const m of metrics.values()) {
+        if (m.isTest !== t || m.level !== "campaign" || m.date < from) continue;
+        const k = `${m.dealId}|${m.campaignId}|${m.date}`;
+        const prev = sums.get(k) ?? { dealId: m.dealId, campaignId: m.campaignId, campaignName: m.campaignName, date: m.date, spend: 0 };
+        prev.spend = Math.round((prev.spend + m.spend) * 100) / 100;
+        sums.set(k, prev);
+      }
+      return [...sums.values()];
+    },
     kpiFigures: async (from) => {
       const t = await testMode();
       return kpiDays(
@@ -780,14 +792,15 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
       const old = x.id ? extraRows.find((r) => r.id === x.id && r.dealId === x.dealId && !r.removedAt) : undefined;
       if (x.id && !old) throw new Error("No such Extra");
       if (old?.endedAt) throw new Error("This Extra has ended, so it can't be changed");
+      if (!x.remove && !x.campaigns.length) throw new Error("Pick at least one campaign that runs this flight");
       const before = old ? { name: old.name, amount: old.amount, start: old.start, end: old.end } : null;
       let after: unknown = null;
       if (x.remove && old) old.removedAt = new Date(tick).toISOString();
       else if (old) {
-        Object.assign(old, { name: x.name, amount: x.amount, start: x.start, end: x.end, reason: x.reason, clientApproved: old.clientApproved || x.clientApproved });
+        Object.assign(old, { name: x.name, amount: x.amount, start: x.start, end: x.end, reason: x.reason, clientApproved: old.clientApproved || x.clientApproved, campaigns: x.campaigns });
         after = { name: old.name, amount: old.amount, start: old.start, end: old.end, clientApproved: old.clientApproved };
       } else {
-        const row = { id: randomUUID(), dealId: x.dealId, name: x.name, amount: x.amount, start: x.start, end: x.end, reason: x.reason, clientApproved: x.clientApproved, createdAt: new Date(tick).toISOString(), endedAt: null, endedSpent: null, endedUnspent: null, endedReportedAt: null, isTest: deal.isTest, removedAt: null };
+        const row = { id: randomUUID(), dealId: x.dealId, name: x.name, amount: x.amount, start: x.start, end: x.end, reason: x.reason, clientApproved: x.clientApproved, campaigns: x.campaigns, createdAt: new Date(tick).toISOString(), endedAt: null, endedSpent: null, endedUnspent: null, endedReportedAt: null, isTest: deal.isTest, removedAt: null };
         extraRows.push(row);
         after = { name: row.name, amount: row.amount, start: row.start, end: row.end, clientApproved: row.clientApproved };
       }

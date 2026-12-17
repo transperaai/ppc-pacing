@@ -51,8 +51,11 @@ export const timeTravel = guarded("jobs.runTest", async (req, { user, deps }) =>
 });
 
 /**
- * Scenario 2: White & Co. Meta's Extra ends $300 underspent (combined). Moves today to the day
- * after the Extra ends and loads the days between with just enough spend for that.
+ * Scenario 2: White & Co. Meta's Extra ends $300 underspent. Moves today to the day after the
+ * Extra ends and loads the days between with just enough spend for that. With campaigns linked
+ * (Austin, 17 Dec) the Extra's spend is its campaigns' spend, which the fake figures share out
+ * by fixed weights, so the account's total for those days is tuned until the linked campaigns
+ * land exactly $300 under.
  */
 export const extraUnderspend = guarded("jobs.runTest", async (_req, { user, deps }) => {
   if (!(await deps.testMode())) return jsonResponse({ error: "Switch test mode on first." }, 409);
@@ -63,15 +66,44 @@ export const extraUnderspend = guarded("jobs.runTest", async (_req, { user, deps
   const x = (await deps.extras.list(today)).find((e) => e.dealId === seed.id && !e.endedAt);
   if (!deal || !x) return jsonResponse({ error: `Add an Extra on White & Co. ${CHANNEL_LABELS.meta} in the Flight planner first (ending on or after ${today}).` }, 409);
   if (x.start > addDays(today, -1)) return jsonResponse({ error: "Use an Extra that started before today, as scenario 2's 10 to 19 Dec does." }, 409);
-  // Combined: spend over the Extra's dates above the normal budget's plan for those days.
-  const normalPerDay = (deal.monthlyBudget ?? 0) / daysBetween(`${today.slice(0, 8)}01`, lastDay(today));
-  const want = x.amount - 300 + normalPerDay * daysBetween(x.start, x.end);
-  let known = 0;
-  for (let d = x.start; d < today; d = addDays(d, 1)) known += fakeDaySpend(seed.windsor!.accountId, d);
-  const rest = Math.round((want - known) * 100) / 100;
-  if (rest < 0) return jsonResponse({ error: "This Extra has already spent too much to end $300 under." }, 409);
+  const target = x.amount - 300;
+  const account = seed.windsor!.accountId;
+  const load = (rest: number) =>
+    runDailyLoad(deps, { userId: user.id, wholeMonth: true, fakeVariant: `only:facebook:days:${account}=${today}..${x.end}:${Math.round(rest * 100) / 100}` });
+
+  if (!x.campaigns.length) {
+    // An Extra saved before campaigns were linked: its spend is the spend above the normal budget's plan.
+    const normalPerDay = (deal.monthlyBudget ?? 0) / daysBetween(`${today.slice(0, 8)}01`, lastDay(today));
+    const want = target + normalPerDay * daysBetween(x.start, x.end);
+    let known = 0;
+    for (let d = x.start; d < today; d = addDays(d, 1)) known += fakeDaySpend(account, d);
+    const rest = Math.round((want - known) * 100) / 100;
+    if (rest < 0) return jsonResponse({ error: "This Extra has already spent too much to end $300 under." }, 409);
+    await deps.testClock.set(addDays(x.end, 1));
+    const { run } = await load(rest);
+    return jsonResponse({ today: addDays(x.end, 1), run }, 201);
+  }
+
+  const ids = new Set(x.campaigns.map((c) => c.id));
+  const linked = async (from: string, to: string) =>
+    (await deps.metrics.campaignSpend(from)).filter((r) => r.dealId === deal.id && ids.has(r.campaignId) && r.date >= from && r.date <= to).reduce((s, r) => s + r.spend, 0);
+  const total = async (from: string, to: string) =>
+    (await deps.metrics.campaignSpend(from)).filter((r) => r.dealId === deal.id && r.date >= from && r.date <= to).reduce((s, r) => s + r.spend, 0);
+  const before = addDays(today, -1);
+  const known = await linked(x.start, before);
+  const share = (await total(x.start, before)) > 0 ? known / (await total(x.start, before)) : 0;
+  if (share <= 0) return jsonResponse({ error: "The Extra's campaigns have no spend yet, so the scenario can't be set up." }, 409);
+  if (known > target) return jsonResponse({ error: "This Extra has already spent too much to end $300 under." }, 409);
   await deps.testClock.set(addDays(x.end, 1));
-  const { run } = await runDailyLoad(deps, { userId: user.id, wholeMonth: true, fakeVariant: `only:facebook:days:${seed.windsor!.accountId}=${today}..${x.end}:${rest}` });
+  let rest = (target - known) / share;
+  let run: Awaited<ReturnType<typeof load>>["run"] | null = null;
+  // The shares round to the cent each day, so a few passes may be needed to land on the cent.
+  for (let pass = 0; pass < 8; pass++) {
+    ({ run } = await load(rest));
+    const gap = Math.round((target - (await linked(x.start, x.end))) * 100) / 100;
+    if (gap === 0) break;
+    rest += Math.abs(gap) >= 0.05 ? gap / share : Math.sign(gap) * 0.01;
+  }
   return jsonResponse({ today: addDays(x.end, 1), run }, 201);
 });
 

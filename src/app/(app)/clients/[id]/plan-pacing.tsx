@@ -180,7 +180,7 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
                   <>
                     {parts && p ? (
                       <PlanParts
-                        normal={{ amount: parts.normalBudget, planned: p.normalExpected, dates: parts.spread }}
+                        normal={{ amount: parts.normalBudget, planned: p.normalExpected, dates: parts.spread, spent: p.normalSpent }}
                         extras={parts.extras.map((x) => { const e = p.extras.find((y) => y.id === x.id); return { ...x, plannedToDate: e?.plannedToDate ?? 0, own: e?.own }; })}
                         total={{ spent: p.spent, budget: p.budget, expected: p.expected }}
                         status={cp!.tone === "brand" ? "neutral" : cp!.tone}
@@ -287,7 +287,7 @@ export async function PlanPacing({ deps, client, deals, linked, pacing, changes,
                   name: x.name,
                   points: o?.points,
                   pace,
-                  detail: `Extra: ${x.name}, +${moneyWhole(x.amount)}, ${extraDates(x.start, x.end)}${x.ended ? `, ended with ${moneyCents(x.unspent ?? 0)} unspent` : ""}.${now} ${x.reason}`,
+                  detail: `Extra: ${x.name}, +${moneyWhole(x.amount)}, ${extraDates(x.start, x.end)}${x.campaigns.length ? ` on ${x.campaigns.map((c) => c.name).join(", ")}` : ""}${x.ended ? `, ended with ${moneyCents(x.unspent ?? 0)} unspent` : ""}.${now}${o && !o.exact && !o.upcoming ? " (Estimated: no campaigns linked.)" : ""} ${x.reason}`,
                 };
               });
               return (

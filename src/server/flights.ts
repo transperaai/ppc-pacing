@@ -15,7 +15,7 @@ import { loadToday } from "./windsor/daily-load";
 // - Add an Extra / Edit Extras (Flight planner): name, amount, dates, reason, "client approved"
 //   and the amount retyped. Extras live in the app only; HubSpot keeps the normal budget.
 // - After each morning load: an Extra whose dates the figures have passed has ended. What it
-//   spent (combined) and what was left are stored and its one line goes to the change log
+//   spent (its linked campaigns' spend on its dates) and what was left are stored and its one line goes to the change log
 //   ("Extra 'Boxing Day push' ended, $300.00 underspent"), and the 9:00 summary lists it once.
 // - On the 1st: a "Budget missing" alert for each channel that spent last month and has no
 //   budget now. Last month's Extras end with it; the normal budget carries over.
@@ -32,6 +32,7 @@ const saveBody = z
     end: date,
     reason: z.string().max(500),
     clientApproved: z.boolean(),
+    campaigns: z.array(z.object({ id: z.string().min(1).max(200), name: z.string().max(300) }).strict()).max(200),
     /** The amount typed again, as a check (paste is blocked in the form). */
     retype: z.string().max(30),
     remove: z.boolean(),
@@ -54,6 +55,13 @@ export const saveExtra = guarded("flights.write", async (req, { user, deps }) =>
   const current = x.id ? (await deps.extras.list("0000-01-01")).find((e) => e.id === x.id && e.dealId === deal.id) : null;
   if (x.id && !current) return jsonResponse({ error: "That Extra has been removed or isn't on this channel." }, 404);
   if (current?.endedAt) return jsonResponse({ error: "This Extra has ended, so it's read-only." }, 409);
+  // The campaigns must be this channel's (seen in its spend this month or last).
+  if (!x.remove && x.campaigns.length) {
+    const known = new Map((await deps.metrics.campaignSpend(`${addDays(monthOf(today).start, -1).slice(0, 8)}01`)).filter((r) => r.dealId === deal.id).map((r) => [r.campaignId, r.campaignName]));
+    const stray = x.campaigns.find((c) => !known.has(c.id));
+    if (stray) return jsonResponse({ error: `"${stray.name || stray.id}" isn't one of this channel's campaigns.` }, 400);
+    x.campaigns = x.campaigns.map((c) => ({ id: c.id, name: known.get(c.id) ?? c.name }));
+  }
   const problem = extraProblem(x, { today, existing: current ? { amount: current.amount, start: current.start, end: current.end } : null });
   if (problem) return jsonResponse({ error: problem }, 400);
   const entry = await deps.extras.save({
@@ -65,6 +73,7 @@ export const saveExtra = guarded("flights.write", async (req, { user, deps }) =>
     end: x.end,
     reason: x.reason.trim(),
     clientApproved: x.clientApproved,
+    campaigns: x.remove ? [] : x.campaigns,
     remove: x.remove,
     actor: { id: user.id, name: user.name ?? user.email },
     subject: `${client.name} · ${CHANNEL_LABELS[deal.channel]}`,

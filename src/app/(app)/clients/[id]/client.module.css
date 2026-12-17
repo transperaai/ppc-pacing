@@ -137,3 +137,6 @@
 .partEnded > :nth-child(2) { opacity: 0.45; }
 .partEnded strong { color: var(--ink-muted); }
 .flightNote { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* Flight planner: the campaigns that run a flight (Austin, 17 Dec), two columns where there's room. */
+.fpCampaigns { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-2) var(--space-4); }

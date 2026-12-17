@@ -169,6 +169,18 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       : null;
   // Ticket #16: the Flight planner's channels, this month's Extras on each, and what the engine made of them.
   const month = monthOf(world.today);
+  // A flight is tied to the campaigns that run it (Austin, 17 Dec): each channel's campaigns this month, with their spend by day for the preview.
+  const campaignRows = await deps.metrics.campaignSpend(month.start);
+  const campaignsOf = (dealId: string) => {
+    const byId = new Map<string, { id: string; name: string; spend: Record<string, number> }>();
+    for (const r of campaignRows) {
+      if (r.dealId !== dealId || r.date >= world.today) continue;
+      const c = byId.get(r.campaignId) ?? { id: r.campaignId, name: r.campaignName, spend: {} };
+      c.spend[r.date] = Math.round(((c.spend[r.date] ?? 0) + r.spend) * 100) / 100;
+      byId.set(r.campaignId, c);
+    }
+    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+  };
   const planner: PlannerChannel[] = (pacing?.channels ?? []).map(({ deal, pace }) => ({
     dealId: deal.id,
     label: CHANNEL_LABELS[deal.channel!],
@@ -180,9 +192,10 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       .map((x) => {
         const e = pace.pacing?.extras.find((p) => p.id === x.id);
         const ended = !!x.endedAt || !!e?.ended;
-        return { id: x.id, name: x.name, amount: x.amount, start: x.start, end: x.end, reason: x.reason, ended, spent: x.endedSpent ?? e?.spent ?? null, unspent: x.endedUnspent ?? e?.unspent ?? null };
+        return { id: x.id, name: x.name, amount: x.amount, start: x.start, end: x.end, reason: x.reason, campaigns: x.campaigns, ended, spent: x.endedSpent ?? e?.spent ?? null, unspent: x.endedUnspent ?? e?.unspent ?? null };
       }),
     input: pace.input ?? null,
+    campaigns: campaignsOf(deal.id),
   }));
   const plannerFirst = pacing?.channels.find((x) => x.deal.id === trend)?.deal.id ?? (pacing?.overall.worst ? pacing.channels.find((x) => x.deal.channel === pacing.overall.worst!.channel)?.deal.id : undefined);
 
