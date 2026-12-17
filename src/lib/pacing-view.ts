@@ -1,6 +1,6 @@
 import type { Status } from "@/components/ui";
 import type { Channel } from "./clients";
-import { formatVariance, monthInput, monthOf, pace, PACE_LABELS, statusFor, tabOf, worse, type Pacing, type PacingInput, type PaceStatus, type PaceTab, type Thresholds } from "./pacing";
+import { formatVariance, monthInput, monthOf, pace, PACE_LABELS, statusFor, tabOf, worse, type ExtraLine, type Pacing, type PacingInput, type PaceStatus, type PaceTab, type Thresholds } from "./pacing";
 import { engineLines, type StoredLine } from "./budget-edit";
 import type { FeedLabel } from "./windsor-load";
 
@@ -24,9 +24,10 @@ export const CHANNEL_SHORT: Record<Channel, string> = {
  * - paced: a status from the engine.
  * - no_data: the feed is out of date, so the figures are old ("No data"). Counts as critical, as in the prototype.
  * - no_budget: spend with no budget in HubSpot. Counts as critical (an immediate alert in ticket #10).
+ * - budget_missing: no budget this month for a channel that spent last month (ticket #16, month rollover).
  * - not_paced: nothing to compare yet (waiting for data, budget but nothing to pace, currency to set up).
  */
-export type ChannelPaceKind = "paced" | "no_data" | "no_budget" | "not_paced";
+export type ChannelPaceKind = "paced" | "no_data" | "no_budget" | "budget_missing" | "not_paced";
 
 export type ChannelPace = {
   kind: ChannelPaceKind;
@@ -36,6 +37,8 @@ export type ChannelPace = {
   status: PaceStatus | null;
   label: string;
   tone: Status;
+  /** What the engine was given (without the Extras), so the Flight planner can preview a change (ticket #16). */
+  input?: Omit<PacingInput, "extras">;
 };
 
 const TONE: Record<PaceStatus, Status> = { critical_over: "critical", critical_under: "critical", over: "over", under: "under", on_track: "on-track" };
@@ -46,6 +49,10 @@ export function paceWords(p: Pick<Pacing, "status" | "variance" | "criticalBecau
   if (p.criticalBecause === "forecast") return `Critical · ${forecastShare(p)}`;
   return `${PACE_LABELS[p.status]} ${formatVariance(p.variance)}`;
 }
+
+/** "On track", "Under −12%": an Extra's own pace in words (Austin, 17 Dec). */
+export const ownWords = (o: Pick<Pacing["extras"][number]["own"], "status" | "variance" | "criticalBecause" | "forecast">, amount: number) =>
+  paceWords({ status: o.status, variance: o.variance, criticalBecause: o.criticalBecause, forecast: o.forecast, budget: amount });
 
 /** "forecast 116%": the month-end forecast as a share of budget. */
 const forecastShare = (p: Pick<Pacing, "forecast" | "budget">) => `forecast ${p.budget > 0 ? Math.round((p.forecast / p.budget) * 100) : 0}%`;
@@ -86,6 +93,12 @@ export type ChannelPaceInput = {
   /** Paused in HubSpot (deal stage Paused): figures shown, no status, no alerts (AC-18). */
   paused?: boolean;
   thresholds: Thresholds;
+  /** Extras on this channel (ticket #16). Only those inside this month count. */
+  extras?: ExtraLine[];
+  /** A day in the month to pace, when it isn't today's (ticket #16: closing last month's Extras). */
+  monthDay?: string;
+  /** What the channel spent last month, for "Budget missing" (ticket #16). */
+  spentLastMonth?: number;
 };
 
 export function channelPace(i: ChannelPaceInput): ChannelPace {
@@ -94,17 +107,20 @@ export function channelPace(i: ChannelPaceInput): ChannelPace {
     return { kind: "not_paced", pacing: null, status: null, label: i.feed.label === "Up to date" ? "Waiting for data" : i.feed.label, tone: i.feed.tone === "on-track" ? "neutral" : i.feed.tone };
   }
   const through = i.lastGoodDate < i.today ? i.lastGoodDate : null;
-  const shape = channelShape(i.today, i.budget, i.changes, i.lines);
-  const p = pace({ ...shape, spend: i.spend, through: through && through >= shape.periodStart ? through : null, thresholds: i.thresholds });
+  const shape = channelShape(i.monthDay ?? i.today, i.budget, i.changes, i.lines);
+  const m = monthOf(i.monthDay ?? i.today);
+  const extras = (i.extras ?? []).filter((x) => x.start <= m.end && x.end >= m.start).map((x) => ({ ...x, start: x.start < m.start ? m.start : x.start, end: x.end > m.end ? m.end : x.end }));
+  const input = { ...shape, spend: i.spend, through: through && through >= shape.periodStart ? through : null, thresholds: i.thresholds };
+  const p = pace({ ...input, extras });
   if (i.paused) return { kind: "not_paced", pacing: p, status: null, label: "Paused", tone: "under" };
-  if (!i.budget) {
-    return p.spent > 0
-      ? { kind: "no_budget", pacing: p, status: "critical_over", label: "Spend, no budget", tone: "critical" }
-      : { kind: "not_paced", pacing: p, status: null, label: "No budget", tone: "neutral" };
+  if (!(p.normalBudget > 0)) {
+    if (p.spent > 0) return { kind: "no_budget", pacing: p, status: "critical_over", label: "Spend, no budget", tone: "critical" };
+    if ((i.spentLastMonth ?? 0) > 0) return { kind: "budget_missing", pacing: p, status: null, label: "Budget missing", tone: "over" };
+    return { kind: "not_paced", pacing: p, status: null, label: "No budget", tone: "neutral" };
   }
   // Still sorted with the critical ones (prototype), but amber until it has lasted a day (alert colours, 17 Dec).
   if (i.feed.outOfDate) return { kind: "no_data", pacing: p, status: "critical_over", label: "No data", tone: i.feed.escalated ? "critical" : "over" };
-  return { kind: "paced", pacing: p, status: p.status, label: paceWords(p), tone: TONE[p.status] };
+  return { kind: "paced", pacing: p, status: p.status, label: paceWords(p), tone: TONE[p.status], input };
 }
 
 export type ClientPace = {

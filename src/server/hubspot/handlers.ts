@@ -257,3 +257,12 @@ export const portalAction = guarded("jobs.runTest", async (req, { user, deps }) 
   const run = await syncChanged(deps, affected(done.events), { actorId: user.id });
   return jsonResponse({ webhook: "sent", run }, 201);
 });
+
+/** Test mode only: set a deal's Client Channel Budget in the test portal and sync it, as if changed in HubSpot (ticket #16's month rollover). */
+export async function setTestDealBudget(deps: Deps, hubspotDealId: string, budget: number | null, actorId: string): Promise<string | null> {
+  const done = change(await deps.testPortal.list(), { action: "update_deal", dealId: hubspotDealId, webhook: "send", budget });
+  if (typeof done === "string") return done;
+  await deps.testPortal.save(done.save);
+  await syncChanged(deps, affected(done.events), { actorId });
+  return null;
+}

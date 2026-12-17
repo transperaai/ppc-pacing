@@ -54,7 +54,9 @@ export type FakeWindsorVariant =
    * moved, not added: 1–14 Dec still totals the seeded figure); "kpi:<account>:ctr=0.75" makes the
    * click-through rate 0.75 of normal.
    */
-  | `kpi:${string}:${string}`;
+  | `kpi:${string}:${string}`
+  /** Ticket #16's time travel: one account's spend over some days after 14 Dec set to a total ("days:<account>=2026-12-15..2026-12-19:1800"). */
+  | `days:${string}=${string}..${string}:${number}`;
 
 type Account = {
   connector: string;
@@ -154,6 +156,39 @@ function kpiShape(variant: string, accountId: string): { shape: KpiShape; fixedD
     conv.set(d, kv.conv - midConv * 6);
   }
   return { shape: { conv }, fixedDays };
+}
+
+/** The last day test mode's time travel can reach (ticket #16): figures exist to here. */
+export const FAKE_SPEND_UNTIL = "2027-01-31";
+
+/**
+ * After 14 Dec (only reached by ticket #16's time travel): each day near the account's 1–14 Dec
+ * average, with its own fixed pattern. `override` sets a run of days to an exact total.
+ */
+function laterSpend(a: Account, override?: { from: string; to: string; total: number }): Map<string, number> {
+  const out = new Map<string, number>();
+  const avg = cents(a.spendToDate) / 14;
+  const rand = rng(hash(`${a.accountId}:later`));
+  for (const d of days(addDays(SEED_SPEND_TO, 1), FAKE_SPEND_UNTIL)) out.set(d, Math.round(avg * (0.85 + rand() * 0.3)));
+  if (override) {
+    const run = days(override.from, override.to);
+    const w = run.map((d) => out.get(d) ?? avg);
+    const sum = w.reduce((s, x) => s + x, 0) || 1;
+    let used = 0;
+    run.forEach((d, i) => {
+      const v = i === run.length - 1 ? cents(override.total) - used : Math.round((cents(override.total) * w[i]) / sum);
+      used += v;
+      out.set(d, v);
+    });
+  }
+  return out;
+}
+
+/** One account's spend on one day, in dollars, as test mode's Windsor reports it (normal figures). */
+export function fakeDaySpend(accountId: string, date: string): number {
+  const a = ACCOUNTS.find((x) => x.accountId === accountId);
+  if (!a) return 0;
+  return ((date <= SEED_SPEND_TO ? dailySpend(a) : laterSpend(a)).get(date) ?? 0) / 100;
 }
 
 /** Daily spend in cents for 1–14 Dec, summing exactly to the seeded total. */
@@ -477,8 +512,8 @@ function named(connector: string, f: Facts): ConnectorRow {
   return out;
 }
 
-function rowsFor(connector: string, a: Account, from: string, to: string, level: Level = "campaign", shape?: KpiShape): ConnectorRow[] {
-  const spend = new Map([...earlierSpend(a), ...dailySpend(a)]);
+function rowsFor(connector: string, a: Account, from: string, to: string, level: Level = "campaign", shape?: KpiShape, override?: { from: string; to: string; total: number }): ConnectorRow[] {
+  const spend = new Map([...earlierSpend(a), ...dailySpend(a), ...(to > SEED_SPEND_TO ? laterSpend(a, override) : [])]);
   const rangeDays = days(from, to).length;
   const nodes = tree(connector, a);
   const topNames = nodes.map((n) => n.name);
@@ -612,6 +647,7 @@ export function fakeWindsorResponse(
   const missing = variant.startsWith("missing:") ? variant.slice("missing:".length) : null;
   const to = variant === "stale" ? addDays(q.dateTo, -2) : q.dateTo;
   const set = variant.startsWith("spend:") ? variant.slice("spend:".length).split("=") : null;
+  const dm = variant.startsWith("days:") ? /^days:(.+)=(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2}):([\d.]+)$/.exec(variant) : null;
   const rows = [...known, ...unknown]
     .map((a) => (set && a.accountId === set[0] ? { ...a, spendToDate: Number(set[1]) } : a))
     .filter((a) => a.accountId !== missing)
@@ -619,7 +655,7 @@ export function fakeWindsorResponse(
       if (to < q.dateFrom) return [];
       const k = variant.startsWith("kpi:") ? kpiShape(variant, a.accountId) : null;
       const acc = k?.fixedDays ? { ...a, fixedDays: { ...(a.fixedDays ?? {}), ...k.fixedDays } } : a;
-      return rowsFor(connector, acc, q.dateFrom, to, level, k?.shape);
+      return rowsFor(connector, acc, q.dateFrom, to, level, k?.shape, dm && dm[1] === a.accountId ? { from: dm[2], to: dm[3], total: Number(dm[4]) } : undefined);
     });
   return { data: pick(rows, fields) };
 }
