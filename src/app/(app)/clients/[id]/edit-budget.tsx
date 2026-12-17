@@ -223,6 +223,7 @@ export function EditBudget(p: EditBudgetProps) {
       <div className={styles.form}>
         <div className={styles.field}>
           <span className={styles.label} id="eb-mode">What&apos;s changing?</span>
+          <div className={styles.fit}>
           <Segmented
             label="What's changing"
             items={[
@@ -230,6 +231,7 @@ export function EditBudget(p: EditBudgetProps) {
               { label: "One channel", current: mode === "channel", onSelect: () => reset("channel") },
             ]}
           />
+          </div>
         </div>
 
         {heldHere.map((d) => (
@@ -317,6 +319,7 @@ export function EditBudget(p: EditBudgetProps) {
           </>
         ) : (
           <section className={styles.pane}>
+            <div className={styles.fit}>
             <Segmented
               label="Channel"
               items={p.deals.map((d) => ({
@@ -325,6 +328,7 @@ export function EditBudget(p: EditBudgetProps) {
                 onSelect: () => reset("channel", d.id),
               }))}
             />
+            </div>
             {deal && (
               <>
                 <div className={styles.paneHead}>

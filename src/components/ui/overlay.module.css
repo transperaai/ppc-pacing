@@ -34,10 +34,7 @@
   .dialogLg > .dialogFoot { padding: var(--space-3) var(--space-4); }
   .dialogLg > .dialogClose { top: var(--space-3); right: var(--space-3); }
 }
-.dialogEyebrow { padding-top: var(--space-5); }
-.dialogLg > .dialogTitle:first-child { padding-top: var(--space-5); }
-.dialogLg > .dialogBody { flex: 1; min-height: 0; overflow: auto; margin-top: var(--space-4); padding: 0 var(--space-5) var(--space-5); }
-.dialogLg > .dialogFoot { margin-top: 0; padding: var(--space-4) var(--space-5); border-top: 1px solid var(--border); background: var(--surface-raised); }
+.dialogEyebrow { font: 600 11px/16px var(--font-sans); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-muted); margin-bottom: var(--space-1); }
 .dialogEyebrow { font: 600 11px/16px var(--font-sans); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-muted); margin-bottom: var(--space-1); }
 .dialogFootSplit { align-items: center; }
 .dialogFootStart { margin-right: auto; font: var(--text-small); color: var(--ink-muted); }
