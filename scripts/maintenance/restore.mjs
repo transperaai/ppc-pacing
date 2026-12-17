@@ -10,7 +10,27 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { arg, compareCounts, config, dollar, ident, recordCheck, sql } from "./lib.mjs";
 
-const BATCH = 300;
+/** Rows per insert, kept under the Management API's request size limit. */
+const MAX_BATCH_BYTES = 1_000_000;
+
+/** Split rows into batches whose JSON stays under MAX_BATCH_BYTES. */
+function batches(rows) {
+  const out = [];
+  let cur = [];
+  let size = 2;
+  for (const r of rows) {
+    const n = JSON.stringify(r).length + 1;
+    if (cur.length && size + n > MAX_BATCH_BYTES) {
+      out.push(cur);
+      cur = [];
+      size = 2;
+    }
+    cur.push(r);
+    size += n;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
 
 const cfg = config();
 const file = arg("file");
@@ -23,15 +43,20 @@ const s = ident(schema);
 
 await sql(cfg, `drop schema if exists ${s} cascade; create schema ${s};`, project);
 const actual = {};
+try {
 for (const [t, rows] of Object.entries(backup.tables)) {
   // Same columns and defaults as the live table; no foreign keys, so tables restore in any order.
   await sql(cfg, `create table ${s}.${ident(t)} (like public.${ident(t)} including defaults)`, project);
-  for (let i = 0; i < rows.length; i += BATCH) {
-    const batch = JSON.stringify(rows.slice(i, i + BATCH));
-    await sql(cfg, `insert into ${s}.${ident(t)} select * from json_populate_recordset(null::${s}.${ident(t)}, ${dollar(batch)}::json)`, project);
+  for (const batch of batches(rows)) {
+    await sql(cfg, `insert into ${s}.${ident(t)} select * from json_populate_recordset(null::${s}.${ident(t)}, ${dollar(JSON.stringify(batch))}::json)`, project);
   }
   const [c] = await sql(cfg, `select count(*)::int as n from ${s}.${ident(t)}`, project);
+  console.log(`restored ${t}: ${c.n}`);
   actual[t] = c.n;
+}
+} catch (e) {
+  if (!arg("keep")) await sql(cfg, `drop schema if exists ${s} cascade`, project);
+  throw e;
 }
 const result = compareCounts(backup.counts, actual);
 for (const l of result.lines) console.log(`${l.match ? "ok  " : "DIFF"} ${l.table}: backup ${l.backup}, restored ${l.restored}`);
