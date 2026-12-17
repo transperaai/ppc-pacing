@@ -180,6 +180,7 @@ export function EditBudget(p: EditBudgetProps) {
       </label>
       <MoneyInput
         id="eb-retype"
+        className={styles.wide}
         noPaste
         value={retype}
         invalid={!!err("retype")}
@@ -221,17 +222,34 @@ export function EditBudget(p: EditBudgetProps) {
       }
     >
       <div className={styles.form}>
-        <div className={styles.field}>
-          <span className={styles.label} id="eb-mode">What&apos;s changing?</span>
-          <div className={styles.fit}>
-          <Segmented
-            label="What's changing"
-            items={[
-              { label: "Whole client budget", current: mode === "client", onSelect: () => reset("client") },
-              { label: "One channel", current: mode === "channel", onSelect: () => reset("channel") },
-            ]}
-          />
+        <div className={styles.top}>
+          <div className={styles.field}>
+            <span className={styles.label} id="eb-mode">What&apos;s changing?</span>
+            <div className={styles.fit}>
+              <Segmented
+                label="What's changing"
+                items={[
+                  { label: "Whole client budget", current: mode === "client", onSelect: () => reset("client") },
+                  { label: "One channel", current: mode === "channel", onSelect: () => reset("channel") },
+                ]}
+              />
+            </div>
           </div>
+          {mode === "channel" && (
+            <div className={styles.field}>
+              <span className={styles.label}>Channel</span>
+              <div className={styles.fit}>
+                <Segmented
+                  label="Channel"
+                  items={p.deals.map((d) => ({
+                    label: <span className={styles.chTab}><ChannelIcon channel={d.channel} size={16} />{d.label}</span>,
+                    current: one === d.id,
+                    onSelect: () => reset("channel", d.id),
+                  }))}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {heldHere.map((d) => (
@@ -241,9 +259,11 @@ export function EditBudget(p: EditBudgetProps) {
           </Notice>
         ))}
 
+        <div className={styles.columns}>
+        <div className={styles.change}>
         {mode === "client" ? (
           <>
-            <section className={styles.pane}>
+            <section className={styles.section}>
               <div className={styles.row}>
                 <label htmlFor="eb-total" className={styles.rowLabel}>
                   <span className={styles.rowName}>Monthly budget</span>
@@ -252,10 +272,9 @@ export function EditBudget(p: EditBudgetProps) {
                 <MoneyInput id="eb-total" ref={firstField} value={totalText} disabled={blocked} invalid={!!err("total")} onChange={(e) => onTotal(e.target.value)} onBlur={() => setTouched((t) => ({ ...t, total: true }))} />
               </div>
               {err("total") && <FieldError>{err("total")}</FieldError>}
-              {!blocked && retypeBox}
             </section>
 
-            <section className={styles.pane}>
+            <section className={styles.section}>
               <div className={styles.paneHead}>
                 <h3>Channels</h3>
                 {Math.abs(cents((parseAmount(totalText) ?? 0) - ctx.deals.reduce((s, d) => s + (parseAmount(chText[d.id] ?? "") ?? 0), 0))) < 0.5 ? (
@@ -294,7 +313,7 @@ export function EditBudget(p: EditBudgetProps) {
               {err("left") && <FieldError>{err("left")}</FieldError>}
             </section>
 
-            <div className={styles.field}>
+            <div className={`${styles.field} ${styles.section}`}>
               <span className={styles.label}>Starts</span>
               <div className={styles.when}>
                 <Segmented
@@ -311,24 +330,14 @@ export function EditBudget(p: EditBudgetProps) {
                 )}
               </div>
               <p className={styles.hint}>
-                Spend so far is kept. The change is spread over the rest of the month from this date, including across a channel&apos;s dated lines.
+                Spend so far is kept; the change is spread over the rest of the month from this day.
                 {starts === "custom" && startDay > ctx.today && ` It waits on Budget changes and is ${p.writeBackOff ? "saved" : "written to HubSpot"} on ${dayLong(startDay)}.`}
               </p>
               {err("startsOn", true) && <FieldError>{err("startsOn", true)}</FieldError>}
             </div>
           </>
         ) : (
-          <section className={styles.pane}>
-            <div className={styles.fit}>
-            <Segmented
-              label="Channel"
-              items={p.deals.map((d) => ({
-                label: <span className={styles.chTab}><ChannelIcon channel={d.channel} size={16} />{d.label}</span>,
-                current: one === d.id,
-                onSelect: () => reset("channel", d.id),
-              }))}
-            />
-            </div>
+          <section className={styles.section}>
             {deal && (
               <>
                 <div className={styles.paneHead}>
@@ -343,7 +352,14 @@ export function EditBudget(p: EditBudgetProps) {
                       <div key={`${l.start}-${l.end}`} className={styles.lineWrap}>
                         <div className={past ? `${styles.line} ${styles.linePast}` : styles.line}>
                           <div className={styles.lineDates}>
-                            <strong>{l.start === ctx.monthStart && l.end === ctx.monthEnd ? `All of ${p.monthLabel}` : range(l)}</strong>
+                            <span className={styles.lineTitle}>
+                              <strong>{l.start === ctx.monthStart && l.end === ctx.monthEnd ? `All of ${p.monthLabel}` : range(l)}</strong>
+                              {i > 0 && l.start >= ctx.today && !blocked && (
+                                <Button variant="ghost" size="sm" className={styles.remove} aria-label={`Remove the line from ${range(l)}`} title="Remove this date. Its days join the line before." onClick={() => applyLines(mergeLine(currentLines(), i, ctx.today))}>
+                                  <X size={14} />
+                                </Button>
+                              )}
+                            </span>
                             <span className={styles.hint}>
                               {past ? `Ended. Planned ${money(l.plannedBefore)}` : l.start < ctx.today ? `${money(l.plannedBefore)} planned before today` : `Starts ${dayLong(l.start)}`}
                             </span>
@@ -355,13 +371,6 @@ export function EditBudget(p: EditBudgetProps) {
                             aria-label={`Budget for ${range(l)}`}
                             onChange={(ev) => setLine(i, ev.target.value)}
                           />
-                          {i > 0 && l.start >= ctx.today && !blocked ? (
-                            <Button variant="ghost" size="sm" aria-label={`Remove the line from ${range(l)}`} title="Remove this date. Its days join the line before." onClick={() => applyLines(mergeLine(currentLines(), i, ctx.today))}>
-                              <X size={16} />
-                            </Button>
-                          ) : (
-                            <span className={styles.lineGap} />
-                          )}
                         </div>
                         {e && <FieldError>{e}</FieldError>}
                       </div>
@@ -383,7 +392,6 @@ export function EditBudget(p: EditBudgetProps) {
                       <Button size="sm" icon={<Plus size={14} />} disabled={!daysToSplit.length} onClick={() => setSplitOpen(true)}>Change from a date</Button>
                     </div>
                   ))}
-                {!blocked && retypeBox}
                 <p className={styles.effect}>
                   {sameMoney(newTotal, ctx.total) ? (
                     <span className={styles.hint}>Monthly budget stays {money(ctx.total ?? 0)}. Other channels stay the same.</span>
@@ -391,16 +399,19 @@ export function EditBudget(p: EditBudgetProps) {
                     <>Monthly budget goes from {money(ctx.total ?? 0)} to <strong>{money(newTotal)}</strong>. <span className={styles.hint}>Other channels stay the same.</span></>
                   )}
                 </p>
-                <p className={styles.hint}>Days before today keep their plan. Spend so far is kept. HubSpot holds the month&apos;s total.</p>
+                <p className={styles.hint}>Days before today keep their plan and spend so far is kept.</p>
               </>
             )}
           </section>
         )}
 
-        <section className={styles.pane}>
+        </div>
+
+        <div className={styles.confirm}>
+          {!blocked && retypeBox}
           <Field label={<>Why? <span className={styles.hint}>(required)</span></>} error={err("reason")}>
             {(id, d) => (
-              <Textarea id={id} aria-describedby={d} rows={2} value={reason} disabled={blocked} aria-invalid={!!err("reason") || undefined} onChange={(e) => setReason(e.target.value)} onBlur={() => setTouched((t) => ({ ...t, reason: true }))} placeholder="e.g. Client increased December spend on 10 Dec" />
+              <Textarea id={id} aria-describedby={d} rows={3} value={reason} disabled={blocked} aria-invalid={!!err("reason") || undefined} onChange={(e) => setReason(e.target.value)} onBlur={() => setTouched((t) => ({ ...t, reason: true }))} placeholder="e.g. Client increased December spend on 10 Dec" />
             )}
           </Field>
           {plan.needsApproval && !blocked && (
@@ -411,7 +422,8 @@ export function EditBudget(p: EditBudgetProps) {
             </div>
           )}
           {p.writeBackOff && <p className={styles.hint}>HubSpot write-back is off: this saves in the app only and is not written to HubSpot.</p>}
-        </section>
+        </div>
+        </div>
 
         {problem && <Notice tone="critical" role="alert">{problem}</Notice>}
       </div>
