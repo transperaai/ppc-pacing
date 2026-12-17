@@ -5,7 +5,7 @@ import { SEED } from "@/lib/test-mode/seed";
 import { coveredDays, isSummaryDay, summaryMessages } from "@/lib/slack-summary";
 import { parseTime, formatTime, SLACK_KEYS } from "@/lib/settings/catalogue";
 import { markAlertKnown } from "@/server/alert-actions";
-import { buildSummary, cronSlackSummary, melbourneMinutes, postDailySummary } from "@/server/slack-summary";
+import { buildSummary, cronSlackSummary, melbourneMinutes, postDailySummary, postSummaryNow } from "@/server/slack-summary";
 import { loadSeed, tryOutbound } from "@/server/test-mode/handlers";
 import { timeTravel } from "@/server/test-mode/flights";
 import { pacingWorld } from "@/server/pacing";
@@ -32,7 +32,13 @@ async function world() {
 type World = Awaited<ReturnType<typeof world>>["deps"];
 
 const slackTexts = async (deps: World) =>
-  (await deps.outboundLog.list({ service: "slack", limit: 500 })).reverse().map((c) => c.requestBody as { channel: string; text: string; thread_ts?: string });
+  (await deps.outboundLog.list({ service: "router", limit: 500 }))
+    .filter((c) => c.url.endsWith("/v1/messages"))
+    .reverse()
+    .map((c) => {
+      const b = c.requestBody as { text: string; threadTs?: string; test: boolean };
+      return { channel: (c.responseBody as { channel: string }).channel, text: b.text, thread_ts: b.threadTs, test: b.test };
+    });
 
 const setSetting = (deps: World, key: string, value: unknown) =>
   deps.settingsStore.save({ key, target: { scope: "global" }, value: value as never, actor: { id: "x", name: "Joe" }, reason: "test", subject: key, scopeLabel: "Everyone", clientId: null });
@@ -41,7 +47,9 @@ describe("Story 1 · a 9:00 summary and my own thread with only my clients", () 
   it("scenario 1: one summary with clients needing attention, counts by status, budget changes, Extras ended, unmapped accounts and mismatches", async () => {
     const { deps, joe } = await world();
     const out = await postDailySummary(deps, { actorId: joe.id });
-    expect(out).toMatchObject({ posted: true, day: "2026-12-15", channel: "#ppc-pacing" });
+    expect(out).toMatchObject({ posted: true, day: "2026-12-15", channel: "#ppc-pacing-test" });
+    // Through the alert router, which holds the Slack token and picks the test channel.
+    expect((await slackTexts(deps)).every((p) => p.test && p.channel === "#ppc-pacing-test")).toBe(true);
     const posts = await slackTexts(deps);
     const mains = posts.filter((p) => !p.thread_ts);
     expect(mains).toHaveLength(1);
@@ -177,5 +185,15 @@ describe("the plain rules", () => {
     });
     expect(m.threads[0].text).toBe("<@U0123ABC> · your clients: nothing needs attention · $0 spent on Mon\nOn track: Calm Co");
     expect(m.main).toContain("*0 clients need attention*");
+  });
+  it("Post today's summary now posts once a day, through the router, then says it already went out", async () => {
+    const { deps } = await world();
+    const first = await postSummaryNow(post("/api/slack/summary"), deps);
+    expect(first.status).toBe(201);
+    expect((await first.json()).message).toMatch(/^The summary for Tue 15 Dec posted to #ppc-pacing-test, with \d+ AM threads?\.$/);
+    const again = await postSummaryNow(post("/api/slack/summary"), deps);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ posted: false, why: "already_posted" });
+    expect((await slackTexts(deps)).filter((p) => !p.thread_ts)).toHaveLength(1);
   });
 });

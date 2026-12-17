@@ -29,7 +29,6 @@ export const env = {
   /** The app's own address, for links in Slack. Vercel sets VERCEL_URL on every deployment. */
   appUrl: () => process.env.APP_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000"),
   /** Ticket #12: the Slack channel the 9:00 summary and AM threads go to (live). */
-  slackPacingChannel: () => process.env.SLACK_PACING_CHANNEL || "#ppc-pacing",
   /** Vercel Cron sends this as a bearer token with its scheduled calls (the 15-minute HubSpot check, the 6:00 Windsor load). */
   cronSecret: () => process.env.CRON_SECRET || undefined,
   /**

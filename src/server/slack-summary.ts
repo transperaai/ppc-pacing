@@ -12,10 +12,11 @@ import { resolveSetting } from "@/lib/settings/resolve";
 import { coveredDays, dayLabel, isSummaryDay, money, summaryMessages, type SummaryAlert, type SummaryClient, type SummaryInput } from "@/lib/slack-summary";
 import { scanWindow } from "@/lib/winners";
 import { addDays } from "@/lib/windsor-load";
-import { slack } from "./connectors";
+import { router } from "./connectors";
+import { ROUTER_CHANNEL, ROUTER_TEST_CHANNEL } from "./outbound/fakes";
 import type { Alert, Deps } from "./deps";
 import { summaryFlights } from "./flights";
-import { jsonResponse } from "./guard";
+import { guarded, jsonResponse } from "./guard";
 import { pacingWorld } from "./pacing";
 import { loadToday } from "./windsor/daily-load";
 import { mentionTarget } from "./windsor/no-data-alert";
@@ -26,9 +27,13 @@ import { winnersForThread, winnersScan } from "./winners";
 // Slack and the view its link opens always agree. Immediate alerts are posted by the
 // alerts engine straight after the morning load (src/server/alerts.ts), weekends included.
 
-/** Where the summary goes. Test mode: the test channel (System health shows it as the Slack test log). */
-export const SLACK_TEST_CHANNEL = "#ppc-pacing";
-export const pacingChannel = async (deps: Deps) => ((await deps.testMode()) ? SLACK_TEST_CHANNEL : env.slackPacingChannel());
+/**
+ * Where the summary goes. It is posted through Aperitif's alert router (POST /v1/messages), which
+ * holds the Slack token and picks the channel from its registry: #ppc-pacing live, #ppc-pacing-test
+ * in test mode (where the fake router answers and System health shows it as the Slack test log).
+ */
+export const SLACK_TEST_CHANNEL = ROUTER_TEST_CHANNEL;
+export const pacingChannel = async (deps: Deps) => ((await deps.testMode()) ? ROUTER_TEST_CHANNEL : ROUTER_CHANNEL);
 
 export type Summary = {
   main: string;
@@ -175,13 +180,19 @@ export async function postDailySummary(deps: Deps, o: { day?: string; actorId: s
     return { posted: false, day, why: "already_posted", message: `The summary for ${dayLabel(day)} has already been posted, so it wasn't posted again.` };
   }
   try {
+    const test = await deps.testMode();
+    if (!test && !env.alertRouterConfigured()) throw new Error("the alert router isn't set up (ALERT_ROUTER_URL and ALERT_ROUTER_SECRET)");
     const s = await buildSummary(deps, day);
-    const res = await slack.postMessage(deps.outbound, { channel, text: s.main, purpose: `9:00 summary for ${dayLabel(day)} to Slack` }, { actorId: o.actorId });
-    const body = res.body as { ok?: boolean; ts?: string; error?: string };
-    if (res.status >= 300 || body?.ok === false) throw new Error(`Slack said ${body?.error ?? res.status}`);
-    const ts = body.ts ?? null;
+    const send = async (text: string, purpose: string, threadTs?: string) => {
+      const res = await router.message(deps.outbound, { text, test, threadTs, purpose }, { actorId: o.actorId });
+      const body = res.body as { ok?: boolean; ts?: string; error?: string } | null;
+      if (res.status >= 300 || !body?.ok) throw new Error(`Slack said ${body?.error ?? res.status}`);
+      return body.ts ?? null;
+    };
+    const ts = await send(s.main, `9:00 summary for ${dayLabel(day)} to Slack`);
     for (const t of s.threads) {
-      await slack.postMessage(deps.outbound, { channel, text: t.text, threadTs: ts ?? undefined, purpose: `9:00 summary: ${t.am}'s thread` }, { actorId: o.actorId });
+      // A thread that fails is in the HTTP log; the summary itself is already out, so it isn't posted again.
+      await send(t.text, `9:00 summary: ${t.am}'s thread`, ts ?? undefined).catch((e) => deps.errors.report(e, { step: "9:00 summary thread", userId: o.actorId }));
     }
     const at = deps.now().toISOString();
     // Each "Removed in HubSpot" and "Extra ended" line is listed once.
@@ -212,3 +223,14 @@ export async function cronSlackSummary(req: Request, deps: Deps): Promise<Respon
   if (melbourneMinutes(now) < at) return jsonResponse({ posted: false, why: "not_yet" }, 200);
   return jsonResponse(await postDailySummary(deps, { actorId: null }), 200);
 }
+
+/**
+ * Post today's summary now (System health, live mode): for when the 9:00 run didn't post, or to
+ * check Slack after setup. The same day key guards it, so it never posts a day's summary twice,
+ * and the 9:00 run skips a day already posted this way.
+ */
+export const postSummaryNow = guarded("jobs.runTest", async (_req, { user, deps }) => {
+  const out = await postDailySummary(deps, { actorId: user.id });
+  if (out.posted) return jsonResponse({ ...out, message: `The summary for ${dayLabel(out.day)} posted to ${out.channel}, with ${out.threads} AM thread${out.threads === 1 ? "" : "s"}.` }, 201);
+  return out.why === "failed" ? jsonResponse({ ...out, error: out.message }, 502) : jsonResponse(out, 200);
+});

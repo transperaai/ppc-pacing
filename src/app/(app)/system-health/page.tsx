@@ -66,7 +66,7 @@ export default async function SystemHealthPage() {
     deps.runs.list(50),
     deps.outboundLog.list({ limit: 25, testMode }),
     deps.outboundLog.list({ service: "slack", limit: 20, testMode: true }),
-    deps.outboundLog.list({ service: "router", limit: 25, testMode }),
+    deps.outboundLog.list({ service: "router", limit: 40, testMode }),
     deps.clients.list(),
     deps.deals.list(),
   ]);
@@ -78,11 +78,21 @@ export default async function SystemHealthPage() {
   const visibleRuns = runs.filter((r) => r.isTest === testMode);
   // What reached "Slack" in test mode: direct posts, and the alert router's posts with the four lines it posted.
   // A summary's thread replies sit straight under it, in the order they were posted, as in Slack.
-  const direct = slackCalls.map((m) => {
-    const b = (m.requestBody ?? {}) as { channel?: string; text?: string; thread_ts?: string };
-    const ts = (m.responseBody as { ts?: string } | null)?.ts ?? null;
-    return { id: m.id, at: m.at, to: `to ${b.channel}${b.thread_ts ? " · reply in the summary's thread" : ""}`, text: b.text, ts, threadTs: b.thread_ts ?? null, reply: Boolean(b.thread_ts) };
-  });
+  // The 9:00 summary and its AM threads go through the router's /v1/messages; the router picks the channel.
+  const isMessage = (url: string) => url.endsWith("/v1/messages");
+  const direct = [
+    ...slackCalls.map((m) => {
+      const b = (m.requestBody ?? {}) as { channel?: string; text?: string; thread_ts?: string };
+      return { id: m.id, at: m.at, channel: b.channel, text: b.text, threadTs: b.thread_ts ?? null, ts: (m.responseBody as { ts?: string } | null)?.ts ?? null };
+    }),
+    ...routerCalls
+      .filter((m) => m.testMode && isMessage(m.url))
+      .map((m) => {
+        const b = (m.requestBody ?? {}) as { text?: string; threadTs?: string };
+        const r = (m.responseBody ?? {}) as { ts?: string; channel?: string };
+        return { id: m.id, at: m.at, channel: r.channel ? `${r.channel} through the alert router` : "the alert router", text: b.text, threadTs: b.threadTs ?? null, ts: r.ts ?? null };
+      }),
+  ].map((m) => ({ ...m, to: `to ${m.channel}${m.threadTs ? " · reply in the summary's thread" : ""}`, reply: Boolean(m.threadTs) }));
   const tops = [
     ...direct.filter((m) => !m.threadTs || !direct.some((p) => p.ts === m.threadTs)),
     ...routerCalls
@@ -92,7 +102,7 @@ export default async function SystemHealthPage() {
     .sort((a, b) => b.id - a.id)
     .slice(0, 12);
   const slackMessages = tops.flatMap((t) => [t, ...(t.ts ? direct.filter((r) => r.threadTs === t.ts).sort((a, b) => a.id - b.id) : [])]);
-  const lastRouterCall = routerCalls.find((c) => !c.url.endsWith("/close"));
+  const lastRouterCall = routerCalls.find((c) => !c.url.endsWith("/close") && !isMessage(c.url));
   const routerReady = env.alertRouterConfigured();
 
   return (
@@ -268,12 +278,18 @@ export default async function SystemHealthPage() {
         description={
           <>
             Every alert goes out through Aperitif&apos;s shared alert router on Cloudflare, so alerts still get out if this app is down. It posts each one to Slack once, in the
-            same four lines. Send the test alert twice: Slack shows one message.
+            same four lines. Send the test alert twice: Slack shows one message. The 9:00 summary and its AM threads go through it too; outside test mode, Post today&apos;s summary now posts it straight away if today&apos;s hasn&apos;t gone out yet.
           </>
         }
         actions={
           can(user.role, "jobs.runTest") ? (
-            <TestModeButtons actions={[{ label: "Send a test alert", url: "/api/alert-router/test", icon: <BellRing size={14} />, variant: "primary", done: "Test alert sent" }]} />
+            <TestModeButtons
+              actions={[
+                { label: "Send a test alert", url: "/api/alert-router/test", icon: <BellRing size={14} />, variant: "primary", done: "Test alert sent" },
+                // Live only: test mode has its own "Send the 9:00 summary" above. Posts once a day at most.
+                ...(testMode ? [] : [{ label: "Post today's summary now", url: "/api/slack/summary", icon: <Send size={14} />, done: "Summary posted" }]),
+              ]}
+            />
           ) : undefined
         }
       >

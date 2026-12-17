@@ -95,11 +95,11 @@ describe("scenario 2: nothing leaves the building", () => {
 
     expect(deps.network).toEqual([]);
     const calls = await deps.outboundLog.list();
-    expect(new Set(calls.map((c) => c.service))).toEqual(new Set(["hubspot", "slack", "windsor"]));
+    expect(new Set(calls.map((c) => c.service))).toEqual(new Set(["hubspot", "router", "windsor"]));
     expect(calls.every((c) => c.fake && c.testMode)).toBe(true);
 
     // Ticket #4: the summary is a main message plus one thread per AM; Aussie Buckets is in Shrishti's (ticket #12's wording).
-    const slackTexts = calls.filter((c) => c.service === "slack").map((c) => (c.requestBody as { text: string }).text);
+    const slackTexts = calls.filter((c) => c.service === "router").map((c) => (c.requestBody as { text: string }).text);
     expect(slackTexts.find((t) => t.startsWith("@Shrishti"))).toContain("Aussie Buckets");
     const save = calls.find((c) => c.service === "hubspot")!;
     expect(save.purpose).toBe("Budget save: Aussie Buckets - Google Ads to $6,000");
@@ -223,11 +223,11 @@ describe("replay (A8, used by /diagnose)", () => {
     expect(deps.network).toEqual([]);
   });
 
-  it("re-sends a logged Slack message to the test log", async () => {
+  it("re-sends a logged Slack message (sent through the alert router) to the test log", async () => {
     const { deps } = await on();
     await tryOutbound(post("/x", { action: "slack_summary" }), deps);
     const original = (await deps.outboundLog.list())[0];
     await replayCall(post("/x"), deps, { id: String(original.id) });
-    expect((await deps.outboundLog.list())[0]).toMatchObject({ service: "slack", replayOf: original.id, requestBody: original.requestBody });
+    expect((await deps.outboundLog.list())[0]).toMatchObject({ service: "router", replayOf: original.id, requestBody: original.requestBody });
   });
 });
