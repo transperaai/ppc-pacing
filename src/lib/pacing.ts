@@ -284,7 +284,9 @@ export function pace(input: PacingInput): Pacing {
     const ownSpent = ownThrough ? spentOwnTo(ownThrough) : 0;
     const expectedOwn = ownThrough ? planTo(ownThrough) : 0;
     const r = flightAware ? rate : 1;
-    const aheadOwn = (to: string) => r * own.filter((d) => ownThrough !== null && d > ownThrough && d <= to).reduce((s, d) => s + extraDay(x, d), 0);
+    // Days still to come at the channel's recent pace; the Extra gets what lands above the rest of the plan, as for spend so far.
+    const aheadOwn = (to: string) =>
+      own.filter((d) => ownThrough !== null && d > ownThrough && d <= to).reduce((s, d) => s + Math.max(0, r * (baseDay(d) + extrasDay(d)) - baseDay(d) - extrasDay(d, x)), 0);
     const ownForecast = upcoming ? cents(x.amount) : cents(Math.min(x.amount, ownSpent + aheadOwn(x.end)));
     const variance = expectedOwn > 0 ? (ownSpent - expectedOwn) / expectedOwn : null;
     const { status, because } = upcoming ? { status: "on_track" as const, because: null } : statusFor(variance, x.amount > 0 ? ownForecast / x.amount : null, t);

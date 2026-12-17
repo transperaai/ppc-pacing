@@ -123,7 +123,8 @@ export function TrendChart({ points, budget, today, status, markers = [], label,
               <title>{l.detail}</title>
               <rect x={x0} y={top0} width={w} height={h} className={cx(styles.band, l.ended && styles.bandEnded)} />
               <clipPath id={id}><rect x={x0} y={top0} width={w} height={h} /></clipPath>
-              <text x={x0 + 6} y={H - PAD.bottom - 8 - l.row * 16} className={cx(styles.bandText, l.ended && styles.bandTextEnded)} clipPath={`url(#${id})`}>{l.ended ? `${l.name} (ended)` : l.name}</text>
+              {/* With its own lines the Extra is named where its line ends, so the foot label would only repeat it. */}
+              {!l.points?.length && <text x={x0 + 6} y={H - PAD.bottom - 8 - l.row * 16} className={cx(styles.bandText, l.ended && styles.bandTextEnded)} clipPath={`url(#${id})`}>{l.ended ? `${l.name} (ended)` : l.name}</text>}
             </g>
           );
         })}
@@ -154,7 +155,7 @@ export function TrendChart({ points, budget, today, status, markers = [], label,
               <path d={path(o.map((p) => (p ? p.plan : null)))} className={styles.ownPlan} />
               <path d={path(o.map((p) => (p ? p.forecast : null)))} className={styles.ownForecast} />
               <path d={path(o.map((p) => (p ? p.spent : null)))} className={styles.ownSpent} />
-              {li >= 0 && end !== null && <text x={x(li) + 6} y={y(end) + 4} className={styles.ownLabel}>{l.name}</text>}
+              {li >= 0 && end !== null && <text x={x(li) + 6} y={y(end) + 4} className={styles.ownLabel}>{l.ended ? `${l.name} (ended)` : l.name}</text>}
             </g>
           );
         })}
