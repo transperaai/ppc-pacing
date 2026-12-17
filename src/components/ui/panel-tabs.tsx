@@ -42,7 +42,7 @@ export function PanelTabs({ label, tabs, panels, param = "tab", initial, initial
         ))}
       </nav>
       {tabs.map((t) => (
-        <div key={t.id} className={panelClassName} hidden={t.id !== active}>
+        <div key={t.id} className={panelClassName ? `${styles.panel} ${panelClassName}` : styles.panel} hidden={t.id !== active}>
           {panels[t.id]}
         </div>
       ))}
