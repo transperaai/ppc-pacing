@@ -1,14 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { PAUSED_MESSAGE, pausedDecision, type PausedState } from "@/lib/paused";
 
 // The HubSpot webhook and the scheduled check are called by HubSpot and Vercel, not a
 // person: they check HubSpot's signature or the schedule's secret themselves.
-const PUBLIC_PATHS = ["/sign-in", "/auth/", "/api/hubspot/webhook", "/api/cron/"];
+// /paused is the emergency cut-off's page: it tells anyone the app is paused (ticket #23).
+const PUBLIC_PATHS = ["/sign-in", "/auth/", "/api/hubspot/webhook", "/api/cron/", "/paused"];
 
 /**
- * Runs before every page and API request: refreshes the Supabase session cookie
- * and sends anyone without a session to /sign-in. Role and active checks happen
- * on the server in the app layout and in every guarded API handler.
+ * Runs before every page and API request: refreshes the Supabase session cookie,
+ * checks the paused flag (emergency cut-off, ticket #23) and sends anyone without a
+ * session to /sign-in. Role and active checks happen on the server in the app layout
+ * and in every guarded API handler.
  */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -27,11 +30,42 @@ export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(p));
 
+  const decision = pausedDecision(path, await readPausedState(), data.user ? { lastSignInAt: data.user.last_sign_in_at ?? null } : null);
+  if (decision === "sign-out" || decision === "sign-out-to-paused") {
+    // Signed in before the cut-off: that sign-in no longer counts. Clear the session cookie here.
+    await supabase.auth.signOut({ scope: "local" });
+    const to = path.startsWith("/api/")
+      ? NextResponse.json({ error: "Sign in again." }, { status: 401 })
+      : NextResponse.redirect(new URL(decision === "sign-out-to-paused" ? "/paused" : "/sign-in?error=cut_off", request.url));
+    response.cookies.getAll().forEach((c) => to.cookies.set(c));
+    return to;
+  }
+  if (decision === "paused-503") return NextResponse.json({ error: PAUSED_MESSAGE, paused: true }, { status: 503 });
+  if (decision === "to-paused") return NextResponse.redirect(new URL("/paused", request.url));
+
   if (!data.user && !isPublic) {
     if (path.startsWith("/api/")) return NextResponse.json({ error: "Sign in again." }, { status: 401 });
     return NextResponse.redirect(new URL("/sign-in", request.url));
   }
   return response;
+}
+
+/**
+ * The paused flag, read fresh on every request with the server's key. If it can't be read
+ * (a database hiccup) the request goes on: an outage must not lock everyone out.
+ */
+async function readPausedState(): Promise<PausedState | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  try {
+    const res = await fetch(`${url}/rest/v1/system_state?id=eq.1&select=paused,signed_out_before`, { headers: { apikey: key, authorization: `Bearer ${key}` }, cache: "no-store" });
+    if (!res.ok) return null;
+    const [row] = (await res.json()) as { paused: boolean; signed_out_before: string | null }[];
+    return row ? { paused: row.paused, signedOutBefore: row.signed_out_before } : null;
+  } catch {
+    return null;
+  }
 }
 
 export const config = {

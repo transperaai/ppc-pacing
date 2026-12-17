@@ -26,6 +26,10 @@ import {
   slackPostStore,
   windsorAccountStore,
   kpiStore,
+  systemStateStore,
+  problemReportStore,
+  healthCheckStore,
+  databaseSize,
 } from "./records-supabase";
 import { TEST_MODE_KEY } from "@/lib/settings/catalogue";
 import { createOutbound } from "./outbound/http";
@@ -132,6 +136,7 @@ export async function supabaseDeps(): Promise<Deps> {
   const log = outboundLog(db);
   const portal = testPortalStore(db);
   const testWindsor = testWindsorStore(db);
+  const state = systemStateStore(db);
   return {
     currentAuthUser: async () => {
       const { data } = await (await supabaseForRequest()).auth.getUser();
@@ -172,7 +177,7 @@ export async function supabaseDeps(): Promise<Deps> {
     errors: sentryReporter,
     testMode,
     outboundLog: log,
-    outbound: createOutbound({ testMode, fetch: (...a) => fetch(...a), fakes: (req) => answerFake(req, { portal, windsorConnected: () => testWindsor.list(), routerCalls: () => log.list({ service: "router", testMode: true, limit: 200 }) }), log, credentials: env.connectorCredentials }),
+    outbound: createOutbound({ testMode, fetch: (...a) => fetch(...a), fakes: (req) => answerFake(req, { portal, windsorConnected: () => testWindsor.list(), routerCalls: () => log.list({ service: "router", testMode: true, limit: 200 }), faults: async () => (await state.get()).testFaults }), log, credentials: env.connectorCredentials }),
     testSeed: testSeedStore(db),
     linkedAccounts: linkedAccountStore(db, testMode),
     metrics: metricStore(db, testMode),
@@ -187,6 +192,10 @@ export async function supabaseDeps(): Promise<Deps> {
     budgetChanges: budgetChangeStore(db, testMode),
     kpis: kpiStore(db, testMode),
     budgetEdits: budgetEditStore(db, testMode),
+    systemState: state,
+    problemReports: problemReportStore(db, testMode),
+    healthChecks: healthCheckStore(db, testMode),
+    databaseSize: () => databaseSize(db),
     extras: extraStore(db, testMode),
     testClock: testClockStore(db),
     slackPosts: slackPostStore(db, testMode),

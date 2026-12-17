@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Button, useToast, type ButtonVariant } from "@/components/ui";
+import styles from "./health.module.css";
 
 type Action = { label: string; url: string; body?: unknown; variant?: ButtonVariant; icon?: ReactNode; /** Toast once it has run, in the past tense. */ done: string };
 
@@ -24,7 +25,7 @@ export function TestModeButtons({ actions, size = "sm" }: { actions: Action[]; s
     router.refresh();
   };
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
+    <div className={styles.testButtons}>
       {actions.map((a) => (
         <Button
           key={a.label}

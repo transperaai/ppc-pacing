@@ -10,6 +10,9 @@ import type { WindsorAccount } from "@/lib/linking";
 import type { SettingValue } from "@/lib/settings/catalogue";
 import type { StoredSetting, Target } from "@/lib/settings/resolve";
 import type { ClientKpiSetup, DayFigures } from "@/lib/kpis";
+import type { HealthLevel } from "@/lib/health";
+import type { RecentError } from "@/lib/problem-report";
+import type { KeyOutcome } from "@/lib/cut-off";
 import type { EntityTotals } from "@/lib/winners";
 
 /** A person in the Team list (F-23). Invited people have no authUserId until they first sign in. */
@@ -583,6 +586,73 @@ export interface ErrorReporter {
   report(error: unknown, ctx: ErrorReport): void;
 }
 
+// ---------- Ticket #23: system health, report a problem, emergency cut-off ----------
+
+/** The app's one paused flag (A17), checked on every request by src/proxy.ts. */
+export type SystemState = {
+  paused: boolean;
+  pausedAt: string | null;
+  pausedById: string | null;
+  pausedByName: string | null;
+  /** The cut-off was made while test mode was on: its key steps were answered by fakes. */
+  pausedInTestMode: boolean;
+  /** What happened to each key at the last cut-off or switch-on. */
+  keys: KeyOutcome[];
+  /** Sign-ins before this time no longer count: everyone signs in again. */
+  signedOutBefore: string | null;
+  resumedAt: string | null;
+  resumedByName: string | null;
+  /** Test mode only: fake tools made to fail from System health (e.g. "hubspot_down"). */
+  testFaults: string[];
+};
+
+export interface SystemStateStore {
+  get(): Promise<SystemState>;
+  pause(i: { by: Actor; at: string; testMode: boolean; keys: KeyOutcome[] }): Promise<SystemState>;
+  resume(i: { by: Actor; at: string; keys: KeyOutcome[] }): Promise<SystemState>;
+  /** End every session now, and make every sign-in before `at` stop counting. Returns how many sessions ended. */
+  signOutEveryone(at: string): Promise<number>;
+  setTestFaults(faults: string[]): Promise<void>;
+}
+
+/** A Report a problem (F-26, A13). Its reference is REQ- and the id. */
+export type ProblemReport = {
+  id: number;
+  ref: string;
+  createdAt: string;
+  userId: string | null;
+  userName: string;
+  pageUrl: string;
+  pageTitle: string | null;
+  message: string;
+  version: string;
+  recentErrors: RecentError[];
+  fromSlack: boolean;
+  /** What the alert router said: posted, duplicate, held, failed, or not_sent. */
+  routerStatus: string | null;
+  isTest: boolean;
+};
+
+export type NewProblemReport = Omit<ProblemReport, "id" | "ref" | "createdAt" | "routerStatus" | "isTest">;
+
+export interface ProblemReportStore {
+  /** Save in the current world. */
+  add(r: NewProblemReport): Promise<ProblemReport>;
+  setRouterStatus(id: number, status: string): Promise<void>;
+  /** The current world's reports, newest first. */
+  list(limit?: number): Promise<ProblemReport[]>;
+}
+
+/** One result of a check that runs outside the app (backups, the test suite, vendor usage). */
+export type HealthCheckRow = { checkName: string; status: HealthLevel; detail: string; data: unknown; checkedAt: string; isTest: boolean };
+
+export interface HealthCheckStore {
+  /** The newest result of each check, current world. */
+  latest(): Promise<HealthCheckRow[]>;
+  /** Record a result in the current world. */
+  record(r: Omit<HealthCheckRow, "checkedAt" | "isTest"> & { checkedAt?: string }): Promise<void>;
+}
+
 /** Everything a server handler touches outside itself. Real ones in supabase-deps.ts. */
 export type Deps = {
   currentAuthUser(): Promise<{ id: string; email: string } | null>;
@@ -617,6 +687,11 @@ export type Deps = {
   budgetChanges: BudgetChangeStore;
   kpis: KpiStore;
   budgetEdits: BudgetEditStore;
+  systemState: SystemStateStore;
+  problemReports: ProblemReportStore;
+  healthChecks: HealthCheckStore;
+  /** The database's size in bytes, for the capacity check; null if it can't be read. */
+  databaseSize(): Promise<number | null>;
   extras: ExtraStore;
   testClock: TestClockStore;
   slackPosts: SlackPostStore;

@@ -10,6 +10,7 @@ const MESSAGES: Record<string, string> = {
   ...REFUSAL_MESSAGES,
   signed_out: "You have been signed out.",
   failed: "Sign-in did not finish. Try again.",
+  cut_off: "Everyone was signed out by the emergency cut-off. Sign in again.",
 };
 
 function GoogleMark() {

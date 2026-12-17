@@ -1,0 +1,79 @@
+import { CUT_OFF_KEYS, CUT_OFF_PHRASE, cutOffRef, isApprover, isCutOffPhrase, type KeyOutcome } from "@/lib/cut-off";
+import { ROUTER_SEVERITY, routerTitle } from "@/lib/alert-router";
+import { env } from "@/lib/env";
+import { router } from "./connectors";
+import type { Deps } from "./deps";
+import { guarded, jsonResponse } from "./guard";
+
+// The emergency cut-off (F-28, A17, AC-13; ticket #23). An Admin types CUT OFF: the keys a
+// program can disable are disabled, the alerts channel is told, the app is paused (the
+// proxy checks the flag on every request) and everyone is signed out. Only the named
+// approver switches it back on. In test mode every outside step is answered by a fake,
+// so nothing real is disabled, but the pause and the sign-out are real.
+
+const OPENROUTER = "https://openrouter.ai/api/v1/keys";
+
+/** Disable (or enable) the app's OpenRouter key through OpenRouter's management API. */
+async function openRouterKey(deps: Deps, disabled: boolean, actorId: string): Promise<KeyOutcome> {
+  const plan = CUT_OFF_KEYS[0];
+  const testMode = await deps.testMode();
+  const hash = testMode ? "test-key-hash" : env.openrouterKeyHash();
+  if (!testMode && (!hash || !env.connectorCredentials().openrouter))
+    return { key: plan.key, vendor: plan.vendor, result: "not_set_up", detail: "No AI key yet (it arrives with /pacing ask), so there is nothing to disable." };
+  try {
+    const res = await deps.outbound.call(
+      { service: "openrouter", method: "PATCH", url: `${OPENROUTER}/${hash}`, body: { disabled }, purpose: disabled ? "Emergency cut-off: disable the AI key" : "Switch back on: enable the AI key" },
+      { actorId },
+    );
+    if (res.status >= 400) return { key: plan.key, vendor: plan.vendor, result: "failed", detail: `OpenRouter answered ${res.status}. Do it by hand: ${plan.steps}` };
+    return { key: plan.key, vendor: plan.vendor, result: disabled ? "disabled" : "enabled", detail: `${disabled ? "Disabled" : "Enabled again"} through OpenRouter's management API${testMode ? " (test: fake response)" : ""}.` };
+  } catch (e) {
+    return { key: plan.key, vendor: plan.vendor, result: "failed", detail: `${e instanceof Error ? e.message : String(e)} Do it by hand: ${plan.steps}` };
+  }
+}
+
+const manualKeys = (): KeyOutcome[] => CUT_OFF_KEYS.filter((k) => k.how === "manual").map((k) => ({ key: k.key, vendor: k.vendor, result: "manual", detail: k.steps }));
+
+/** Tell the alerts channel through the router. Never blocks the cut-off itself. */
+async function announce(deps: Deps, a: { ref: string; title: string; actorId: string }) {
+  try {
+    await router.send(
+      deps.outbound,
+      { source: "app", test: await deps.testMode(), ref: a.ref, title: routerTitle(a.title), severity: ROUTER_SEVERITY.critical, link: `${env.appUrl()}/paused`, command: `/incident ${a.ref}`, mentions: [] },
+      { purpose: a.title },
+      { actorId: a.actorId },
+    );
+  } catch (e) {
+    deps.errors.report(e, { step: "cut-off:announce", userId: a.actorId });
+  }
+}
+
+export const cutOff = guarded("system.cutOff", async (req, { user, deps }) => {
+  const body = (await req.json().catch(() => ({}))) as { phrase?: unknown };
+  if (!isCutOffPhrase(body.phrase)) return jsonResponse({ error: `Type ${CUT_OFF_PHRASE} in capitals to cut off the app.` }, 400);
+  const state = await deps.systemState.get();
+  if (state.paused) return jsonResponse({ error: "The app is already cut off." }, 409);
+  const now = deps.now();
+  const at = now.toISOString();
+  const name = user.name ?? user.email;
+  const keys = [await openRouterKey(deps, true, user.id), ...manualKeys()];
+  await announce(deps, { ref: cutOffRef("CUT", now), title: `Emergency cut-off: PPC Pacing is paused by ${name}. Everyone is signed out; only ${env.cutOffApprovers().join(", ")} can switch it back on.`, actorId: user.id });
+  await deps.systemState.pause({ by: { id: user.id, name }, at, testMode: await deps.testMode(), keys });
+  const sessions = await deps.systemState.signOutEveryone(at);
+  await deps.signInLog.write({ userId: user.id, email: user.email, event: "forced_sign_out", reason: "Emergency cut-off: everyone signed out", by: user.id });
+  return jsonResponse({ paused: true, sessionsEnded: sessions, keys, message: "Cut off. The app is paused and everyone is signed out." }, 201);
+});
+
+export const switchBackOn = guarded("system.resume", async (_req, { user, deps }) => {
+  if (!isApprover(user.email, env.cutOffApprovers())) return jsonResponse({ error: "Only the named approver can switch the app back on." }, 403);
+  const state = await deps.systemState.get();
+  if (!state.paused) return jsonResponse({ error: "The app isn't cut off." }, 409);
+  const now = deps.now();
+  const name = user.name ?? user.email;
+  // OpenRouter is enabled again by the program that disabled it; the rest stay as they were done by hand.
+  const openrouter = state.keys.find((k) => k.vendor === "OpenRouter")?.result === "disabled" ? [await openRouterKey(deps, false, user.id)] : [];
+  const keys = [...openrouter, ...state.keys.filter((k) => k.vendor !== "OpenRouter" || !openrouter.length)];
+  await deps.systemState.resume({ by: { id: user.id, name }, at: now.toISOString(), keys });
+  await announce(deps, { ref: cutOffRef("ON", now), title: `PPC Pacing is switched back on by ${name} after the emergency cut-off. Everyone signs in again.`, actorId: user.id });
+  return jsonResponse({ paused: false, keys, message: "Switched back on. Everyone signs in again." }, 200);
+});

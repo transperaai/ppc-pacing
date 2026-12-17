@@ -95,6 +95,18 @@ export function fakeRouter(req: OutboundRequest, earlierCalls: OutboundCall[], n
   return null;
 }
 
+/** Test fault: the fake HubSpot refuses every call, as if the app's token had been revoked. */
+export const HUBSPOT_DOWN = "hubspot_down";
+
+/** OpenRouter's management API (ticket #23): the cut-off disables the app's AI key, and switching back on enables it. */
+export function fakeOpenRouter(req: OutboundRequest): FakeAnswer | null {
+  const u = new URL(req.url);
+  const m = /^\/api\/v1\/keys\/([^/]+)$/.exec(u.pathname);
+  if (req.method !== "PATCH" || !m) return null;
+  const disabled = Boolean((req.body as { disabled?: boolean } | null)?.disabled);
+  return { status: 200, body: { data: { hash: m[1], name: "ppc-pacing (test)", disabled } } };
+}
+
 export async function answerFake(
   req: OutboundRequest,
   stores: {
@@ -103,8 +115,13 @@ export async function answerFake(
     /** Test-mode router calls so far, newest first (for the fake router's dedupe). */
     routerCalls?: () => Promise<OutboundCall[]>;
     now?: () => string;
+    /** Test faults switched on from System health → Health checks (ticket #23), e.g. "hubspot_down". */
+    faults?: () => Promise<string[]>;
   },
 ): Promise<FakeAnswer | null> {
+  if (req.service === "hubspot" && stores.faults && (await stores.faults()).includes(HUBSPOT_DOWN))
+    return { status: 401, body: { status: "error", category: "INVALID_AUTHENTICATION", message: "Authentication credentials not found (test: HubSpot refusing the app's token)." } };
+  if (req.service === "openrouter") return fakeOpenRouter(req);
   if (req.service === "router") return fakeRouter(req, stores.routerCalls ? await stores.routerCalls() : [], stores.now ? stores.now() : new Date().toISOString());
   if (req.service === "hubspot" && req.method === "PATCH") {
     const w = fakeHubspotWrite(await stores.portal.list(), req);
