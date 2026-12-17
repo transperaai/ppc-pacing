@@ -1,7 +1,8 @@
-import { Activity, FlaskConical, Link2, MessageSquare, Network, Play, RefreshCw, RotateCcw, Send, Upload } from "lucide-react";
+import { Activity, BellRing, FlaskConical, Link2, MessageSquare, Network, Play, RefreshCw, RotateCcw, Send, Upload } from "lucide-react";
 import { SettingDialog } from "@/components/setting-dialog";
 import Link from "next/link";
-import { buttonClass, Card, EmptyState, PageHeader, Pill, SubText, Table, tableStyles } from "@/components/ui";
+import { buttonClass, Card, DetailList, EmptyState, PageHeader, Pill, SubText, Table, tableStyles } from "@/components/ui";
+import { env } from "@/lib/env";
 import { formatWhen } from "@/lib/format";
 import { settingDef, TEST_MODE_KEY } from "@/lib/settings/catalogue";
 import { resolveSetting } from "@/lib/settings/resolve";
@@ -35,14 +36,20 @@ function callPath(c: OutboundCall) {
 function answer(c: OutboundCall) {
   if (c.error) return <span className={styles.error}>{c.error}</span>;
   const body = c.responseBody as { data?: unknown[]; ok?: boolean; id?: string } | null;
+  const routed = c.service === "router" ? (c.responseBody as { status?: string; count?: number } | null) : null;
   const detail =
-    c.service === "windsor" && Array.isArray(body?.data)
+    routed?.status === "duplicate"
+      ? `repeat, not posted (${routed.count} times)`
+      : routed?.status
+        ? routed.status
+        : c.service === "windsor" && Array.isArray(body?.data)
       ? `${body!.data.length} rows`
       : c.service === "slack" && body?.ok
         ? "posted"
         : c.service === "hubspot" && body?.id
           ? `deal ${body.id} saved`
           : "";
+  if (routed?.status) return <>{detail}</>;
   return (
     <>
       {c.status} {detail}
@@ -54,10 +61,11 @@ export default async function SystemHealthPage() {
   const user = await pageUserWith("systemHealth.view");
   const deps = await supabaseDeps();
   const [stored, testMode] = await Promise.all([deps.settingsStore.list(), deps.testMode()]);
-  const [runs, calls, slackMessages, clients, deals] = await Promise.all([
+  const [runs, calls, slackCalls, routerCalls, clients, deals] = await Promise.all([
     deps.runs.list(50),
     deps.outboundLog.list({ limit: 25, testMode }),
     deps.outboundLog.list({ service: "slack", limit: 10, testMode: true }),
+    deps.outboundLog.list({ service: "router", limit: 25, testMode }),
     deps.clients.list(),
     deps.deals.list(),
   ]);
@@ -67,13 +75,27 @@ export default async function SystemHealthPage() {
   const switchNow = resolveSetting(TEST_MODE_KEY, stored);
   const def = settingDef(TEST_MODE_KEY)!;
   const visibleRuns = runs.filter((r) => r.isTest === testMode);
+  // What reached "Slack" in test mode: direct posts, and the alert router's posts with the four lines it posted.
+  const slackMessages = [
+    ...slackCalls.map((m) => {
+      const b = (m.requestBody ?? {}) as { channel?: string; text?: string; thread_ts?: string };
+      return { id: m.id, at: m.at, to: `to ${b.channel}${b.thread_ts ? " · in the summary's thread" : ""}`, text: b.text };
+    }),
+    ...routerCalls
+      .filter((m) => m.testMode && (m.responseBody as { status?: string } | null)?.status === "posted")
+      .map((m) => ({ id: m.id, at: m.at, to: "through the alert router", text: (m.responseBody as { text?: string }).text })),
+  ]
+    .sort((a, b) => b.id - a.id)
+    .slice(0, 10);
+  const lastRouterCall = routerCalls.find((c) => !c.url.endsWith("/close"));
+  const routerReady = env.alertRouterConfigured();
 
   return (
     <div className={styles.stack}>
       <PageHeader
         eyebrow="Admin"
         title="System health"
-        description="Health checks arrive in a later update. Below: test mode, every call to HubSpot, Windsor and Slack, and every job run."
+        description="Health checks arrive in a later update. Below: test mode, the alert router, every call to HubSpot, Windsor, Slack and the router, and every job run."
       />
 
       <Card
@@ -242,23 +264,65 @@ export default async function SystemHealthPage() {
         )}
       </Card>
 
+      <Card
+        title="Alert router"
+        description={
+          <>
+            Every alert goes out through Aperitif&apos;s shared alert router on Cloudflare, so alerts still get out if this app is down. It posts each one to Slack once, in the
+            same four lines. Send the test alert twice: Slack shows one message.
+          </>
+        }
+        actions={
+          can(user.role, "jobs.runTest") ? (
+            <TestModeButtons actions={[{ label: "Send a test alert", url: "/api/alert-router/test", icon: <BellRing size={14} />, variant: "primary", done: "Test alert sent" }]} />
+          ) : undefined
+        }
+      >
+        <DetailList
+          items={[
+            {
+              label: "Connection",
+              value: testMode ? (
+                <>
+                  <Pill status="over">Test mode</Pill> <SubText>The app answers for the router; nothing leaves the app.</SubText>
+                </>
+              ) : routerReady ? (
+                <Pill status="on-track">Connected</Pill>
+              ) : (
+                <>
+                  <Pill status="critical">Not connected</Pill> <SubText>ALERT_ROUTER_URL and ALERT_ROUTER_SECRET aren&apos;t set, so alerts stay in the Alerts log only.</SubText>
+                </>
+              ),
+            },
+            { label: "Test alerts go to", value: "The test Slack channel, marked “(test)”" },
+            {
+              label: "Last sent",
+              value: lastRouterCall ? (
+                <>
+                  {formatWhen(lastRouterCall.at)} · {(lastRouterCall.requestBody as { ref?: string }).ref} · {answer(lastRouterCall)}
+                </>
+              ) : (
+                "Nothing yet"
+              ),
+            },
+          ]}
+        />
+      </Card>
+
       {testMode && (
         <Card title="Slack test log" description="In test mode, Slack messages land here instead of Slack.">
           {slackMessages.length === 0 ? (
-            <EmptyState icon={<MessageSquare size={22} />} title="No test messages yet">Send the Slack summary above to see one here.</EmptyState>
+            <EmptyState icon={<MessageSquare size={22} />} title="No test messages yet">Send the Slack summary or a test alert above to see one here.</EmptyState>
           ) : (
             <div className={styles.slackList}>
-              {slackMessages.map((m) => {
-                const b = (m.requestBody ?? {}) as { channel?: string; text?: string; thread_ts?: string };
-                return (
-                  <div key={m.id}>
-                    <div className={styles.slackMeta}>
-                      {formatWhen(m.at)} · to {b.channel}{b.thread_ts ? " · in the summary's thread" : ""} · call #{m.id}
-                    </div>
-                    <pre className={styles.slack}>{b.text}</pre>
+              {slackMessages.map((m) => (
+                <div key={m.id}>
+                  <div className={styles.slackMeta}>
+                    {formatWhen(m.at)} · {m.to} · call #{m.id}
                   </div>
-                );
-              })}
+                  <pre className={styles.slack}>{m.text}</pre>
+                </div>
+              ))}
             </div>
           )}
         </Card>
@@ -266,7 +330,7 @@ export default async function SystemHealthPage() {
 
       <Card
         title="HTTP log"
-        description={<>Every call to HubSpot, Windsor and Slack, newest first{testMode ? ", for test mode" : ""}. &quot;Fake response&quot; means nothing left the app.</>}
+        description={<>Every call to HubSpot, Windsor, Slack and the alert router, newest first{testMode ? ", for test mode" : ""}. &quot;Fake response&quot; means nothing left the app.</>}
         padded={false}
       >
         {calls.length === 0 ? (

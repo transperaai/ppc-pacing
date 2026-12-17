@@ -41,8 +41,11 @@ const scenario = async (deps: World, spend: string) => {
 const alertsFor = async (deps: World, client: string, channel: string, status?: Alert["status"]) =>
   (await deps.alerts.list(status ? { status } : {})).filter((a) => a.clientId === seed(client).id && a.channel === channel);
 
+/** What reached Slack for this alert: the alert router's posts (ticket #11), each with the four lines it posted. */
 const slackPosts = async (deps: World, ref: string) =>
-  (await deps.outboundLog.list({ service: "slack", limit: 500 })).filter((c) => JSON.stringify(c.requestBody).includes(ref));
+  (await deps.outboundLog.list({ service: "router", limit: 500 }))
+    .filter((c) => c.url.endsWith("/v1/alerts") && (c.requestBody as { ref?: string }).ref === ref && (c.responseBody as { status?: string }).status === "posted")
+    .map((c) => ({ ...c, requestBody: { text: (c.responseBody as { text: string }).text } }));
 
 describe("Story 1 · one alert per real problem, kept until it's fixed, quiet once Known", () => {
   it("scenario 1: Aussie Buckets Google at +18.1%, the load runs twice: exactly one Critical overspend alert, with a reference and a link", async () => {
@@ -316,7 +319,8 @@ describe("Known never silences an alert for good (Austin's QA of PR 44, 17 Dec)"
     text = texts(posts).find((t) => t.includes("2nd reminder"))!;
     expect(text).toContain("2nd reminder");
     expect(text).toContain("@Shrishti");
-    expect(text).toContain("Escalated to <@U0JOE>");
+    expect(text).toContain("Escalated: this is the 2nd reminder with no fix.");
+    expect(text.split("\n")[0]).toMatch(/· @Shrishti <@U0JOE>$/);
 
     // It's on the escalation contact's own list (Mine) as well as the AM's.
     expect(isMineAlert(second, { name: "Joe", isEscalationContact: true })).toBe(true);

@@ -1,6 +1,8 @@
 import type { Outbound, OutboundResult } from "./outbound/http";
+import { env } from "@/lib/env";
+import type { RouterAlert } from "@/lib/alert-router";
 
-// Thin clients for the three connected tools. They only build requests: the HTTP
+// Thin clients for the connected tools and the shared alert router. They only build requests: the HTTP
 // layer (outbound/http.ts) decides whether a call is real or answered by a saved
 // fake, adds credentials, and logs it. Nothing here ever writes to an ad platform:
 // Windsor is read-only (SOW D1, boundary 9).
@@ -131,6 +133,17 @@ export const slack = {
         body: { channel: q.channel, text: q.text, ...(q.threadTs ? { thread_ts: q.threadTs } : {}) },
         purpose: q.purpose,
       },
+      who,
+    ),
+};
+
+/** Aperitif's shared alert router (ticket #11): every alert goes out through it. */
+export const router = {
+  send: (outbound: Outbound, a: RouterAlert, q: { purpose: string }, who: Who = {}) =>
+    outbound.call({ service: "router", method: "POST", url: `${env.alertRouterUrl()}/v1/alerts`, body: a, purpose: q.purpose }, who),
+  close: (outbound: Outbound, q: { ref: string; test: boolean; reason: string | null }, who: Who = {}) =>
+    outbound.call(
+      { service: "router", method: "POST", url: `${env.alertRouterUrl()}/v1/alerts/close`, body: q, purpose: `Close alert ${q.ref} on the alert router` },
       who,
     ),
 };

@@ -22,7 +22,7 @@ import {
 import { windsor } from "../connectors";
 import type { Deps, LinkedAccount, Run } from "../deps";
 import { recordRun } from "../runs/record-run";
-import { postNoDataAlert } from "./no-data-alert";
+import { postNoDataAlert, routerClose } from "./no-data-alert";
 import { runAlerts, type AlertsRun } from "../alerts";
 import { agencyToday, lineState } from "@/lib/client-state";
 import { checkWindsorAccounts } from "./accounts";
@@ -202,7 +202,8 @@ async function loadChannel(deps: Deps, channel: ProfiledChannel, run: Run, o: Lo
       continue;
     }
 
-    await deps.alerts.close({ clientId: t.client.id, channel, type: "no_data", reason: `Figures loaded again for ${window.yesterday}.` });
+    const closed = await deps.alerts.close({ clientId: t.client.id, channel, type: "no_data", reason: `Figures loaded again for ${window.yesterday}.` });
+    if (closed) await routerClose(deps, closed, o.userId);
     await deps.feeds.save(
       {
         clientId: t.client.id,

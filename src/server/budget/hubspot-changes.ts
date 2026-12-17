@@ -10,7 +10,7 @@ import { ordinal } from "@/lib/alerts";
 import { slack } from "../connectors";
 import type { BudgetEdit, Deps, HeldChange } from "../deps";
 import { guarded, jsonResponse } from "../guard";
-import { escalationMentions, mention } from "../windsor/no-data-alert";
+import { escalationMentions, mention, slackMention } from "../windsor/no-data-alert";
 import { applyAppValues, writeBackOff, writeBackOld } from "./edit";
 import { loadToday } from "../windsor/daily-load";
 import { checkAfterWrite } from "./reconcile";
@@ -242,7 +242,7 @@ export async function escalateHeld(deps: Deps, who: Who = {}): Promise<{ escalat
     const saved = await deps.budgetEdits.updateHeld(h.id, due === "escalate" ? { escalatedAt: stamp } : { reminders: n, lastRemindedAt: stamp }, { whileWaiting: true });
     if (!saved) continue;
     if (alert) await deps.alerts.markEscalated(alert.id);
-    const contacts = await escalationMentions(deps);
+    const contacts = (await escalationMentions(deps)).map(slackMention);
     const waited = Math.floor((now.getTime() - Date.parse(h.createdAt)) / 3_600_000);
     const head = due === "escalate" ? `:rotating_light: *Escalated: HubSpot change waiting ${waited} h*` : `:bell: *${ordinal(n)} reminder: HubSpot change still waiting* (${Math.floor(waited / 24)} days)`;
     const text = [

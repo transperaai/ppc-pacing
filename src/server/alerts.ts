@@ -5,7 +5,7 @@ import { accountLabel, channelOfConnector, unmappedAccounts } from "@/lib/linkin
 import { addDays, feedLabel } from "@/lib/windsor-load";
 import type { Alert, Deps } from "./deps";
 import { pacingWorld } from "./pacing";
-import { postAlertReminder, postImmediateAlert } from "./windsor/no-data-alert";
+import { postAlertReminder, postImmediateAlert, routerClose } from "./windsor/no-data-alert";
 import { runKpiAlerts } from "./kpis";
 
 // The alerts engine's server side (ticket #10; F-15, F-04; AC-06, AC-18). Runs straight
@@ -66,7 +66,10 @@ export async function runAlerts(deps: Deps, o: { runId: number | null; actorId: 
   };
   const close = async (a: Alert, reason: string) => {
     const done = await deps.alerts.closeById(a.id, { reason, by: null });
-    if (done) out.closed.push(done);
+    if (done) {
+      out.closed.push(done);
+      await routerClose(deps, done, o.actorId);
+    }
   };
 
   // Each live client channel, judged on this load's figures.
