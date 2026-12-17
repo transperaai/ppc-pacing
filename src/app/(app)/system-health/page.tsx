@@ -77,17 +77,21 @@ export default async function SystemHealthPage() {
   const def = settingDef(TEST_MODE_KEY)!;
   const visibleRuns = runs.filter((r) => r.isTest === testMode);
   // What reached "Slack" in test mode: direct posts, and the alert router's posts with the four lines it posted.
-  const slackMessages = [
-    ...slackCalls.map((m) => {
-      const b = (m.requestBody ?? {}) as { channel?: string; text?: string; thread_ts?: string };
-      return { id: m.id, at: m.at, to: `to ${b.channel}${b.thread_ts ? " · in the summary's thread" : ""}`, text: b.text };
-    }),
+  // A summary's thread replies sit straight under it, in the order they were posted, as in Slack.
+  const direct = slackCalls.map((m) => {
+    const b = (m.requestBody ?? {}) as { channel?: string; text?: string; thread_ts?: string };
+    const ts = (m.responseBody as { ts?: string } | null)?.ts ?? null;
+    return { id: m.id, at: m.at, to: `to ${b.channel}${b.thread_ts ? " · reply in the summary's thread" : ""}`, text: b.text, ts, threadTs: b.thread_ts ?? null, reply: Boolean(b.thread_ts) };
+  });
+  const tops = [
+    ...direct.filter((m) => !m.threadTs || !direct.some((p) => p.ts === m.threadTs)),
     ...routerCalls
       .filter((m) => m.testMode && (m.responseBody as { status?: string } | null)?.status === "posted")
-      .map((m) => ({ id: m.id, at: m.at, to: "through the alert router", text: (m.responseBody as { text?: string }).text })),
+      .map((m) => ({ id: m.id, at: m.at, to: "through the alert router", text: (m.responseBody as { text?: string }).text, ts: null, threadTs: null, reply: false })),
   ]
     .sort((a, b) => b.id - a.id)
-    .slice(0, 20);
+    .slice(0, 12);
+  const slackMessages = tops.flatMap((t) => [t, ...(t.ts ? direct.filter((r) => r.threadTs === t.ts).sort((a, b) => a.id - b.id) : [])]);
   const lastRouterCall = routerCalls.find((c) => !c.url.endsWith("/close"));
   const routerReady = env.alertRouterConfigured();
 
@@ -311,7 +315,7 @@ export default async function SystemHealthPage() {
           ) : (
             <div className={styles.slackList}>
               {slackMessages.map((m) => (
-                <div key={m.id}>
+                <div key={m.id} className={m.reply ? styles.slackReply : undefined}>
                   <div className={styles.slackMeta}>
                     {formatWhen(m.at)} · {m.to} · call #{m.id}
                   </div>
