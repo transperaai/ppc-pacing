@@ -97,18 +97,16 @@ const totals = (rows: StoredMetric[]): Totals => ({
 });
 
 /** The prototype's metric chips under a campaign: CPA first, then conversions, CTR, clicks and impressions, plus the platform's own last figure. */
-function Chips({ t, extra, short }: { t: Totals; extra?: { label: string; value: string }; short?: boolean }) {
+function Chips({ t, extra }: { t: Totals; extra?: { label: string; value: string } }) {
   return (
     <span className={styles.chips}>
       <span className={`${styles.chip} ${styles.chipMain}`}>CPA <strong>{t.conversions > 0 ? money(t.spend / t.conversions, true) : "—"}</strong></span>
       <span className={styles.chip}>Conv. <strong>{num(t.conversions)}</strong></span>
       <span className={styles.chip}>CTR <strong>{t.impressions > 0 ? `${((t.clicks / t.impressions) * 100).toFixed(2)}%` : "—"}</strong></span>
-      {!short && <>
       <span className={styles.chip}>Clicks <strong>{num(t.clicks)}</strong></span>
       <span className={styles.chip}>Impr. <strong>{num(t.impressions)}</strong></span>
       {t.value > 0 && <span className={styles.chip}>Conv. value <strong>{money(t.value, true)}</strong></span>}
       {extra && <span className={styles.chip}>{extra.label} <strong>{extra.value}</strong></span>}
-      </>}
     </span>
   );
 }
