@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Building2 } from "lucide-react";
-import { buttonClass, Card, Collapsible, Count, EmptyState, FilterForm, SearchField, Segmented, Select, SubText, Table, tableStyles, Tag, Toolbar } from "@/components/ui";
-import { ChannelMark, ClientPill, isMine, LinePill, money, shortDate } from "@/components/client-bits";
+import { buttonClass, Card, Collapsible, Count, EmptyState, FilterForm, SearchField, Select, SubText, Table, tableStyles, Tag, Toolbar } from "@/components/ui";
+import { ChannelMark, ClientPill, LinePill, money, shortDate } from "@/components/client-bits";
 import { agencyToday, clientView, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, REMOVED_REASON_LABELS, SIZE_BAND_LABELS } from "@/lib/clients";
 import { pageUserWith } from "@/server/page-access";
@@ -18,7 +18,7 @@ const STATUS_FILTERS = [
   ["setup", "Needs setup"],
 ] as const;
 
-type Params = { who?: string; status?: string; q?: string };
+type Params = { am?: string; status?: string; q?: string };
 
 /**
  * Clients (F-01, F-04): every client HubSpot has in the Performance Pipeline, with its
@@ -26,21 +26,22 @@ type Params = { who?: string; status?: string; q?: string };
  * "Not active" list at the bottom, collapsed, with their history kept.
  */
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<Params> }) {
-  const user = await pageUserWith("board.view");
+  await pageUserWith("board.view");
   const p = await searchParams;
   const deps = await supabaseDeps();
   const [clients, deals, testMode, links, accounts] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.testMode(), deps.linkedAccounts.list(), deps.windsorAccounts.list()]);
   const linked = new Set(links.map((l) => l.dealId));
   const today = agencyToday();
-  const who = p.who === "mine" ? "mine" : "all";
+  const am = p.am ?? "";
   const q = (p.q ?? "").trim().toLowerCase();
   const status = p.status ?? "";
 
   const rows = clients.map((c) => ({ c, v: clientView(c, deals, today, linked) }));
   const live = rows.filter((r) => r.v.active);
+  const ams = [...new Set(live.map(({ c }) => c.accountManager).filter((a): a is string => !!a))].sort();
   const shown = live.filter(
     ({ c, v }) =>
-      (who === "all" || isMine(c.accountManager, user)) &&
+      (!am || c.accountManager === am) &&
       (!q || c.name.toLowerCase().includes(q)) &&
       (status === "" ||
         (status === "active" && v.status === "active") ||
@@ -50,27 +51,21 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   );
   const notActiveClients = rows.filter((r) => !r.v.active);
   const endedLines = live.flatMap(({ c, v }) => v.endedLines.map((d) => ({ c, d })));
-  const href = (o: Partial<Params>) => {
-    const s = new URLSearchParams({ ...(who === "mine" ? { who } : {}), ...(status ? { status } : {}), ...(p.q ? { q: p.q } : {}), ...o } as Record<string, string>);
-    for (const [k, v] of [...s]) if (!v) s.delete(k);
-    return `/clients${s.size ? `?${s}` : ""}`;
-  };
 
   return (
     <>
       <ClientsHead tab="clients" clients={live.length} toLink={unmappedAccounts(accounts, links, deps.now()).length} testMode={testMode} />
-      <FilterForm action="/clients" keep={{ who: who === "mine" ? "mine" : undefined }}>
+      <FilterForm action="/clients">
         <Toolbar
           className={styles.toolbar}
           start={
             <>
-              <Segmented
-                label="Whose clients"
-                items={[
-                  { href: href({ who: "mine" }), label: "Mine", current: who === "mine" },
-                  { href: href({ who: "" }), label: "All AMs", current: who === "all" },
-                ]}
-              />
+              <Select name="am" defaultValue={am} aria-label="Account manager" className={styles.select}>
+                <option value="">All account managers</option>
+                {ams.map((a) => (
+                  <option key={a} value={a}>{a}</option>
+                ))}
+              </Select>
               <Select name="status" defaultValue={status} aria-label="Status" className={styles.select}>
                 {STATUS_FILTERS.map(([v, l]) => (
                   <option key={v} value={v}>{l}</option>
@@ -91,7 +86,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         {shown.length === 0 ? (
           <EmptyState icon={<Building2 size={22} />} title={clients.length ? "No clients match" : "No clients yet"}>
             {clients.length
-              ? "Try All AMs, Any status or a shorter search."
+              ? "Try All account managers, Any status or a shorter search."
               : testMode
                 ? "Reset the seed on System health, or add a company on Test HubSpot."
                 : "They arrive from HubSpot once it is connected: a company with at least one Performance Pipeline deal."}

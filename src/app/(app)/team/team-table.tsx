@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CircleHelp, Plus } from "lucide-react";
 import { ROLES, ROLE_LABELS, type Role } from "@/lib/auth/permissions";
 import type { AppUser } from "@/server/deps";
-import { Avatar, Button, Card, Collapsible, Count, Dialog, DialogClose, Field, Input, Notice, Pill, SearchField, Select, SubText, Switch, Table, tableStyles, Toolbar, Tooltip, useToast } from "@/components/ui";
+import { Avatar, Button, Card, Collapsible, Count, Dialog, DialogClose, DialogSection, Field, Input, Notice, Pill, SearchField, Select, SubText, Switch, Table, tableStyles, Toolbar, Tooltip, useToast } from "@/components/ui";
 import styles from "./team.module.css";
 
 async function send(url: string, method: string, body: unknown): Promise<string | null> {
@@ -278,12 +278,13 @@ function EditPerson({ user: u, me, busy, clients, onSave, onActive }: {
       open={open}
       onOpenChange={setOpen}
       trigger={<Button size="sm">{u.active ? "Edit" : "View"}</Button>}
+      size="lg"
       title={display(u)}
       description={u.email}
+      footerStart={u.active ? (changes.length ? `Changing ${changes.join(", ")}` : "No changes yet") : undefined}
       footer={
         u.active ? (
           <>
-            <SubText className={styles.summary}>{changes.length ? `Changing ${changes.join(", ")}` : "No changes yet"}</SubText>
             <DialogClose asChild><Button variant="ghost">Cancel</Button></DialogClose>
             <Button
               variant="primary"
@@ -303,9 +304,9 @@ function EditPerson({ user: u, me, busy, clients, onSave, onActive }: {
         )
       }
     >
-      <div className={styles.form}>
+      <DialogSection title="Role" description={me ? "You can't change your own role." : "What they can see and change."}>
         <fieldset className={styles.roleList} disabled={ro || me}>
-          <legend className={styles.legend}>Role</legend>
+          <legend className={styles.srOnly}>Role</legend>
           {ROLES.map((r) => (
             <label key={r} className={styles.roleOption} data-on={role === r || undefined}>
               <input type="radio" name={`role-${u.id}`} value={r} checked={role === r} onChange={() => setRole(r)} />
@@ -315,42 +316,48 @@ function EditPerson({ user: u, me, busy, clients, onSave, onActive }: {
               </span>
             </label>
           ))}
-          {me && <SubText>You can&apos;t change your own role.</SubText>}
         </fieldset>
-        <Field label="Slack user" hint="Their Slack member ID (in Slack: their profile → ⋮ → Copy member ID). Used to tag them." error={slackError ?? undefined}>
-          {(id, note) => <Input id={id} aria-describedby={note} value={slack} disabled={ro} placeholder="U04ABC12DEF" onChange={(e) => { setSlack(e.target.value.toUpperCase()); setSlackError(null); }} />}
-        </Field>
-        <div className={styles.toggle}>
-          <Switch checked={am} disabled={ro} onCheckedChange={setAm} label={<span className={styles.roleName}>Account manager</span>} />
-          <SubText>{AM_HELP}</SubText>
-        </div>
-        <div className={styles.toggle}>
-          <Switch checked={esc} disabled={ro} onCheckedChange={setEsc} label={<span className={styles.roleName}>Escalation contact</span>} />
-          <SubText>{ESCALATION_HELP}</SubText>
-        </div>
-        <div>
-          <div className={styles.legend}>Clients</div>
-          {clients.length ? (
-            <ul className={styles.clientList}>
-              {clients.map((c) => <li key={c.id}><Link href={`/clients/${c.id}`}>{c.name}</Link></li>)}
-            </ul>
-          ) : (
-            <SubText>None. A client&apos;s account manager comes from HubSpot.</SubText>
-          )}
-        </div>
-      </div>
-      {!me && (
-        <div className={styles.danger}>
-          <div>
-            <div className={styles.roleName}>{u.active ? "Deactivate" : "Deactivated"}</div>
-            <SubText>{u.active ? "Signs them out at once. Their history is kept." : "They can't sign in. Reactivate to restore access with their old role."}</SubText>
+      </DialogSection>
+      <DialogSection title="Slack" description="How the 9:00 summary and escalations reach them.">
+        <div className={styles.form}>
+          <Field label="Slack member ID" hint="In Slack: their profile → ⋮ → Copy member ID. Used to tag them." error={slackError ?? undefined}>
+            {(id, note) => <Input id={id} aria-describedby={note} value={slack} disabled={ro} placeholder="U04ABC12DEF" onChange={(e) => { setSlack(e.target.value.toUpperCase()); setSlackError(null); }} />}
+          </Field>
+          <div className={styles.toggles}>
+            <div className={styles.toggleRow}>
+              <div>
+                <div className={styles.roleName}>Account manager</div>
+                <SubText>{AM_HELP}</SubText>
+              </div>
+              <Switch checked={am} disabled={ro} onCheckedChange={setAm} label={<span className={styles.srOnly}>Account manager</span>} />
+            </div>
+            <div className={styles.toggleRow}>
+              <div>
+                <div className={styles.roleName}>Escalation contact</div>
+                <SubText>{ESCALATION_HELP}</SubText>
+              </div>
+              <Switch checked={esc} disabled={ro} onCheckedChange={setEsc} label={<span className={styles.srOnly}>Escalation contact</span>} />
+            </div>
           </div>
+        </div>
+      </DialogSection>
+      <DialogSection title="Clients" description="From each client's account manager in HubSpot.">
+        {clients.length ? (
+          <ul className={styles.clientList}>
+            {clients.map((c) => <li key={c.id}><Link href={`/clients/${c.id}`}>{c.name}</Link></li>)}
+          </ul>
+        ) : (
+          <SubText>None yet.</SubText>
+        )}
+      </DialogSection>
+      {!me && (
+        <DialogSection title="Access" description={u.active ? "Signs them out at once. Their history is kept." : "They can't sign in. Reactivate to restore access with their old role."}>
           {u.active ? (
             <Button variant="danger" size="sm" loading={busy === `off-${u.id}`} onClick={async () => { if (await onActive(u, false)) setOpen(false); }}>Deactivate</Button>
           ) : (
             <Button size="sm" loading={busy === `on-${u.id}`} onClick={async () => { if (await onActive(u, true)) setOpen(false); }}>Reactivate</Button>
           )}
-        </div>
+        </DialogSection>
       )}
     </Dialog>
   );

@@ -81,6 +81,19 @@ export function Dialog({ open, onOpenChange, trigger, title, description, childr
 }
 export const DialogClose = RadixDialog.Close;
 
+/** One titled part of a longer dialog: the title and a line about it on the left, the controls on the right (stacked on phones). */
+export function DialogSection({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+  return (
+    <section className={styles.dialogSection} aria-label={title}>
+      <div>
+        <div className={styles.dialogSectionTitle}>{title}</div>
+        {description && <div className={styles.dialogSectionText}>{description}</div>}
+      </div>
+      <div>{children}</div>
+    </section>
+  );
+}
+
 /* ---------- Tooltip ---------- */
 /** Explains a term or an icon-only button. Never hide something the person needs to act. */
 export function Tooltip({ content, children, side = "top" }: { content: ReactNode; children: ReactNode; side?: "top" | "right" | "bottom" | "left" }) {

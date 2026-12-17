@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Download, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import {
-  Badge, Button, ButtonTabs, KpiCard, KpiCardGrid, RowCheckbox, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, Checkbox, MoneyInput, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
+  Badge, Button, ButtonTabs, KpiCard, KpiCardGrid, RowCheckbox, Pending, SortHeader, Twisty, SplitBar, Card, Collapsible, Count, DetailList, LinkTabs, SearchField, SectionNav, Segmented, TabCount, Toolbar, Textarea, Checkbox, MoneyInput, CHANNEL_NAMES, CHANNELS, ChannelIcon, Dialog, DialogClose, DialogSection, EmptyState, Field, Input, KpiChip, Menu, MenuContent, MenuItem,
   MenuLabel, MenuSeparator, MenuTrigger, Notice, Pill, StatusDot, TrendChart, TrendLegend, Tag, TaskRow, ProgressBar, Select, Skeleton, StatTile, SubText, Switch, Table, tableStyles, Tabs, Tooltip, useToast, type Status,
 } from "@/components/ui";
 import { COLOR_GROUPS, MOTION, RADII, SHADOWS, SPACING, TYPE_SCALE } from "@/styles/tokens";
@@ -374,7 +374,23 @@ export function DesignKit() {
               {() => <Segmented label="Remind me again in" items={[{ label: "1 day", current: true }, { label: "3 days", current: false }, { label: "7 days", current: false }]} />}
             </Field>
           </Dialog>
+          <Dialog
+            size="lg"
+            trigger={<Button>Open a sectioned form</Button>}
+            title="Sam Lee"
+            description="sam@aperitif.agency"
+            footerStart="No changes yet"
+            footer={<><DialogClose asChild><Button variant="ghost">Cancel</Button></DialogClose><Button variant="primary">Save</Button></>}
+          >
+            <DialogSection title="Slack" description="How the 9:00 summary reaches them.">
+              <Field label="Slack member ID">{(id) => <Input id={id} placeholder="U04ABC12DEF" />}</Field>
+            </DialogSection>
+            <DialogSection title="Access" description="Signs them out at once. Their history is kept.">
+              <Button variant="danger" size="sm">Deactivate</Button>
+            </DialogSection>
+          </Dialog>
         </div>
+        <p className={styles.note}>A longer form can split its body into DialogSections: a title and a line on the left, the controls on the right (Team&apos;s Edit).</p>
         <p className={styles.note}>A detail list shows one record&apos;s fields, such as a change in the change log.</p>
         <DetailList items={[{ label: "Where", value: "MUJI: Meta only" }, { label: "Before", value: "20%" }, { label: "After", value: <strong>35%</strong> }, { label: "Why", value: "Sale month, bigger swings are normal." }]} />
       </Section>

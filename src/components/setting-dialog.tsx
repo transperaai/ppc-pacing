@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import type { Target } from "@/lib/settings/resolve";
+import styles from "./setting-dialog.module.css";
 import { Button, Dialog, DialogClose, Field, Input, Notice, Select, Textarea, useToast, type ButtonVariant } from "@/components/ui";
 
 export type DialogSetting = { key: string; label: string; kind: "percent" | "count" | "dollars" | "domains" | "onOff" };
@@ -93,6 +94,7 @@ export function SettingDialog(props: {
           {props.trigger}
         </Button>
       }
+      size="wide"
       title={props.title}
       description={
         useNormal ? (
@@ -130,7 +132,7 @@ export function SettingDialog(props: {
     >
       <form
         id={formId}
-        style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
+        className={styles.form}
         onSubmit={(e) => {
           e.preventDefault();
           void submit(useNormal);
@@ -147,6 +149,7 @@ export function SettingDialog(props: {
             )}
           </Field>
         )}
+        <div className={setting.kind === "domains" ? styles.stack : styles.pair}>
         {!useNormal && props.targets.length > 1 && (
           <Field label="Where">
             {(id) => (
@@ -178,6 +181,7 @@ export function SettingDialog(props: {
             )
           }
         </Field>}
+        </div>
         <Field label="Why are you changing it?" hint="Saved in the change log with the change.">
           {(id, d) => <Textarea id={id} aria-describedby={d} value={reason} onChange={(e) => setReason(e.target.value)} />}
         </Field>
