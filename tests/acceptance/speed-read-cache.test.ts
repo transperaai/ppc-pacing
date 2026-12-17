@@ -6,6 +6,7 @@ import { loadSeed } from "@/server/test-mode/handlers";
 import { runDailyLoad } from "@/server/windsor/daily-load";
 import { pacingWorld } from "@/server/pacing";
 import { kpiWorld } from "@/server/kpis";
+import { winnersScan } from "@/server/winners";
 import { memoryDeps } from "../support/memory-deps";
 
 // Speed (17 Dec): a page view asks for each read once, and the proxy checks the session token
@@ -93,18 +94,24 @@ describe("a client page reads only its own client's figures", () => {
     expect(await deps.metrics.campaignSpend("2026-12-01", dealIds)).toEqual((await deps.metrics.campaignSpend("2026-12-01")).filter((r) => dealIds.includes(r.dealId)));
     expect(await deps.metrics.kpiFigures("2026-11-01", client.id)).toEqual((await deps.metrics.kpiFigures("2026-11-01")).filter((r) => r.clientId === client.id));
     expect(await deps.metrics.campaignSpend("2026-12-01", [])).toEqual([]);
+    expect(await deps.metrics.windowTotals("2026-12-01", "2026-12-14", client.id)).toEqual((await deps.metrics.windowTotals("2026-12-01", "2026-12-14")).filter((r) => r.clientId === client.id));
   });
 
-  it("paces and reads KPIs for one client exactly as the board does", async () => {
+  it("paces, reads KPIs and finds winners for one client exactly as the board and Winners do", async () => {
     const deps = await seeded();
     const all = await pacingWorld(deps);
     expect(all.clients.length).toBeGreaterThan(3);
     const allKpis = await kpiWorld(deps, { world: all });
+    const allWins = await winnersScan(deps);
+    expect(allWins.winners.length + allWins.near.length).toBeGreaterThan(0);
     for (const c of all.clients) {
       const one = await pacingWorld(deps, { clientId: c.client.id });
       expect(one.clients).toEqual([c]);
       const k = await kpiWorld(deps, { world: one, clientId: c.client.id });
       expect(k.clients).toEqual(allKpis.clients.filter((x) => x.client.id === c.client.id));
+      const w = await winnersScan(deps, { clientId: c.client.id });
+      expect(w.winners).toEqual(allWins.winners.filter((x) => x.clientId === c.client.id));
+      expect(w.near).toEqual(allWins.near.filter((x) => x.clientId === c.client.id));
     }
   });
 });

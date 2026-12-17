@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Bell, CalendarRange, Check, History, LayoutGrid, Pencil, Settings2, Target } from "lucide-react";
-import { Button, Card, Collapsible, DetailList, EmptyState, LinkTabs, Notice, PageHeader, Pending, Pill, StatTile, SubText, Table, TabCount, Tag, tableStyles } from "@/components/ui";
+import { Button, Card, Collapsible, DetailList, EmptyState, Notice, PageHeader, PanelTabs, Skeleton, Pending, Pill, StatTile, SubText, Table, TabCount, Tag, tableStyles } from "@/components/ui";
 import { ChannelMark, ClientPill, LinePill, money, shortDate } from "@/components/client-bits";
 import { can } from "@/lib/auth/permissions";
 import { agencyToday, clientView, lineState } from "@/lib/client-state";
@@ -128,7 +129,8 @@ const TABS = [
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; ch?: string; trend?: string; alert?: string; scope?: string; only?: string; focus?: string }> }) {
   const user = await pageUserWith("board.view");
   const { id } = await params;
-  const { tab: asked, ch, trend, alert: focusRef, scope, only, focus } = await searchParams;
+  const sp = await searchParams;
+  const { tab: asked, ch, trend, alert: focusRef, scope, only, focus } = sp;
   // Links to one alert sent before alerts had their own tab (Slack, 16-17 Dec) said tab=activity.
   const tab = TABS.find((t) => t.id === (asked === "activity" && focusRef ? "alerts" : asked))?.id ?? "plan";
   const deps = await pageDeps();
@@ -143,7 +145,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   // Ticket #9: the pacing engine's figures for this client (the same ones the board shows).
   // Ticket #17: the client's KPI readings (the same ones the board and KPI targets show).
   const worldAndKpis = pacingWorld(deps, { clientId: client.id }).then(async (world) => ({ world, kw: world.clients[0] ? await kpiWorld(deps, { world, clientId: client.id }) : null }));
-  const [history, mtd, openAlerts, { world, kw }, t, ew, failedWrites, [heldHere, scheduledEdits, people]] = await Promise.all([
+  const [history, mtd, openAlerts, { world, kw }, t, ew, failedWrites, [heldHere, scheduledEdits, people], stored] = await Promise.all([
     deps.changeLog.list({ clientIds: [client.id, ...mergedFrom.map((c) => c.id)], limit: 100 }),
     monthToDate(deps, client.id),
     deps.alerts.list({ status: ["open", "known"], clientId: client.id }),
@@ -158,6 +160,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       deps.budgetEdits.list({ clientId: client.id, statuses: ["scheduled"] }),
       deps.users.list(),
     ]),
+    // The Settings tab's values (every tab comes with the page).
+    deps.settingsStore.list(),
   ]);
   const waiting = v.liveLines.filter((d) => lineState(client, d, { today, hasLinkedAccount: linked.has(d.id) }).waitingForData);
   const pacing = world.clients[0] ?? null;
@@ -358,30 +362,32 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         </div>
 
         <Card padded={false} className={styles.tabCard}>
-        <LinkTabs
+        {/* Client page (17 Dec): every tab comes with the page, so switching is instant in the browser.
+            Campaigns, the one tab with its own reads, streams in behind the rest. */}
+        <PanelTabs
           label="Client sections"
+          initial={tab}
+          initialSearch={new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => typeof e[1] === "string")).toString()}
+          panelClassName={styles.tabBody}
           tabs={TABS.map((t) => {
             const Icon = t.icon;
             return {
+              id: t.id,
               href: t.id === "plan" ? `/clients/${client.id}` : `/clients/${client.id}?tab=${t.id}`,
               label: <><Icon size={16} aria-hidden="true" />{t.label}{t.id === "alerts" && openAlerts.length > 0 && <TabCount tone="warn">{openAlerts.length}</TabCount>}</>,
-              current: t.id === tab,
             };
           })}
-        />
-        <div className={styles.tabBody}>
-
-        {tab === "campaigns" && (v.active ? <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} pacing={pacing} focus={focus} /> : <Notice tone="neutral">Not active, so no figures load.</Notice>)}
-
-        {tab === "kpis" && (ck && editor && kw ? <KpisTab now={deps.now()} ck={ck} rules={kw.rules} editor={editor} canEdit={can(user.role, "kpiTargets.write")} scope={scope} /> : <Notice tone="neutral">Not active, so no KPIs are checked.</Notice>)}
-
-        {tab === "alerts" && <ClientAlerts name={client.name} alerts={openAlerts} now={deps.now()} canEdit={can(user.role, "alerts.write")} focusRef={focusRef} />}
-
-        {tab === "settings" && <ClientSettings client={client} stored={await deps.settingsStore.list()} role={user.role} only={only === "1"} />}
-
-        {tab === "activity" && <Activity name={client.name} history={history} today={today} />}
-
-        {tab === "plan" && <>
+          panels={{
+            campaigns: v.active ? (
+              <Suspense fallback={<Skeleton height={240} />}>
+                <Campaigns deps={deps} client={client} deals={v.liveLines} channel={ch} pacing={pacing} focus={focus} />
+              </Suspense>
+            ) : <Notice tone="neutral">Not active, so no figures load.</Notice>,
+            kpis: ck && editor && kw ? <KpisTab now={deps.now()} ck={ck} rules={kw.rules} editor={editor} canEdit={can(user.role, "kpiTargets.write")} scope={scope} /> : <Notice tone="neutral">Not active, so no KPIs are checked.</Notice>,
+            alerts: <ClientAlerts name={client.name} alerts={openAlerts} now={deps.now()} canEdit={can(user.role, "alerts.write")} focusRef={focusRef} />,
+            settings: <ClientSettings client={client} stored={stored} role={user.role} only={only === "1"} />,
+            activity: <Activity name={client.name} history={history} today={today} />,
+            plan: <>
         {v.active && <PlanPacing deps={deps} client={client} deals={v.liveLines} linked={linked} pacing={pacing} changes={world.changes} trend={trend} planner={planner} editBudget={canEdit && editProps ? <EditBudget {...editProps} place="split" /> : null} kpis={ck ? Object.fromEntries(ck.channels.map((c) => [c.dealId, c.readings.length ? chipsOf(c.readings, ck.alerts.filter((a) => a.channel === c.channel).map((a) => a.type)) : null])) : {}} />}
 
         <Collapsible title="From HubSpot" count={v.liveLines.length} description="Each channel deal as HubSpot holds it, how the app treats it, and the company record.">
@@ -440,8 +446,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           </Card>
         )}
 
-        </>}
-        </div>
+            </>,
+          }}
+        />
         </Card>
       </div>
     </>

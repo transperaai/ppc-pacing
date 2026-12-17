@@ -577,9 +577,9 @@ export function memoryRecords(opts: { testMode?: boolean } = {}) {
           .map((m) => ({ clientId: m.clientId, channel: m.channel, date: m.date, spend: m.spend, impressions: m.impressions, clicks: m.clicks, conversions: m.conversions, conversionValue: m.conversionValue, budgetLostImpressionShare: m.budgetLostImpressionShare, frequency: m.frequency })),
       );
     },
-    windowTotals: async (from, to) => {
+    windowTotals: async (from, to, clientId) => {
       const t = await testMode();
-      return addUpEntities([...metrics.values()].filter((m) => m.isTest === t && m.date >= from && m.date <= to).sort((a, b) => a.date.localeCompare(b.date)));
+      return addUpEntities([...metrics.values()].filter((m) => m.isTest === t && m.date >= from && m.date <= to && (!clientId || m.clientId === clientId)).sort((a, b) => a.date.localeCompare(b.date)));
     },
   };
 
