@@ -27,6 +27,8 @@ import { loadToday } from "@/server/windsor/daily-load";
 import { CalendarClock } from "lucide-react";
 import { SlackText } from "./slack-text";
 import { SlackCommandBox } from "./slack-command-box";
+import { AiQuestions } from "./ai-questions";
+import { aiSettings, capState } from "@/server/ai/call";
 import { TestModeButtons } from "./test-mode-actions";
 import { DAILY_HEALTH_CHECK, DAILY_SCENARIOS, type DailyResult } from "@/server/maintenance/daily";
 import { WEEKLY_HEALTH_CHECK } from "@/lib/maintenance/weekly";
@@ -73,6 +75,8 @@ export default async function SystemHealthPage() {
   const user = await pageUserWith("systemHealth.view");
   const deps = await pageDeps();
   const [stored, testMode, panel, reports, healthRows] = await Promise.all([deps.settingsStore.list(), deps.testMode(), healthPanel(deps), deps.problemReports.list(10), deps.healthChecks.latest()]);
+  // Ticket #21: /pacing ask's spend, settings and run records.
+  const [ai, aiCap, aiRuns] = await Promise.all([aiSettings(deps), capState(deps), deps.ai.runs(15)]);
   const [runs, calls, slackCalls, routerCalls, clients, deals] = await Promise.all([
     deps.runs.list(50),
     deps.outboundLog.list({ limit: 25, testMode }),
@@ -208,7 +212,7 @@ export default async function SystemHealthPage() {
               items={[
                 { label: "Test mode", value: testMode ? <Pill status="over">On</Pill> : <Pill status="neutral">Off</Pill> },
                 { label: "Paused flag", value: panel.state.paused ? <Pill status="critical">Paused</Pill> : "Checked on every request" },
-                { label: "AI daily cap", value: "US$0.50 in the app, US$1.50 on the OpenRouter key; calls stop when it's reached" },
+                { label: "AI daily cap", value: `US$${ai.dailyCap.toFixed(2)} in the app (Settings), US$1.50 on the OpenRouter key; /pacing ask stops when it's reached` },
                 { label: "Backups", value: "Supabase daily, kept 7 days; a weekly copy outside Vercel and Supabase; restore script" },
                 { label: "Switches back on", value: env.cutOffApprovers().join(", ") },
               ]}
@@ -242,6 +246,8 @@ export default async function SystemHealthPage() {
           </tbody>
         </Table>
       </Card>
+
+      <AiQuestions runs={aiRuns} spent={aiCap.spent} cap={aiCap.cap} askOn={ai.askOn} model={ai.model} testMode={testMode} />
 
       <Card
         title="Problem reports"
@@ -295,7 +301,8 @@ export default async function SystemHealthPage() {
               <h3 className={styles.sectionTitle}>Health checks: make something go wrong</h3>
               <p className={styles.muted}>
                 Each runs the real code path on the test world and the lights above follow. Meta load goes stale runs the morning load with Meta unreachable. HubSpot sync fails makes the
-                fake HubSpot refuse the app&apos;s token and runs the check; it keeps failing until Back to normal, which also reports green test results for backups, the test suite and
+                fake HubSpot refuse the app&apos;s token and runs the check; it keeps failing until Back to normal,
+                as does AI answers carry a wrong figure, which makes the test AI put a wrong dollar figure in every /pacing ask answer so the figure check stops it, which also reports green test results for backups, the test suite and
                 Sentry usage (live, GitHub Actions reports those).
               </p>
               <TestModeButtons

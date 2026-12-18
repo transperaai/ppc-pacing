@@ -51,6 +51,8 @@ export const env = {
     router: process.env.ALERT_ROUTER_SECRET || undefined,
     // OpenRouter's management key: only the emergency cut-off uses it, to disable the app's AI key (A17).
     openrouter: process.env.OPENROUTER_MANAGEMENT_KEY || undefined,
+    // Ticket #21: the app's own AI key (OpenRouter key "ppc-pacing", capped at US$1.50 a day), for /pacing ask only.
+    ai: process.env.OPENROUTER_API_KEY || undefined,
     // Ticket #24: fires the Claude maintenance task only; reads Sentry issues only.
     claude: process.env.CLAUDE_TASK_TOKEN || undefined,
     sentry: process.env.SENTRY_AUTH_TOKEN || undefined,
@@ -60,7 +62,7 @@ export const env = {
    * App Credentials). Every slash command Slack sends is checked against it.
    */
   slackSigningSecret: () => process.env.SLACK_SIGNING_SECRET || undefined,
-  /** The hash of the app's own OpenRouter key (OpenRouter → Keys), so the cut-off can disable it. Unset until AI arrives (#20). */
+  /** The hash of the app's own OpenRouter key (OpenRouter → Keys), so the cut-off can disable it. */
   openrouterKeyHash: () => process.env.OPENROUTER_KEY_HASH || undefined,
   /**
    * Who may switch the app back on after an emergency cut-off (the maintenance config's

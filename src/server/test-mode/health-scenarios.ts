@@ -3,6 +3,7 @@ import { guarded, jsonResponse } from "../guard";
 import { runCheck } from "../hubspot/sync";
 import { runDailyLoad } from "../windsor/daily-load";
 import { HUBSPOT_DOWN } from "../outbound/fakes";
+import { AI_WRONG_FIGURE } from "@/lib/test-mode/fake-ai";
 import type { Deps } from "../deps";
 
 // System health → Health checks (ticket #23, done scenario 1). Test mode only: make
@@ -13,11 +14,14 @@ import type { Deps } from "../deps";
 // - Meta goes stale: the morning load runs with Meta unreachable (other channels normal).
 // - HubSpot sync fails: the fake HubSpot refuses the app's token and the check runs, so it
 //   fails the way a revoked token would. It keeps failing until Back to normal.
+// - AI answers carry a wrong figure (ticket #21): the test AI writes a wrong dollar figure
+//   into every /pacing ask answer, so the figure check has something to stop. Until Back to normal.
 
 export const HEALTH_SCENARIOS = {
   normal: "Back to normal",
   meta_stale: "Meta load goes stale",
   hubspot_down: "HubSpot sync fails",
+  ai_wrong_figure: "AI answers carry a wrong figure",
 } as const;
 
 const body = z.object({ scenario: z.enum(Object.keys(HEALTH_SCENARIOS) as [keyof typeof HEALTH_SCENARIOS]) }).strict();
@@ -49,6 +53,10 @@ export const runHealthScenario = guarded("jobs.runTest", async (req, { user, dep
     return jsonResponse({ message: "Morning load ran with Meta unreachable. Meta is out of date." }, 201);
   }
   const state = await deps.systemState.get();
+  if (scenario === "ai_wrong_figure") {
+    await deps.systemState.setTestFaults([...new Set([...state.testFaults, AI_WRONG_FIGURE])]);
+    return jsonResponse({ message: "The test AI now puts a wrong figure in its answers. Ask with /pacing ask below; Back to normal stops it." }, 201);
+  }
   await deps.systemState.setTestFaults([...new Set([...state.testFaults, HUBSPOT_DOWN])]);
   const run = await runCheck(deps, who);
   return jsonResponse({ message: `HubSpot check ${run.result}: ${run.message ?? ""}`.trim() }, 201);

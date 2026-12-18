@@ -6,6 +6,8 @@ import type { Deps, HealthCheckRow, Run, SystemState } from "./deps";
 import { CHECK_JOB, WEBHOOK_JOB } from "./hubspot/sync";
 import { FORCED_RECONCILE_JOB, RECONCILE_JOB, WRITE_CHECK_JOB } from "./budget/reconcile";
 import { DAILY_LOAD_JOB } from "./windsor/daily-load";
+import { capState } from "./ai/call";
+import { agencyToday } from "@/lib/client-state";
 import { ACCOUNT_CHECK_JOB } from "./windsor/accounts";
 
 // System health (F-25, maintenance kit A10, A20, A24; ticket #23). Every light is worked
@@ -148,9 +150,19 @@ export function errorsLight(runs: Run[], o: { now: Date; testMode: boolean }): H
   return { id: "errors", label: "Errors", level: other.length >= 3 ? "red" : "amber", value: plural(other.length, "failed run"), reason: `${[...new Set(other.map((r) => r.job))].join(", ")}: ${other[0].message ?? "no reason recorded"}.${elsewhere}` };
 }
 
-/** AI spend today. The app makes no AI calls until the /pacing ask (#20); the cap is US$0.50 a day. */
-export function aiSpendLight(): HealthLight {
-  return { id: "ai", label: "AI spend today", level: "green", value: "US$0.00", reason: "of the US$0.50 daily cap. No AI calls yet: they arrive with /pacing ask." };
+/** AI spend today against the daily cap (ticket #21): amber from 80% (the Slack warning), red at the cap (/pacing ask stopped). */
+export function aiSpendLight(s: { spent: number; cap: number; questions: number }): HealthLight {
+  const share = s.cap > 0 ? s.spent / s.cap : 1;
+  const level: HealthLevel = share >= 1 ? "red" : share >= 0.8 ? "amber" : "green";
+  const cap = `US$${s.cap.toFixed(2)}`;
+  const asked = s.questions === 1 ? "1 /pacing ask question today" : `${s.questions} /pacing ask questions today`;
+  return {
+    id: "ai",
+    label: "AI spend today",
+    level,
+    value: `US$${s.spent.toFixed(s.spent > 0 && s.spent < 0.1 ? 3 : 2)}`,
+    reason: level === "red" ? `The ${cap} daily cap is reached: /pacing ask is stopped until tomorrow. ${asked}.` : `of the ${cap} daily cap (${Math.round(share * 100)}%). ${asked}.`,
+  };
 }
 
 /** Results of checks that run outside the app: missing or late is amber, so a silent check never looks green. */
@@ -226,6 +238,8 @@ export async function healthPanel(deps: Deps): Promise<HealthPanel> {
   const badChannels = coloured.filter((c) => c.level !== "green");
   const lastLoad = runs.find((r) => r.job === DAILY_LOAD_JOB && r.isTest === testMode && r.result !== "running");
   const routerOk = testMode || env.alertRouterConfigured();
+  const [cap, recentRuns] = await Promise.all([capState(deps), deps.ai.runs(200)]);
+  const ai = { spent: cap.spent, cap: cap.cap, questions: recentRuns.filter((r) => agencyToday(new Date(r.startedAt)) === cap.day).length };
 
   const tiles: HealthLight[] = [
     {
@@ -243,7 +257,7 @@ export async function healthPanel(deps: Deps): Promise<HealthPanel> {
       value: testMode ? "Test mode" : routerOk ? "Connected" : "Not connected",
       reason: testMode ? "The app answers for the router; nothing leaves the app." : routerOk ? "Alerts go out through the shared router." : "Alerts stay in the Alerts log until ALERT_ROUTER_URL is set.",
     },
-    aiSpendLight(),
+    aiSpendLight(ai),
   ];
   const backups = outsideCheck("backups", "Backups", rows, { now, missing: "The daily backup check hasn't reported yet (GitHub Actions, Backups workflow)." });
   const restore = rows.find((r) => r.checkName === "restore_test");

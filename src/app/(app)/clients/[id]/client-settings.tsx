@@ -69,7 +69,7 @@ function ClientSettingsBody({ client, stored: fromServer, role, only }: Props) {
               <div key={targetKey(o.target)} className={own.override}>
                 <SubText>{where}</SubText>
                 <span className={styles.value}>{formatValue(d, o.value)}</span>
-                {canEdit && <SettingDialog mode="useNormal" trigger="Use normal" title={`Use normal: ${label}, ${d.label}`} settings={[{ key: d.key, label: d.label, kind: d.kind }]} targets={[t]} normal={without} />}
+                {canEdit && <SettingDialog mode="useNormal" trigger="Use normal" title={`Use normal: ${label}, ${d.label}`} settings={[{ key: d.key, label: d.label, kind: d.kind, options: d.options }]} targets={[t]} normal={without} />}
               </div>
             );
           })}
@@ -77,7 +77,7 @@ function ClientSettingsBody({ client, stored: fromServer, role, only }: Props) {
             <SettingDialog
               trigger="Change"
               title={`${client.name}: ${d.label}`}
-              settings={[{ key: d.key, label: d.label, kind: d.kind }]}
+              settings={[{ key: d.key, label: d.label, kind: d.kind, options: d.options }]}
               targets={targets(d)}
               normal={normal}
             />

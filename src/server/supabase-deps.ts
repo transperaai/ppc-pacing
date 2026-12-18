@@ -1,3 +1,4 @@
+import { aiStore } from "./ai/store-supabase";
 import "server-only";
 import { env } from "@/lib/env";
 import { supabaseAdmin, supabaseForRequest } from "@/lib/supabase/server";
@@ -211,6 +212,7 @@ export async function supabaseDeps(o: { readCache?: boolean } = {}): Promise<Dep
     extras: extraStore(db, testMode),
     testClock: testClockStore(db),
     slackPosts: slackPostStore(db, testMode),
+    ai: aiStore(db, testMode),
   };
 }
 
