@@ -129,8 +129,8 @@ export const slack = {
    * Ticket #20: answer a slash command later, through the response_url Slack gave with it (good for
    * 30 minutes, up to 5 replies). Only the person who typed the command sees it.
    */
-  commandReply: (outbound: Outbound, q: { responseUrl: string; text: string; purpose: string }, who: Who = {}) =>
-    outbound.call({ service: "slack", method: "POST", url: q.responseUrl, body: { response_type: "ephemeral", replace_original: false, text: q.text }, purpose: q.purpose }, who),
+  commandReply: (outbound: Outbound, q: { responseUrl: string; text: string; purpose: string; realSlack?: boolean }, who: Who = {}) =>
+    outbound.call({ service: "slack", method: "POST", url: q.responseUrl, body: { response_type: "ephemeral", replace_original: false, text: q.text }, purpose: q.purpose, ...(q.realSlack ? { realSlackReply: true } : {}) }, who),
   postMessage: (outbound: Outbound, q: { channel: string; text: string; purpose: string; threadTs?: string }, who: Who = {}) =>
     outbound.call(
       {

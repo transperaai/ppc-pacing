@@ -284,9 +284,10 @@ export async function runSlackCommand(deps: Deps, i: CommandInput): Promise<stri
 }
 
 /** Send a later answer through the command's response_url (in test mode, to the Slack test log). */
-export async function replyLater(deps: Deps, o: { responseUrl: string; command: string; actorId: string | null }, text: string): Promise<void> {
+/** realSlack: the command came from real, signed Slack, so the answer goes back to it even in test mode. */
+export async function replyLater(deps: Deps, o: { responseUrl: string; command: string; actorId: string | null; realSlack?: boolean }, text: string): Promise<void> {
   if (!isSlackResponseUrl(o.responseUrl)) throw new Error("Not a Slack response_url.");
-  await slack.commandReply(deps.outbound, { responseUrl: o.responseUrl, text, purpose: `Slack command reply: ${o.command}` }, { actorId: o.actorId });
+  await slack.commandReply(deps.outbound, { responseUrl: o.responseUrl, text, purpose: `Slack command reply: ${o.command}`, realSlack: o.realSlack }, { actorId: o.actorId });
 }
 
 // ---------- Slack's request ----------
@@ -359,7 +360,7 @@ export async function handleSlackCommand(req: Request, deps: Deps, defer: Defer,
         deps.errors.report(e, { step: "Slack command", userId: user.id, input: { command: typed } });
         return "Something went wrong answering that, and it has been reported. The pacing board has the same figures.";
       });
-      await replyLater(deps, { responseUrl, command: typed, actorId: user.id }, answer).catch((e) => deps.errors.report(e, { step: "Slack command reply", userId: user.id }));
+      await replyLater(deps, { responseUrl, command: typed, actorId: user.id, realSlack: true }, answer).catch((e) => deps.errors.report(e, { step: "Slack command reply", userId: user.id }));
     });
 
   if (isSlow(parsed) && isSlackResponseUrl(responseUrl)) {

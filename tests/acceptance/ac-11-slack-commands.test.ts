@@ -262,6 +262,18 @@ describe("Only linked Slack users, signed by Slack", () => {
     expect(reply).toContain("*Today so far · MUJI*");
   });
 
+  it("in test mode, the answer to a command real Slack sent still reaches Slack, and nothing else does", async () => {
+    const w = await world();
+    const { defer, run } = collect();
+    await handleSlackCommand(await slackRequest(w, { command: "/pacing", text: "ask which clients are overspending?", user_id: "U0SHRISHTI" }), w.deps, defer);
+    await run();
+    // Only the reply went out, to that command's own response_url; the AI and Windsor stayed fake.
+    expect(w.deps.network).toEqual([{ url: "https://hooks.slack.com/commands/T1/1/abc", method: "POST" }]);
+    const [call] = (await w.deps.outboundLog.list({ service: "slack", limit: 5 })).filter((c) => c.url.startsWith("https://hooks.slack.com/"));
+    expect(call).toMatchObject({ fake: false, testMode: true });
+    expect((await w.deps.outboundLog.list({ service: "ai", limit: 5 })).every((c) => c.fake)).toBe(true);
+  });
+
   it("`/pacing ask` goes to ticket #21's handler after the acknowledgement", async () => {
     const w = await world();
     const { defer, run } = collect();
@@ -288,6 +300,7 @@ describe("Test mode: try a command from System health", () => {
     const body = (await res.json()) as { command: string; reply: string };
     expect(body.reply).toContain("*Pacing · Aussie Buckets*");
     expect(await replies(w)).toEqual([body.reply]);
+    expect(w.deps.network).toEqual([]);
   });
 
   it("is refused outside test mode, and for a Viewer", async () => {
