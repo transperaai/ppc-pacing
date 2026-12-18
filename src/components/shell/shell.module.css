@@ -7,6 +7,7 @@
 .brand span { font: var(--text-heading); }
 .label { white-space: nowrap; transition: opacity var(--duration-fast) var(--ease-out); }
 .group { white-space: nowrap; padding: var(--space-4) 10px 6px; font: 500 12px/16px var(--font-sans); color: var(--ink-muted); }
+.groupFirst { padding-top: 0; }
 .link { position: relative; display: flex; flex: none; overflow: hidden; white-space: nowrap; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: var(--radius-md); text-decoration: none; font: var(--text-label); color: var(--ink-muted);
   transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
 .link:hover { background: var(--sidebar-hover); color: var(--ink); }
@@ -33,6 +34,7 @@
   .shell[data-sidebar="collapsed"] .group { padding: var(--space-3) 0 var(--space-2); }
   .shell[data-sidebar="collapsed"] .group::after { content: ""; display: block; height: 1px; margin: 0 10px; background: var(--border); }
   .shell[data-sidebar="collapsed"] .group .label { display: none; }
+  .shell[data-sidebar="collapsed"] .groupFirst { display: none; }
 }
 
 .main { min-width: 0; display: flex; flex-direction: column; }

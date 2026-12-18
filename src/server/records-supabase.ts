@@ -278,6 +278,11 @@ export function outboundLog(db: SupabaseClient): OutboundLog {
       if (f.testMode !== undefined) q = q.eq("test_mode", f.testMode);
       return ((check(await q) ?? []) as CallRow[]).map(toCall);
     },
+    countSince: async (f) => {
+      const { count, error } = await db.from("outbound_calls").select("id", { count: "exact", head: true }).eq("service", f.service).eq("test_mode", f.testMode).gte("at", f.since);
+      if (error) throw new Error(error.message);
+      return count ?? 0;
+    },
   };
 }
 

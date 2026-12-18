@@ -37,7 +37,7 @@ export default async function TestHubspotPage() {
   const [testMode, portal, clients] = await Promise.all([deps.testMode(), deps.testPortal.list(), deps.clients.list()]);
   const header = (
     <PageHeader
-      eyebrow={<Link href="/system-health">System health</Link>}
+      eyebrow={<Link href="/system-health/test-tools">System health · Test tools</Link>}
       title="Test HubSpot"
       description="A fake HubSpot portal for test mode. Change a company or deal here as you would in HubSpot; the app hears about it through the same webhook and 15-minute check it uses for the real one. Nothing here touches Aperitif's HubSpot."
     />

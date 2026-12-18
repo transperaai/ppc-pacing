@@ -44,22 +44,29 @@ export async function checkWindsorAccounts(deps: Deps, o: { userId: string | nul
   let listed = 0;
   const failed: string[] = [];
   const run = await recordRun(deps, { name: ACCOUNT_CHECK_JOB, expectsRecords: false, isTest: testMode, userId: o.userId }, async () => {
-    for (const channel of CHANNELS) {
-      const connector = WINDSOR_CONNECTORS[channel];
-      let accounts: ReturnType<typeof parseAccounts> = null;
-      try {
-        const res = await windsor.accounts(deps.outbound, { connector, fakeVariant: o.fakeVariant }, { actorId: o.userId });
-        accounts = res.status === 200 ? parseAccounts(res.body, connector) : null;
-      } catch {
-        accounts = null;
-      }
+    // Speed (18 Dec): the eight connectors are read at the same time, not one after another.
+    // Each is still its own call (never datasource=all); results are counted in channel order.
+    const results = await Promise.all(
+      CHANNELS.map(async (channel) => {
+        const connector = WINDSOR_CONNECTORS[channel];
+        try {
+          const res = await windsor.accounts(deps.outbound, { connector, fakeVariant: o.fakeVariant }, { actorId: o.userId });
+          return { channel, accounts: res.status === 200 ? parseAccounts(res.body, connector) : null };
+        } catch {
+          return { channel, accounts: null };
+        }
+      }),
+    );
+    for (const { channel, accounts } of results) {
       if (!accounts) {
         failed.push(CHANNEL_LABELS[channel]);
         continue;
       }
       listed += accounts.length;
-      added += (await deps.windsorAccounts.seen(accounts, deps.now().toISOString())).added;
     }
+    // All the accounts listed are recorded in one go.
+    const all = results.flatMap((r) => r.accounts ?? []);
+    if (all.length) added = (await deps.windsorAccounts.seen(all, deps.now().toISOString())).added;
     return { recordCount: listed, problem: failed.length ? `Windsor's account list couldn't be read for ${failed.join(", ")}.` : null };
   });
   return { run, added, listed, failed };

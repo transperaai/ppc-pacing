@@ -1,6 +1,6 @@
 .stack { display: flex; flex-direction: column; gap: var(--space-5); }
 .section { display: flex; flex-direction: column; gap: var(--space-3); }
-.section + .section { padding-top: var(--space-5); border-top: 1px solid var(--border); }
+.section + .section { margin-top: var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--border); }
 .sectionTitle { font: var(--text-heading); color: var(--ink); }
 .muted { font: var(--text-body); color: var(--ink-muted); max-width: 72ch; }
 .seedLine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); font: var(--text-body); }

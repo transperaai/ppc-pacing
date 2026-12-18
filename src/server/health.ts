@@ -177,11 +177,14 @@ export function outsideCheck(id: string, label: string, rows: HealthCheckRow[], 
 
 export async function capacityLines(deps: Deps, now: Date, rows: HealthCheckRow[]): Promise<CapacityLine[]> {
   const testMode = await deps.testMode();
-  const [links, calls, size] = await Promise.all([deps.linkedAccounts.list(), deps.outboundLog.list({ service: "hubspot", limit: 1000, testMode }), deps.databaseSize()]);
-  const deals = await deps.deals.list();
+  // Speed (18 Dec): the last 24 hours of HubSpot calls are counted in the database, not read in full.
+  const since = new Date(now.getTime() - 24 * HOUR).toISOString();
+  const countCalls = deps.outboundLog.countSince
+    ? deps.outboundLog.countSince({ service: "hubspot", testMode, since })
+    : deps.outboundLog.list({ service: "hubspot", limit: 1000, testMode }).then((calls) => calls.filter((c) => now.getTime() - Date.parse(c.at) < 24 * HOUR).length);
+  const [links, hubspotToday, size, deals] = await Promise.all([deps.linkedAccounts.list(), countCalls, deps.databaseSize(), deps.deals.list()]);
   const dealChannel = new Map(deals.map((d) => [d.id, d.channel]));
   const sources = new Set(links.map((l) => dealChannel.get(l.dealId)).filter(Boolean)).size;
-  const hubspotToday = calls.filter((c) => now.getTime() - Date.parse(c.at) < 24 * HOUR).length;
   const sentry = rows.find((r) => r.checkName === "sentry_usage");
   const sentryUsed = sentry && typeof (sentry.data as { errors?: unknown } | null)?.errors === "number" ? (sentry.data as { errors: number }).errors : null;
   return [
@@ -230,15 +233,23 @@ function protectionsLight(state: SystemState, o: { testMode: boolean }): HealthL
 export async function healthPanel(deps: Deps): Promise<HealthPanel> {
   const now = deps.now();
   const testMode = await deps.testMode();
-  const [runs, rows, state, channels] = await Promise.all([deps.runs.list(300), deps.healthChecks.latest(), deps.systemState.get(), channelHealth(deps, now)]);
+  // Speed (18 Dec): every read the panel needs is asked for at once, not in four rounds.
+  const rowsP = deps.healthChecks.latest();
+  const [runs, rows, state, channels, capacity, [cap, recentRuns], openLight] = await Promise.all([
+    deps.runs.list(300),
+    rowsP,
+    deps.systemState.get(),
+    channelHealth(deps, now),
+    rowsP.then((r) => capacityLines(deps, now, r)),
+    Promise.all([capState(deps), deps.ai.runs(200)]),
+    openAlertsLight(deps, now),
+  ]);
   const hubspot = hubspotHealth(runs, { now, testMode });
-  const capacity = await capacityLines(deps, now, rows);
   const coloured = channels.filter((c) => c.level !== null);
   const freshLevel = worst(coloured.map((c) => c.level!));
   const badChannels = coloured.filter((c) => c.level !== "green");
   const lastLoad = runs.find((r) => r.job === DAILY_LOAD_JOB && r.isTest === testMode && r.result !== "running");
   const routerOk = testMode || env.alertRouterConfigured();
-  const [cap, recentRuns] = await Promise.all([capState(deps), deps.ai.runs(200)]);
   const ai = { spent: cap.spent, cap: cap.cap, questions: recentRuns.filter((r) => agencyToday(new Date(r.startedAt)) === cap.day).length };
 
   const tiles: HealthLight[] = [
@@ -255,7 +266,7 @@ export async function healthPanel(deps: Deps): Promise<HealthPanel> {
       label: "Alert router",
       level: routerOk ? "green" : "amber",
       value: testMode ? "Test mode" : routerOk ? "Connected" : "Not connected",
-      reason: testMode ? "The app answers for the router; nothing leaves the app." : routerOk ? "Alerts go out through the shared router." : "Alerts stay in the Alerts log until ALERT_ROUTER_URL is set.",
+      reason: testMode ? "The app answers for the router; nothing leaves the app." : routerOk ? "Alerts go out through the shared router." : "Alerts stay in the Alerts log until the router is set up.",
     },
     aiSpendLight(ai),
   ];
@@ -269,7 +280,7 @@ export async function healthPanel(deps: Deps): Promise<HealthPanel> {
     { id: tests.id, label: tests.label, level: tests.level, value: tests.value, reason: tests.reason },
     { id: backups.id, label: backups.label, level: backups.level, value: backups.value, reason: backups.reason },
     capacityLight(capacity),
-    await openAlertsLight(deps, now),
+    openLight,
     protectionsLight(state, { testMode }),
   ];
   return { checkedAt: now.toISOString(), overall: worst([...tiles, ...checks].map((l) => l.level)), tiles, channels, hubspot, checks, capacity, state, testMode };

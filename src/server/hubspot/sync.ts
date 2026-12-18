@@ -43,8 +43,9 @@ async function ownerNames(deps: Deps, snap: Snapshot, fromOwner: boolean, who: {
   if (fromOwner) for (const c of snap.companies) { const v = text(c.properties[COMPANY_PROPS.owner]); if (v) ids.add(v); }
   for (const d of snap.deals) { const v = text(d.properties[DEAL_PROPS.accountManager]); if (v && /^\d+$/.test(v)) ids.add(v); }
   const names: Record<string, string> = {};
-  for (const id of ids) {
-    const res = await hubspot.getOwner(deps.outbound, id, who);
+  // Speed (18 Dec): every owner is looked up at the same time.
+  const found = await Promise.all([...ids].map(async (id) => ({ id, res: await hubspot.getOwner(deps.outbound, id, who) })));
+  for (const { id, res } of found) {
     const o = res.body as { firstName?: string; lastName?: string; email?: string };
     if (res.status === 200) names[id] = [o.firstName, o.lastName].filter(Boolean).join(" ") || o.email || id;
   }
@@ -67,6 +68,7 @@ export async function applySnapshot(deps: Deps, raw: Snapshot, how: SyncHow, who
   const snap = judged.snapshot;
   const [clients, deals, stored, isTest] = await Promise.all([deps.clients.list(), deps.deals.list(), deps.settingsStore.list(), deps.testMode()]);
   const fromOwner = resolveSetting(AM_FROM_OWNER_KEY, stored).value === true;
+  const [names, stageMap] = await Promise.all([ownerNames(deps, snap, fromOwner, who), stages(deps, who)]);
   const plan = reconcile({
     snapshot: snap,
     clients,
@@ -74,8 +76,8 @@ export async function applySnapshot(deps: Deps, raw: Snapshot, how: SyncHow, who
     now: new Date().toISOString(),
     isTest,
     amFromCompanyOwner: fromOwner,
-    ownerNames: await ownerNames(deps, snap, fromOwner, who),
-    stages: await stages(deps, who),
+    ownerNames: names,
+    stages: stageMap,
     newId: randomUUID,
     knownId: isTest
       ? (kind, hsId) =>

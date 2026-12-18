@@ -5,7 +5,7 @@
 .table td { padding: var(--row-padding); border-bottom: 1px solid var(--border); vertical-align: middle; transition: background-color var(--duration-fast) var(--ease-out); }
 .table tbody tr:last-child td { border-bottom: 0; }
 .table tbody tr:hover td { background: var(--surface-sunken); }
-.table tbody tr { animation: ap-fade-up var(--duration-slow) var(--ease-out) both; }
+.table tbody tr { animation: ap-fade-up var(--duration) var(--ease-out) both; }
 .num { text-align: right !important; white-space: nowrap; }
 .sub { display: block; font: var(--text-small); color: var(--ink-muted); margin-top: 2px; }
 .actions { text-align: right !important; white-space: nowrap; width: 1%; }

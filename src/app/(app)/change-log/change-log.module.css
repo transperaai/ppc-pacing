@@ -6,3 +6,4 @@
 .beforeAfter { display: block; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .beforeAfter strong { color: var(--ink); }
 .view { text-align: right; width: 1%; white-space: nowrap; }
+.who { white-space: nowrap; }

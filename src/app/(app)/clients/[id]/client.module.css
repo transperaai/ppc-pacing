@@ -47,7 +47,7 @@
 .budgetHead { margin-bottom: var(--space-2); }
 .budgetLine { margin: 0 0 var(--space-3); font: var(--text-body); }
 .campaignList { display: flex; flex-direction: column; gap: var(--space-4); }
-.campaign, .campaignTotal { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.campaign, .campaignTotal { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
 .campaignTotal { border-style: none; border-top: 1px solid var(--border); border-radius: 0; }
 .campaignTop { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(120px, 1fr)); gap: var(--space-4); align-items: start; }
 @media (max-width: 800px) { .campaignTop { grid-template-columns: 1fr 1fr; } }
@@ -89,7 +89,7 @@
 .kpiNote { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; font: var(--text-small); color: var(--ink-muted); }
 .kpiNote svg { flex: none; margin-top: 1px; }
 .kpiActions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
-.blockChips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.blockChips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* Ticket #16: Flight planner (panel) and the plan's parts (Total, normal budget, each Extra). */
 .fp { display: flex; flex-direction: column; gap: var(--space-5); }
 .fpTop { display: flex; flex-direction: column; gap: var(--space-4); }

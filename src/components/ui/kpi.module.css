@@ -10,7 +10,7 @@
 .value { font: var(--text-metric); letter-spacing: var(--tracking-tight); color: var(--ink); font-variant-numeric: tabular-nums; }
 .line { font: var(--text-small); color: var(--ink); font-variant-numeric: tabular-nums; }
 .muted { font: var(--text-small); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-.pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; padding-top: var(--space-1); }
+.pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; padding-top: var(--space-2); }
 .action { align-self: flex-start; margin-top: auto; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-4); align-items: stretch; }
 
