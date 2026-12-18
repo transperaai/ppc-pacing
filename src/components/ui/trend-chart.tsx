@@ -229,7 +229,9 @@ export function TrendChart({ points, budget, today, status, markers = [], label,
           })}
         </div>
       )}
-      <table className="sr-only">
+      {/* A table ignores the 1px box, so the screen-reader tables sit inside a hidden div; otherwise their rows stretch the page below the app. */}
+      <div className="sr-only">
+      <table>
         <caption>{label}</caption>
         <thead>
           <tr><th>Day</th><th>Plan to date</th><th>Spent to date</th><th>Forecast</th></tr>
@@ -241,7 +243,7 @@ export function TrendChart({ points, budget, today, status, markers = [], label,
         </tbody>
       </table>
       {extras.filter((l) => l.points?.length).map((l) => (
-        <table key={`t${l.start}${l.name}`} className="sr-only">
+        <table key={`t${l.start}${l.name}`}>
           <caption>Extra {l.name}: its own plan, spend and forecast</caption>
           <thead>
             <tr><th>Day</th><th>Extra plan to date</th><th>Extra spent to date</th><th>Extra forecast</th></tr>
@@ -253,6 +255,7 @@ export function TrendChart({ points, budget, today, status, markers = [], label,
           </tbody>
         </table>
       ))}
+      </div>
     </div>
   );
 }

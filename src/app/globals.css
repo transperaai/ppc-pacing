@@ -24,5 +24,5 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @keyframes ap-fade { from { opacity: 0; } to { opacity: 1; } }
 /* Global keyframes, for globals and inline styles only: CSS modules rename keyframes, so each module defines the ones it uses. */
 /* Content enters with a short fade; lists stagger via --i (index) on each item. */
-.ap-enter { animation: ap-fade-up var(--duration-slow) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); }
+.ap-enter { animation: ap-fade-up var(--duration) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 30ms); }
 @keyframes ap-slide { 0%, 15% { transform: translateX(0); } 50%, 65% { transform: translateX(160px); } 100% { transform: translateX(0); } }
