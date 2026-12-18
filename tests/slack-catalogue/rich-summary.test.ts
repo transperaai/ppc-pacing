@@ -24,7 +24,7 @@ describe("Slack catalogue", () => {
     expect((await runKpiScenario(post("/api/test-mode/kpi-scenario", { scenario: "leaselab_cpa_100" }), deps)).status).toBe(201);
     await extraUnderspend(post("/api/test-mode/extra-underspend"), deps);
     const s = await buildSummary(deps);
-    expect(s.main).toContain("Pacing summary");
+    expect(s.main).toContain("Pacing check");
     expect(SEED.length).toBeGreaterThan(0);
     if (process.env.SLACK_CAPTURE_RICH) {
       const { writeFileSync } = await import("node:fs");

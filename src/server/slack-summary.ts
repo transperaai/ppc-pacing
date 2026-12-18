@@ -86,6 +86,7 @@ export async function buildSummary(deps: Deps, day?: string): Promise<Summary> {
   const flights = await summaryFlights(deps);
 
   const covered = (clientId: string, channel: string) => spendRows.filter((r) => r.clientId === clientId && r.channel === channel && days.includes(r.date)).reduce((s, r) => s + r.spend, 0);
+  const liveChannel = (clientId: string, channel: string) => world.clients.some((c) => c.client.id === clientId && c.channels.some((x) => x.deal.channel === channel));
   const pacingAlert = (clientId: string, channel: string) => {
     const a = active.find((x) => x.clientId === clientId && x.channel === channel && (CHANNEL_TYPES.includes(x.type as never) || x.type === "no_data"));
     return a ? { ref: a.ref, known: a.status === "known" } : null;
@@ -104,6 +105,10 @@ export async function buildSummary(deps: Deps, day?: string): Promise<Summary> {
       spent: pace.pacing?.spent ?? null,
       expected: pace.pacing?.expected ?? null,
       budget: pace.pacing?.budget ?? null,
+      forecast: pace.pacing?.forecast ?? null,
+      variance: pace.pacing?.variance ?? null,
+      criticalBecause: pace.pacing?.criticalBecause ?? null,
+      accountId: links.find((l) => l.dealId === deal.id)?.accountId ?? null,
       covered: Math.round(covered(client.id, deal.channel!) * 100) / 100,
       flight: flightStatusSuffix(runningOn(world.extras.filter((x) => x.dealId === deal.id), world.today)),
       alert: pacingAlert(client.id, deal.channel!),
@@ -141,6 +146,7 @@ export async function buildSummary(deps: Deps, day?: string): Promise<Summary> {
     repeating: active.filter((a) => repeatsEachMorning(a) && a.clientId).map(toSummaryAlert),
     kpi: active.filter((a) => isKpiAlertType(a.type)).map(toSummaryAlert),
     mismatches: active.filter((a) => a.type === BUDGET_MISMATCH || a.type === RECONCILE_DRIFT).map(toSummaryAlert),
+    daySpend: days.map((d) => ({ day: d, spend: Math.round(spendRows.filter((r) => r.date === d && liveChannel(r.clientId, r.channel)).reduce((t, r) => t + r.spend, 0) * 100) / 100 })),
     immediateOpen: active.filter((a) => a.status === "open" && (ALERT_TYPES as Record<string, { route: string } | undefined>)[a.type]?.route === "immediate").length,
     budgetChanges,
     extrasEnded: flights.ended.map((e) => ({ clientId: e.clientId, text: e.text })),

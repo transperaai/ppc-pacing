@@ -1,4 +1,5 @@
-import { ROUTER_SEVERITY, pacingCommand, routerTitle, type RouterAlert, type RouterAnswer } from "@/lib/alert-router";
+import { ROUTER_SEVERITY, pacingCommand, type RouterAlert, type RouterAnswer } from "@/lib/alert-router";
+import { testAlertMessage } from "@/lib/slack-messages";
 import { env } from "@/lib/env";
 import { SEED } from "@/lib/test-mode/seed";
 import { router } from "./connectors";
@@ -15,13 +16,20 @@ export const TEST_ALERT_REF = "PA-TEST";
 
 export function testAlert(): RouterAlert {
   const aussie = SEED.find((c) => c.name === "Aussie Buckets")!;
+  const link = `${env.appUrl()}/clients/${aussie.id}`;
+  // Message 1 exactly, marked as a test (Austin's Slack review, issue 61).
+  const m = testAlertMessage(
+    { clientName: "Aussie Buckets", channel: "google_ads", appLink: link, accountId: null },
+    { spentYesterday: 412.5, dataTo: null, spent: 3200, expected: 2709.68, budget: 6000, forecast: 6960.28, variance: 0.181, criticalBecause: "spend" },
+  );
   return {
     source: "test",
     test: true,
     ref: TEST_ALERT_REF,
-    title: routerTitle("Test alert. Critical overspend: Aussie Buckets Google Ads is 18.1% over pace ($3,200 spent, $2,709.68 expected to 14 Dec)"),
+    title: m.title,
+    layout: m.layout,
     severity: ROUTER_SEVERITY.critical,
-    link: `${env.appUrl()}/clients/${aussie.id}`,
+    link,
     command: pacingCommand("Aussie Buckets"),
     mentions: [],
   };

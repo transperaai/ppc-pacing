@@ -6,12 +6,14 @@ import { env } from "@/lib/env";
 import { COMPANY_PROPS, DEAL_PROPS, parseMoney } from "@/lib/hubspot/fields";
 import type { Snapshot } from "@/lib/hubspot/reconcile";
 import { appValuesFor, changeWords, channelLabel, escalationDue, isHeld, judgeClient, sizeBandFor, type HubspotBudgetChange } from "@/lib/hubspot-changes";
-import { ordinal } from "@/lib/alerts";
-import { slack } from "../connectors";
+import { router } from "../connectors";
+import { ROUTER_SEVERITY } from "@/lib/alert-router";
+import { heldChange, heldChangeDm, heldChangeReminder, hubspotLink, smallChangeApplied, type BudgetWhere } from "@/lib/slack-messages";
+import { SLACK_KEYS } from "@/lib/settings/catalogue";
+import { resolveSetting } from "@/lib/settings/resolve";
 import type { BudgetEdit, Deps, HeldChange } from "../deps";
 import { guarded, jsonResponse } from "../guard";
-import { escalationMentions, mention } from "../windsor/no-data-alert";
-import { slackMention } from "@/lib/slack-summary";
+import { escalationIds, mention, mentionTarget } from "../windsor/no-data-alert";
 import { applyAppValues, writeBackOff, writeBackOld } from "./edit";
 import { loadToday } from "../windsor/daily-load";
 import { checkAfterWrite } from "./reconcile";
@@ -44,6 +46,12 @@ type Who = { actorId?: string | null };
 
 /** "Aussie Buckets · Google Ads" or "Aussie Buckets · Monthly budget". */
 const subjectOf = (client: Client, deal: ChannelDeal | null | undefined) => `${client.name} · ${deal ? channelLabel(deal) : "Monthly budget"}`;
+const budgetWhere = (client: Client, deal: ChannelDeal | null | undefined): BudgetWhere => ({
+  subject: subjectOf(client, deal),
+  budgetChangesLink: budgetChangesLink(),
+  clientLink: `${env.appUrl()}/clients/${client.id}`,
+  hubspot: hubspotLink(env.hubspotPortalId(), { companyId: client.hubspotCompanyId ?? null, dealId: deal?.hubspotDealId ?? null }),
+});
 
 /** What HubSpot says in a snapshot: each company's Client Total Budget and each deal's Client Channel Budget (undefined when not read). */
 function hubspotValues(snap: Snapshot) {
@@ -165,12 +173,15 @@ async function announceHeld(deps: Deps, o: { held: HeldChange; client: Client; d
     severity: "high",
     runId: null,
   });
-  const text = [
-    `:large_orange_circle: *${conflict ? "HubSpot change conflicts with a scheduled change" : "Big HubSpot change waiting"}* · ${alert.ref} · ${subjectOf(client, o.deal)}`,
-    `${await mention(deps, client.accountManager ?? null)} ${detail}`,
-    budgetChangesLink(),
-  ].join("\n");
-  await slack.postMessage(deps.outbound, { channel: BUDGET_ALERTS_SLACK_CHANNEL, text, purpose: `Held HubSpot change ${alert.ref} to Slack` }, { actorId: o.actorId });
+  const m = heldChange(budgetWhere(client, o.deal), { change: `${amount(change.before)} → ${amount(change.after)} (${changeWords(change.before, change.after)})`, by: o.held.changedBy ?? null, why, oldAmount: amount(change.before) });
+  await router
+    .send(
+      deps.outbound,
+      { source: "app", test: await deps.testMode(), ref: alert.ref, title: m.title, layout: m.layout, severity: ROUTER_SEVERITY.high, link: budgetChangesLink(), command: `/pacing ${client.name}`, mentions: await mentionTarget(deps, client.accountManager ?? null) },
+      { purpose: `Held HubSpot change ${alert.ref} to Slack` },
+      { actorId: o.actorId },
+    )
+    .catch(() => null);
 }
 
 async function closeHeldAlert(deps: Deps, client: Client, deal: ChannelDeal | null, reason: string) {
@@ -206,12 +217,20 @@ export async function followSmallChanges(deps: Deps, applied: HubspotBudgetChang
     }
     await assignSizeBand(deps, id);
     const after = follow.find((f) => f.dealId === null);
-    const text = [
-      `:information_source: *HubSpot budget change applied* · ${client.name}`,
-      `${await mention(deps, client.accountManager ?? null)} ${changes.map(what).join(", ")} in HubSpot. A small change, so it's applied${after ? `: monthly budget ${amount(after.before)} → ${amount(after.after)}` : follow.length ? `: ${follow.map(what).join(", ")}` : ""}. Pacing uses it from today.${note}`,
-      `${env.appUrl()}/clients/${client.id}`,
-    ].join("\n");
-    await slack.postMessage(deps.outbound, { channel: BUDGET_ALERTS_SLACK_CHANNEL, text, purpose: `HubSpot change applied FYI (${client.name}) to Slack` }, { actorId: who.actorId ?? null }).catch(() => null);
+    // Settings → Slack → Post small HubSpot changes (Austin, 18 Dec: these might get annoying).
+    if (resolveSetting(SLACK_KEYS.smallHubspotChanges, await deps.settingsStore.list()).value === false) continue;
+    const test = await deps.testMode();
+    const hs = hubspotLink(env.hubspotPortalId(), { companyId: client.hubspotCompanyId ?? null });
+    const text = smallChangeApplied({
+      test,
+      clientName: client.name,
+      mention: await mention(deps, client.accountManager ?? null),
+      changes: `${changes.map(what).join(", ")} in HubSpot. A small change, so it's applied`,
+      follow: after ? `the monthly budget is ${amount(after.before)} → ${amount(after.after)}` : follow.length ? `split across the channels: ${follow.map((f) => `${f.label} ${amount(f.after)}`).join(" · ")}` : null,
+      note: note.trim(),
+      links: [{ text: "Open in PPC Pacing", url: `${env.appUrl()}/clients/${client.id}` }, ...(hs ? [hs] : [])],
+    });
+    await router.message(deps.outbound, { text, test, purpose: `HubSpot change applied FYI (${client.name}) to Slack` }, { actorId: who.actorId ?? null }).catch(() => null);
   }
 }
 
@@ -243,15 +262,26 @@ export async function escalateHeld(deps: Deps, who: Who = {}): Promise<{ escalat
     const saved = await deps.budgetEdits.updateHeld(h.id, due === "escalate" ? { escalatedAt: stamp } : { reminders: n, lastRemindedAt: stamp }, { whileWaiting: true });
     if (!saved) continue;
     if (alert) await deps.alerts.markEscalated(alert.id);
-    const contacts = (await escalationMentions(deps)).map(slackMention);
     const waited = Math.floor((now.getTime() - Date.parse(h.createdAt)) / 3_600_000);
-    const head = due === "escalate" ? `:rotating_light: *Escalated: HubSpot change waiting ${waited} h*` : `:bell: *${ordinal(n)} reminder: HubSpot change still waiting* (${Math.floor(waited / 24)} days)`;
-    const text = [
-      `${head}${alert ? ` · ${alert.ref}` : ""} · ${subjectOf(client, deal)}`,
-      `${contacts.length ? contacts.join(" ") : "(No escalation contacts are set on Team.)"} ${await mention(deps, client.accountManager ?? null)} HubSpot changed ${what({ label: deal ? channelLabel(deal) : "Monthly budget", before: h.oldValue, after: h.newValue })}${h.changedBy ? ` (by ${h.changedBy})` : ""} and nobody has confirmed it or kept the old value. Pacing is still on ${amount(h.oldValue)}.`,
-      budgetChangesLink(),
-    ].join("\n");
-    await slack.postMessage(deps.outbound, { channel: BUDGET_ALERTS_SLACK_CHANNEL, text, purpose: `${due === "escalate" ? "Escalation" : `Reminder ${n}`} for held HubSpot change to Slack` }, { actorId: who.actorId ?? null }).catch(() => null);
+    const where = budgetWhere(client, deal);
+    const change = `${amount(h.oldValue)} → ${amount(h.newValue)} (${changeWords(h.oldValue, h.newValue)})`;
+    const m = heldChangeReminder(where, { escalated: due === "escalate", waitedHours: waited, change, by: h.changedBy ?? null, oldAmount: amount(h.oldValue) });
+    const test = await deps.testMode();
+    // A reminder is a fresh post: its own reference, so the router doesn't count it as a repeat of the held alert.
+    const ref = `${alert?.ref ?? `${BC_PREFIX}-${h.id}`}-${due === "escalate" ? "ESC" : `R${n}`}`;
+    await router
+      .send(
+        deps.outbound,
+        { source: "app", test, ref, title: m.title, layout: m.layout, severity: ROUTER_SEVERITY.high, link: budgetChangesLink(), command: `/pacing ${client.name}`, mentions: await mentionTarget(deps, client.accountManager ?? null) },
+        { purpose: `${due === "escalate" ? "Escalation" : `Reminder ${n}`} for held HubSpot change to Slack` },
+        { actorId: who.actorId ?? null },
+      )
+      .catch(() => null);
+    // Escalation contacts are told privately, not tagged in the channel (Austin, 18 Dec).
+    if (due === "escalate") {
+      const { ids } = await escalationIds(deps);
+      if (ids.length) await router.dm(deps.outbound, { users: ids, text: heldChangeDm(where, { waitedHours: waited, change }), test, purpose: "Escalation of a held HubSpot change: private message" }, { actorId: who.actorId ?? null }).catch(() => null);
+    }
     if (due === "escalate") escalated++;
     else reminded++;
   }

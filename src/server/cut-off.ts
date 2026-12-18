@@ -1,7 +1,8 @@
 import { CUT_OFF_KEYS, CUT_OFF_PHRASE, cutOffRef, isApprover, isCutOffPhrase, type KeyOutcome } from "@/lib/cut-off";
-import { ROUTER_SEVERITY, routerTitle } from "@/lib/alert-router";
+import { ROUTER_SEVERITY, routerTitle, type RouterAlert } from "@/lib/alert-router";
 import { env } from "@/lib/env";
 import { router } from "./connectors";
+import { backOnMessage, cutOffMessage, type SlackAlert } from "@/lib/slack-messages";
 import type { Deps } from "./deps";
 import { guarded, jsonResponse } from "./guard";
 
@@ -37,11 +38,33 @@ async function openRouterKey(deps: Deps, disabled: boolean, actorId: string | nu
 const manualKeys = (): KeyOutcome[] => CUT_OFF_KEYS.filter((k) => k.how === "manual").map((k) => ({ key: k.key, vendor: k.vendor, result: "manual", detail: k.steps }));
 
 /** Tell the alerts channel through the router. Never blocks the cut-off itself. */
-async function announce(deps: Deps, a: { ref: string; title: string; actorId: string | null }) {
+const melbourneTime = (d: Date) =>
+  new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Melbourne", hour: "numeric", minute: "2-digit", hour12: true }).format(d).replace(/\s/g, "").toLowerCase();
+
+/** The approvers by name where Team knows them ("Joe"), else their email. */
+async function approverNames(deps: Deps): Promise<string> {
+  const users = await deps.users.list();
+  return env
+    .cutOffApprovers()
+    .map((e) => users.find((u) => u.email.toLowerCase() === e.toLowerCase())?.name ?? e)
+    .join(", ");
+}
+
+async function announce(deps: Deps, a: { ref: string; title: string; actorId: string | null; message?: SlackAlert; severity?: RouterAlert["severity"] }) {
   try {
     await router.send(
       deps.outbound,
-      { source: "app", test: await deps.testMode(), ref: a.ref, title: routerTitle(a.title), severity: ROUTER_SEVERITY.critical, link: `${env.appUrl()}/paused`, command: `/incident ${a.ref}`, mentions: [] },
+      {
+        source: "app",
+        test: await deps.testMode(),
+        ref: a.ref,
+        title: a.message ? a.message.title : routerTitle(a.title),
+        layout: a.message?.layout ?? null,
+        severity: a.severity ?? ROUTER_SEVERITY.critical,
+        link: `${env.appUrl()}/paused`,
+        command: `/incident ${a.ref}`,
+        mentions: [],
+      },
       { purpose: a.title },
       { actorId: a.actorId },
     );
@@ -61,7 +84,13 @@ export async function runCutOff(deps: Deps, o: { by: { id: string | null; name: 
   const now = deps.now();
   const at = now.toISOString();
   const keys = [await openRouterKey(deps, true, o.by.id), ...manualKeys()];
-  if (o.announce) await announce(deps, { ref: cutOffRef("CUT", now), title: o.reason, actorId: o.by.id });
+  if (o.announce)
+    await announce(deps, {
+      ref: cutOffRef("CUT", now),
+      title: o.reason,
+      actorId: o.by.id,
+      message: cutOffMessage({ by: o.by.name, when: melbourneTime(now), approvers: await approverNames(deps), drill: false, why: null, healthLink: `${env.appUrl()}/system-health` }),
+    });
   await deps.systemState.pause({ by: o.by, at, testMode: await deps.testMode(), keys });
   let sessions: number | null = null;
   try {
@@ -85,6 +114,7 @@ async function cutOffDrill(deps: Deps, o: { user: { id: string; name: string }; 
     ref,
     title: `Drill: emergency cut-off pressed by ${o.user.name} in test mode. Live, PPC Pacing would now be paused and everyone signed out; only ${env.cutOffApprovers().join(", ")} could switch it back on. Nothing was paused.`,
     actorId: o.user.id,
+    message: cutOffMessage({ by: o.user.name, when: melbourneTime(o.now), approvers: await approverNames(deps), drill: true, why: null, healthLink: `${env.appUrl()}/system-health` }),
   });
   await deps.healthChecks.record({
     checkName: "cutoff_drill",
@@ -122,6 +152,13 @@ export const switchBackOn = guarded("system.resume", async (_req, { user, deps }
   const openrouter = state.keys.find((k) => k.vendor === "OpenRouter")?.result === "disabled" ? [await openRouterKey(deps, false, user.id)] : [];
   const keys = [...openrouter, ...state.keys.filter((k) => k.vendor !== "OpenRouter" || !openrouter.length)];
   await deps.systemState.resume({ by: { id: user.id, name }, at: now.toISOString(), keys });
-  await announce(deps, { ref: cutOffRef("ON", now), title: `PPC Pacing is switched back on by ${name} after the emergency cut-off. Everyone signs in again.`, actorId: user.id });
+  await announce(deps, {
+    ref: cutOffRef("ON", now),
+    title: `PPC Pacing is switched back on by ${name} after the emergency cut-off. Everyone signs in again.`,
+    actorId: user.id,
+    // Good news, so not "Critical" (Austin's Slack review, issue 61).
+    severity: ROUTER_SEVERITY.info,
+    message: backOnMessage({ by: name, when: melbourneTime(now), appLink: `${env.appUrl()}/` }),
+  });
   return jsonResponse({ paused: false, keys, message: "Switched back on. Everyone signs in again." }, 200);
 });

@@ -1,6 +1,7 @@
 import { CHANNEL_LABELS, type Channel } from "./clients";
 import { PACE_LABELS, type PaceStatus } from "./pacing";
 import { addDays } from "./windsor-load";
+import { adPlatformLink, ICONS } from "./slack-messages";
 
 // Ticket #12 (F-15, F-16, AC-10): the 9:00 summary and each AM's thread, as Slack text.
 // Plain functions: the server side (src/server/slack-summary.ts) gathers the figures from
@@ -64,6 +65,12 @@ export type SummaryChannel = {
   budget: number | null;
   /** Spend on the days the summary covers. */
   covered: number;
+  /** From the pacing engine, for the AM thread's lines (issue 61). Null when it has no figures. */
+  forecast?: number | null;
+  variance?: number | null;
+  criticalBecause?: "spend" | "forecast" | null;
+  /** The linked ad account, for the "Open in <platform>" link. */
+  accountId?: string | null;
   /** " · Extra: Boxing Day push $2,000 (10–19 Dec), launch" while an Extra runs. */
   flight: string;
   /** The open (or known) pacing alert for this channel, if any. */
@@ -97,6 +104,8 @@ export type SummaryInput = {
   mismatches: SummaryAlert[];
   /** How many immediate alerts are open (not Known). */
   immediateOpen: number;
+  /** Spend on each day the summary covers, all clients (Monday's weekend recap shows Sat and Sun). */
+  daySpend?: { day: string; spend: number }[];
   /** Budget changes recorded since the last summary. */
   budgetChanges: { clientId: string; clientName: string; channel: Channel | null; from: number | null; to: number | null; source: "hubspot" | "app"; effectiveFrom: string }[];
   /** Ended Extras not listed yet (ticket #16). */
@@ -126,75 +135,173 @@ export type SummaryMessages = { main: string; threads: { am: string; text: strin
 const STATUS_ORDER: PaceStatus[] = ["critical_over", "critical_under", "over", "under", "on_track"];
 const needsAttention = (c: SummaryChannel) => c.status !== null && c.status !== "on_track";
 const rank = (c: SummaryChannel) => (c.status ? STATUS_ORDER.indexOf(c.status) : 9);
+const isCritical = (s: PaceStatus | null) => s === "critical_over" || s === "critical_under";
 
-/** One channel that needs attention, with the same figures the client page shows. */
-function channelLine(c: SummaryClient, ch: SummaryChannel, i: SummaryInput, coverWord: string): string {
-  const figures =
-    ch.spent !== null && ch.expected !== null && ch.budget !== null
-      ? ` · spent ${money(ch.spent)} of ${money(ch.budget)}, expected ${money(ch.expected)}${i.dataTo ? ` by ${dayLabel(i.dataTo).slice(4)}` : ""}`
-      : "";
-  const ref = ch.alert ? ` · ${ch.alert.ref}${ch.alert.known ? " (marked known)" : ""}` : "";
-  return `• *${esc(c.name)}* · ${CHANNEL_LABELS[ch.channel]} · ${esc(ch.label)}${figures} · ${money(ch.covered)} ${coverWord}${ref}${esc(ch.flight)} · ${slackLink(i.links.client(c.id, ch.channel), "Open")}`;
+/** Between sections and between clients (Austin, 18 Dec). */
+export const DIVIDER = "───────────────";
+
+/** "+18.1%", "forecast 116%". */
+function paceShort(ch: SummaryChannel): string {
+  if (ch.criticalBecause === "forecast" && ch.forecast != null && ch.budget) return `forecast ${Math.round((ch.forecast / ch.budget) * 100)}%`;
+  if (ch.variance == null) return esc(ch.label);
+  const v = ch.variance * 100;
+  return `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}%`;
 }
+
+/** "18.1% over pace", "forecast 116% of budget". */
+function paceLong(ch: SummaryChannel): string {
+  if (ch.criticalBecause === "forecast" && ch.forecast != null && ch.budget) return `forecast ${Math.round((ch.forecast / ch.budget) * 100)}% of budget`;
+  if (ch.variance == null) return esc(ch.label);
+  return `${Math.abs(ch.variance * 100).toFixed(1)}% ${ch.variance >= 0 ? "over" : "under"} pace`;
+}
+
+const icon = (s: PaceStatus | null) => (isCritical(s) ? ICONS.critical : s === "on_track" ? ICONS.good : ICONS.medium);
+const groupName = (s: PaceStatus) => (isCritical(s) ? "Critical" : s === "over" ? "Over" : "Under");
+const kpiName = (a: SummaryAlert) => a.title.match(/KPI alert: (.+?) on /)?.[1] ?? a.typeName;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function summaryMessages(i: SummaryInput): SummaryMessages {
   const days = coveredDays(i.day, i.mondayRecap);
   const recap = days.length === 2;
-  const coverWord = recap ? "Sat–Sun" : `on ${DAY_NAMES[dow(days[0])]}`;
+  const spentWord = recap ? "Sat–Sun" : "yesterday";
   const channels = i.clients.flatMap((c) => c.channels);
-  const attention = i.clients.filter((c) => c.channels.some(needsAttention));
   const count = (pred: (s: PaceStatus) => boolean) => channels.filter((c) => c.status && pred(c.status)).length;
   const covered = channels.reduce((s, c) => s + c.covered, 0);
+  const links = `${slackLink(i.links.board, "Open the pacing board")} · ${slackLink(i.links.report, "Report a problem")}`;
+  const amOf = (clientId: string) => i.clients.find((c) => c.id === clientId)?.am ?? null;
 
-  const coverLine = recap
-    ? `Weekend recap: ${money(covered)} spent on ${dayLabel(days[0])} and ${dayLabel(days[1])}.`
-    : `${money(covered)} spent on ${dayLabel(days[0])}.`;
+  // ---- The main message: channel first, then Critical, Over and Under (the team's current layout).
+  const head = [
+    `${ICONS.summary} *Pacing check · ${dayLabel(i.day)}*${recap ? " · weekend recap" : ""}${i.dataTo ? `, figures to ${dayLabel(i.dataTo)}` : ""}`,
+    links,
+    "",
+    recap
+      ? `Spent over the weekend: *${money(covered)}*${i.daySpend?.length ? ` (${i.daySpend.map((d) => `${DAY_NAMES[dow(d.day)]} ${money(d.spend)}`).join(" · ")})` : ""}`
+      : `Spent yesterday: *${money(covered)}*`,
+    `${ICONS.critical} ${count(isCritical)} critical · ${ICONS.medium} ${count((s) => s === "over" || s === "under")} over or under · ${ICONS.good} ${count((s) => s === "on_track")} on track`,
+    ...(i.kpi.length || (recap && i.ams.some((am) => i.winners(am.name).length))
+      ? [
+          [
+            ...(i.kpi.length ? [`${ICONS.kpi} ${plural(i.kpi.length, "KPI alert")} (${[...new Set(i.kpi.map(kpiName))].join(", ")})`] : []),
+            ...(recap && i.ams.some((am) => i.winners(am.name).length) ? [`${ICONS.winner} winners this week`] : []),
+          ].join(" · ") + " · in the AM threads",
+        ]
+      : []),
+  ];
+
+  const byChannel = (Object.keys(CHANNEL_LABELS) as Channel[]).flatMap((channel) => {
+    const rows = i.clients.flatMap((c) => c.channels.filter((ch) => ch.channel === channel && needsAttention(ch)).map((ch) => ({ c, ch })));
+    if (!rows.length) return [];
+    const block = [`*${CHANNEL_LABELS[channel]}*`];
+    for (const status of ["critical", "over", "under"] as const) {
+      const inGroup = rows
+        .filter(({ ch }) => (status === "critical" ? isCritical(ch.status) : ch.status === status))
+        .sort((a, b) => rank(a.ch) - rank(b.ch) || a.c.name.localeCompare(b.c.name));
+      if (!inGroup.length) continue;
+      block.push(`${icon(inGroup[0].ch.status)} ${groupName(inGroup[0].ch.status!)}`);
+      for (const { c, ch } of inGroup)
+        block.push(
+          `• ${slackLink(i.links.client(c.id, ch.channel), c.name)} — ${ch.spent !== null ? money(ch.spent) : "—"} / ${ch.budget !== null ? money(ch.budget) : "no budget"}, ${paceShort(ch)}${c.am ? ` · ${esc(c.am)}` : ""}`,
+        );
+    }
+    return [block.join("\n")];
+  });
 
   const changeLine = (b: SummaryInput["budgetChanges"][number]) =>
-    `• ${esc(b.clientName)} · ${b.channel ? CHANNEL_LABELS[b.channel] : "Total"} ${b.from === null ? "no budget" : money(b.from)} → ${b.to === null ? "no budget" : money(b.to)} from ${dayLabel(b.effectiveFrom).slice(4)} (${b.source === "hubspot" ? "from HubSpot" : "in the app"})`;
+    `• ${esc(b.clientName)} ${b.channel ? CHANNEL_LABELS[b.channel] : "monthly"} budget ${b.from === null ? "none" : money(b.from)} → ${b.to === null ? "none" : money(b.to)} from ${dayLabel(b.effectiveFrom).slice(4)} (${b.source === "hubspot" ? "from HubSpot" : "in the app"})`;
+  const changes = [...i.budgetChanges.map(changeLine), ...i.extrasEnded.map((e) => `• ${esc(e.text)} · ${slackLink(i.links.client(e.clientId), "Open")}`)];
 
-  const main = [
-    `*Pacing summary · ${dayLabel(i.day)}*${i.dataTo ? ` · figures to ${dayLabel(i.dataTo)}` : ""}`,
-    coverLine,
-    `*${attention.length} client${attention.length === 1 ? "" : "s"} need${attention.length === 1 ? "s" : ""} attention* · Critical ${count((s) => s === "critical_over" || s === "critical_under")} · Over ${count((s) => s === "over")} · Under ${count((s) => s === "under")} · On track ${count((s) => s === "on_track")} (channels) · ${i.immediateOpen} immediate alert${i.immediateOpen === 1 ? "" : "s"} open`,
-    ...attention.map((c) => `• ${esc(c.name)}${c.am ? ` (${esc(c.am)})` : ""} · ${esc(c.pill)} · ${slackLink(i.links.client(c.id), "Open")}`),
-    ...(i.budgetChanges.length ? [`*Budget changes since the last summary (${i.budgetChanges.length})* · ${slackLink(i.links.budgetChanges, "Budget changes")}`, ...i.budgetChanges.map(changeLine)] : []),
-    ...(i.extrasEnded.length ? [`*Extras ended (${i.extrasEnded.length})*`, ...i.extrasEnded.map((e) => `• ${esc(e.text)} · ${slackLink(i.links.client(e.clientId), "Open")}`)] : []),
-    ...(i.unmapped.length ? [`*Unmapped accounts (${i.unmapped.length})*, spend not paced: ${esc(i.unmapped.join(", "))} · ${slackLink(i.links.accounts, "Link or ignore")}`] : []),
-    ...(i.mismatches.length ? [`*Budget mismatches (${i.mismatches.length})*`, ...i.mismatches.map((a) => `• ${a.ref} · ${esc(a.title)} · ${slackLink(i.links.alert(a.clientId, a.ref), "Open")}`)] : []),
-    ...(i.removed.length ? [`Removed in HubSpot: ${esc(i.removed.join(", "))}`] : []),
-    ...(i.needsSetup.length ? [`Needs setup in HubSpot (not paced): ${esc(i.needsSetup.join(", "))}`] : []),
-    ...(i.nothingToPace.length ? [`Budget but nothing to pace (no Windsor account linked): ${esc(i.nothingToPace.map((x) => x.text).join(", "))}`] : []),
-    ...(i.budgetMissing.length ? [`Budget missing (spent last month, no budget this month): ${esc(i.budgetMissing.join(", "))}`] : []),
-    `${slackLink(i.links.board, "Open the pacing board")} · Each AM's clients are in the thread. · ${slackLink(i.links.report, "Report a problem")}`,
-  ].join("\n");
+  const noData = i.repeating.filter((a) => a.type === "no_data");
+  const noBudget = i.repeating.filter((a) => a.type === "no_budget");
+  const where = (a: SummaryAlert) => `${esc(i.clients.find((c) => c.id === a.clientId)?.name ?? "")}${a.channel && a.channel in CHANNEL_LABELS ? ` ${CHANNEL_LABELS[a.channel as Channel]}` : ""}`;
+  const fixes = [
+    ...noData.map((a) => `• No data: ${slackLink(i.links.alert(a.clientId, a.ref), where(a))}`),
+    ...noBudget.map((a) => `• ${a.detail.includes("Paused") ? "Spending while paused" : "Spending with no budget"}: ${slackLink(i.links.alert(a.clientId, a.ref), where(a))}`),
+    ...i.mismatches.map((a) => `• Budget doesn't match HubSpot: ${slackLink(i.links.alert(a.clientId, a.ref), esc(a.title))}`),
+    ...(i.unmapped.length ? [`• ${plural(i.unmapped.length, "Windsor account")} ${i.unmapped.length === 1 ? "isn't" : "aren't"} linked, so the spend isn't paced: ${esc(i.unmapped.join(", "))} · ${slackLink(i.links.accounts, "Link or ignore")}`] : []),
+    ...(i.needsSetup.length ? [`• Needs setting up in HubSpot (not paced): ${esc(i.needsSetup.join(", "))}`] : []),
+    ...(i.nothingToPace.length ? [`• Budget but no Windsor account linked: ${esc(i.nothingToPace.map((x) => x.text).join(", "))}`] : []),
+    ...(i.budgetMissing.length ? [`• Spent last month, no budget this month: ${esc(i.budgetMissing.join(", "))}`] : []),
+    ...(i.removed.length ? [`• Removed in HubSpot: ${esc(i.removed.join(", "))}`] : []),
+  ];
 
+  const sections = [
+    head.join("\n"),
+    ...byChannel,
+    ...(changes.length ? [[`${ICONS.changes} *Changes since ${recap ? "Friday" : "yesterday"}*`, ...changes].join("\n")] : []),
+    ...(fixes.length ? [[`${ICONS.fix} *Needs fixing*`, ...fixes].join("\n")] : []),
+    [links, `👇 Each AM's own clients${recap ? " and winners" : ""} are in the thread`].join("\n"),
+  ];
+  const main = sections.join(`\n${DIVIDER}\n`);
+
+  // ---- Each AM's thread: grouped by client, with a divider between clients (Austin, 18 Dec).
   const threads = i.ams.map((am) => {
     const mine = i.clients.filter((c) => (c.am ?? "No AM") === am.name);
     const ids = new Set(mine.map((c) => c.id));
-    const lines = mine
-      .flatMap((c) => c.channels.filter(needsAttention).map((ch) => ({ c, ch })))
-      .sort((a, b) => rank(a.ch) - rank(b.ch) || a.c.name.localeCompare(b.c.name));
-    const onTrack = mine.filter((c) => !c.channels.some(needsAttention));
+    const flagged = mine.flatMap((c) => c.channels.filter(needsAttention));
     const myCovered = mine.flatMap((c) => c.channels).reduce((s, c) => s + c.covered, 0);
-    const repeating = i.repeating.filter((a) => a.clientId && ids.has(a.clientId));
     const kpi = i.kpi.filter((a) => a.clientId && ids.has(a.clientId));
-    const ended = i.extrasEnded.filter((e) => ids.has(e.clientId));
-    const unpaced = i.nothingToPace.filter((x) => ids.has(x.clientId));
-    const nameOf = (id: string | null) => mine.find((c) => c.id === id)?.name ?? "";
-    const alertLine = (a: SummaryAlert) =>
-      `• ${a.ref} · ${esc(a.typeName)} · ${esc(nameOf(a.clientId))}${a.channel && a.channel in CHANNEL_LABELS ? ` ${CHANNEL_LABELS[a.channel as Channel]}` : ""}: ${esc(a.detail)}${a.known ? " (marked known)" : ""} · ${slackLink(i.links.alert(a.clientId, a.ref), "Open")}`;
-    const text = [
-      `${am.mention ? slackMention(am.mention) : "*No AM*"} · your clients: ${lines.length ? `${lines.length} channel${lines.length === 1 ? "" : "s"} need${lines.length === 1 ? "s" : ""} attention` : "nothing needs attention"} · ${money(myCovered)} spent ${recap ? "Sat–Sun" : `on ${DAY_NAMES[dow(days[0])]}`}`,
-      ...lines.map(({ c, ch }) => channelLine(c, ch, i, coverWord)),
-      ...(onTrack.length ? [`On track: ${esc(onTrack.map((c) => c.name).join(", "))}`] : []),
-      ...(unpaced.length ? [`Budget but nothing to pace (link its Windsor account): ${esc(unpaced.map((x) => x.text).join(", "))}`] : []),
-      ...(repeating.length ? ["*Still open*, repeated each morning until resolved or marked known:", ...repeating.map(alertLine)] : []),
-      ...(kpi.length ? ["*Performance (KPI alerts)*", ...kpi.map(alertLine)] : []),
-      ...(ended.length ? ["*Extras ended*", ...ended.map((e) => `• ${esc(e.text)}`)] : []),
-      ...i.winners(am.name),
+    const repeating = i.repeating.filter((a) => a.clientId && ids.has(a.clientId));
+    const winners = i.winners(am.name);
+    const who = am.mention ? slackMention(am.mention) : "*No AM*";
+    const crit = flagged.filter((c) => isCritical(c.status)).length;
+    const onTrackClients = mine.filter((c) => c.channels.length && !c.channels.some(needsAttention) && !kpi.some((a) => a.clientId === c.id));
+
+    if (!flagged.length && !kpi.length && !repeating.length && !winners.length)
+      return { am: am.name, text: `${ICONS.hello} ${who} · nothing needs attention ${recap ? "this weekend" : "today"} ${ICONS.good} · spent ${spentWord} ${money(myCovered)}` };
+
+    const top = [
+      `${ICONS.hello} ${who} · *your clients ${recap ? "this weekend" : "today"}*`,
+      [
+        ...(crit ? [`${ICONS.critical} ${crit} critical`] : []),
+        ...(flagged.length - crit ? [`${ICONS.medium} ${flagged.length - crit} over or under`] : []),
+        `${ICONS.good} ${plural(mine.reduce((n, c) => n + c.channels.filter((ch) => ch.status === "on_track").length, 0), "on track", "on track")}`,
+        ...(kpi.length ? [`${ICONS.kpi} ${plural(kpi.length, "KPI alert")}`] : []),
+        ...(winners.length ? [`${ICONS.winner} winners`] : []),
+      ].join(" · "),
+      recap ? `Spent over the weekend: *${money(myCovered)}*` : `Spent yesterday: *${money(myCovered)}*`,
     ].join("\n");
-    return { am: am.name, text };
+
+    const order = (c: SummaryClient) => Math.min(...c.channels.filter(needsAttention).map(rank), kpi.some((a) => a.clientId === c.id) ? 8 : 9);
+    const clientBlocks = mine
+      .filter((c) => c.channels.some(needsAttention) || kpi.some((a) => a.clientId === c.id) || repeating.some((a) => a.clientId === c.id))
+      .sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name))
+      .map((c) => {
+        const lines = [`*${esc(c.name)}* · ${slackLink(i.links.client(c.id), "Open client")}`];
+        for (const ch of c.channels.filter(needsAttention).sort((a, b) => rank(a) - rank(b))) {
+          const open = repeating.find((a) => a.channel === ch.channel);
+          const platform = adPlatformLink(ch.channel, ch.accountId ?? null);
+          lines.push(
+            "",
+            `${icon(ch.status)} *${CHANNEL_LABELS[ch.channel]}* · ${paceLong(ch)}${esc(ch.flight)}`,
+            [
+              `Spent ${spentWord} ${money(ch.covered)}`,
+              ...(ch.spent !== null ? [`month ${money(ch.spent)}${ch.budget !== null ? ` of ${money(ch.budget)}` : ""}`] : []),
+              ...(ch.forecast != null ? [`forecast ${money(Math.round(ch.forecast))}`] : []),
+            ].join(" · "),
+            [
+              ...(open ? [`${esc(open.typeName)} alert open since ${dayLabel(open.openedAt.slice(0, 10)).slice(4)}, ${open.known ? "marked known" : "repeats each morning"}`] : ch.alert?.known ? ["Marked known"] : []),
+              ...(platform ? [slackLink(platform.url, platform.text)] : []),
+            ].join(" · "),
+          );
+        }
+        // Still-open alerts on a channel that's no longer flagged (spend stopped, no data).
+        for (const a of repeating.filter((x) => x.clientId === c.id && !c.channels.some((ch) => ch.channel === x.channel && needsAttention(ch))))
+          lines.push("", `${ICONS.critical} *${a.channel && a.channel in CHANNEL_LABELS ? CHANNEL_LABELS[a.channel as Channel] : ""}* · ${esc(a.typeName)}: ${esc(a.detail)}`, `Open since ${dayLabel(a.openedAt.slice(0, 10)).slice(4)}, repeats each morning · ${slackLink(i.links.alert(a.clientId, a.ref), "Open alert")}`);
+        for (const a of kpi.filter((x) => x.clientId === c.id))
+          lines.push("", `${ICONS.kpi} *${a.channel && a.channel in CHANNEL_LABELS ? `${CHANNEL_LABELS[a.channel as Channel]} ` : ""}KPI* · ${esc(a.detail)}${a.known ? " (marked known)" : ""} · ${slackLink(i.links.alert(a.clientId, a.ref), "Open")}`);
+        const ok = c.channels.filter((ch) => ch.status === "on_track");
+        if (ok.length) lines.push("", `${ICONS.good} ${ok.map((ch) => CHANNEL_LABELS[ch.channel]).join(", ")} on track`);
+        return lines.join("\n");
+      });
+
+    const blocks = [
+      top,
+      ...clientBlocks,
+      ...(onTrackClients.length ? [`${ICONS.good} ${esc(onTrackClients.map((c) => c.name).join(", "))} on track`] : []),
+      ...(winners.length ? [[`${ICONS.winner} *Winners this week*`, ...winners.slice(1)].join("\n")] : []),
+    ];
+    return { am: am.name, text: blocks.join(`\n${DIVIDER}\n`) };
   });
 
   return { main, threads };

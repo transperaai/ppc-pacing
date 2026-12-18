@@ -75,6 +75,11 @@ export function fakeRouter(req: OutboundRequest, earlierCalls: OutboundCall[], n
     const ts = `${Math.floor(Date.now() / 1000)}.${String(++slackTs % 1_000_000).padStart(6, "0")}`;
     return { status: 201, body: { ok: true, ts, channel: m.test ? ROUTER_TEST_CHANNEL : ROUTER_CHANNEL } };
   }
+  if (req.method === "POST" && path === "/v1/dm") {
+    // As the router: in test mode a private message goes to the test channel instead (issue 61).
+    const m = (req.body ?? {}) as { users?: string[] };
+    return { status: 201, body: { ok: true, sent: (m.users ?? []).map((user) => ({ user, ok: true })) } };
+  }
   const body = (req.body ?? {}) as Partial<RouterAlert> & { reason?: string | null };
   const ref = body.ref ?? "";
   const mine = earlierCalls.filter((c) => c.service === "router" && c.status !== null && (c.requestBody as { ref?: string } | null)?.ref === ref);

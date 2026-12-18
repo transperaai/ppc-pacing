@@ -49,6 +49,9 @@ export function pageLabel(r: { pageTitle: string | null; pageUrl: string; fromSl
 
 const MELBOURNE_TIME = new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Melbourne", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
 
+/** "15 Dec, 7:00am", Melbourne time. */
+export const reportWhen = (createdAt: string) => MELBOURNE_TIME.format(new Date(createdAt)).replace(/\s?(am|pm)/i, (m) => m.trim().toLowerCase());
+
 /**
  * The alert's first line: what they said, who, where, when, which version and the recent errors.
  * Everything the alerts channel needs to see, in one line the router keeps under 300 characters.
