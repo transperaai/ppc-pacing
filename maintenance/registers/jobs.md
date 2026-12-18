@@ -27,3 +27,4 @@ The 7:00 daily checks hold the jobs named in quotes to account (ticket #24; the 
 | tests-on-main (ticket #23) | GitHub Actions "CI", every push to main | n/a | 15 min | 1 result in health_checks ("tests") | yes |
 | watchdog (ticket #25) | every minute, Cloudflare Worker `aperitif-alert-router` (shared services) | n/a | seconds | 1 verdict per build, live and test (`GET /v1/watchdog` on the router) | yes (fires once until readings are back to normal; never switches anything on) |
 | sentry-poller (ticket #25) | every 5 min, same Worker | n/a | seconds | 1 poll per build, live (production) and test (preview, development) | yes (each Sentry issue posts once as new, once more if it comes back) |
+| hubspot-upload | GitHub Actions "HubSpot app upload", on a push to main that changes `hubspot/`, or by hand | n/a | 5 min | 1 HubSpot project build in Aperitif's portal (none without the secrets) | yes (each upload is a new build of the same project) |
