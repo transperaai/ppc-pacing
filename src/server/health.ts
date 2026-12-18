@@ -177,10 +177,14 @@ export function outsideCheck(id: string, label: string, rows: HealthCheckRow[], 
 
 export async function capacityLines(deps: Deps, now: Date, rows: HealthCheckRow[]): Promise<CapacityLine[]> {
   const testMode = await deps.testMode();
-  const [links, calls, size, deals] = await Promise.all([deps.linkedAccounts.list(), deps.outboundLog.list({ service: "hubspot", limit: 1000, testMode }), deps.databaseSize(), deps.deals.list()]);
+  // Speed (18 Dec): the last 24 hours of HubSpot calls are counted in the database, not read in full.
+  const since = new Date(now.getTime() - 24 * HOUR).toISOString();
+  const countCalls = deps.outboundLog.countSince
+    ? deps.outboundLog.countSince({ service: "hubspot", testMode, since })
+    : deps.outboundLog.list({ service: "hubspot", limit: 1000, testMode }).then((calls) => calls.filter((c) => now.getTime() - Date.parse(c.at) < 24 * HOUR).length);
+  const [links, hubspotToday, size, deals] = await Promise.all([deps.linkedAccounts.list(), countCalls, deps.databaseSize(), deps.deals.list()]);
   const dealChannel = new Map(deals.map((d) => [d.id, d.channel]));
   const sources = new Set(links.map((l) => dealChannel.get(l.dealId)).filter(Boolean)).size;
-  const hubspotToday = calls.filter((c) => now.getTime() - Date.parse(c.at) < 24 * HOUR).length;
   const sentry = rows.find((r) => r.checkName === "sentry_usage");
   const sentryUsed = sentry && typeof (sentry.data as { errors?: unknown } | null)?.errors === "number" ? (sentry.data as { errors: number }).errors : null;
   return [

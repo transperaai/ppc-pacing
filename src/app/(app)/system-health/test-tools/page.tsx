@@ -56,7 +56,7 @@ export default async function SystemHealthTestToolsPage() {
             <div className={styles.section}>
               <h3 className={styles.sectionTitle}>Health checks: make something go wrong</h3>
               <p className={styles.muted}>
-                Each runs the real code path on the test world and the lights above follow. Meta load goes stale runs the morning load with Meta unreachable. HubSpot sync fails makes the
+                Each runs the real code path on the test world and the lights on Overview follow. Meta load goes stale runs the morning load with Meta unreachable. HubSpot sync fails makes the
                 fake HubSpot refuse the app&apos;s token and runs the check; it keeps failing until Back to normal,
                 as does AI answers carry a wrong figure, which makes the test AI put a wrong dollar figure in every /pacing ask answer so the figure check stops it, which also reports green test results for backups, the test suite and
                 Sentry usage (live, GitHub Actions reports those).
@@ -68,7 +68,7 @@ export default async function SystemHealthTestToolsPage() {
                   body: { scenario },
                   icon: <HeartPulse size={14} />,
                   variant: scenario === "normal" ? "primary" : "secondary",
-                  done: `${label}. See the lights above.`,
+                  done: `${label}. See Overview.`,
                 }))}
               />
             </div>
@@ -123,7 +123,7 @@ export default async function SystemHealthTestToolsPage() {
             <div className={styles.section}>
               <h3 className={styles.sectionTitle}>Try what would leave the app</h3>
               <p className={styles.muted}>
-                Each one runs the real code path. In test mode the answer comes from a saved fake response and shows in the log below. The 9:00 summary is sent for test
+                Each one runs the real code path. In test mode the answer comes from a saved fake response and shows in the HTTP log on Logs. The 9:00 summary is sent for test
                 mode&apos;s today, exactly as 9:00 would send it: once a day, weekdays only. On a Monday (time travel below) it ends each AM&apos;s thread with their winners
                 and, with the weekend recap on (Settings → Slack and alerts), covers Saturday and Sunday. Resetting the seed lets a day be sent again.
               </p>
@@ -147,7 +147,7 @@ export default async function SystemHealthTestToolsPage() {
                   body: { response },
                   icon: <Play size={14} />,
                   variant: response === "normal" ? "primary" : "secondary",
-                  done: `Windsor load finished (${label.toLowerCase()}). See Runs below.`,
+                  done: `Windsor load finished (${label.toLowerCase()}). See Runs on Logs.`,
                 }))}
               />
               <p className={styles.muted}>Currency check: link easyaml.com&apos;s US Google account, which reports in USD, to the AUD client. Then run the load. Resetting the seed unlinks it.</p>

@@ -56,6 +56,8 @@ export interface OutboundLog {
   write(call: NewOutboundCall): Promise<OutboundCall>;
   get(id: number): Promise<OutboundCall | null>;
   list(filter?: { service?: Service; limit?: number; testMode?: boolean }): Promise<OutboundCall[]>;
+  /** How many calls since a time, counted in the database (System health's capacity line). Stores without it fall back to list. */
+  countSince?(filter: { service: Service; testMode: boolean; since: string }): Promise<number>;
 }
 
 export type OutboundResult = { status: number; body: unknown; call: OutboundCall };
