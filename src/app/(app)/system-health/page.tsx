@@ -25,6 +25,7 @@ import { MONTH_END, TIME_TRAVEL } from "@/server/test-mode/flights";
 import { loadToday } from "@/server/windsor/daily-load";
 import { CalendarClock } from "lucide-react";
 import { SlackText } from "./slack-text";
+import { SlackCommandBox } from "./slack-command-box";
 import { TestModeButtons } from "./test-mode-actions";
 import { DAILY_HEALTH_CHECK, DAILY_SCENARIOS, type DailyResult } from "@/server/maintenance/daily";
 import { WEEKLY_HEALTH_CHECK } from "@/lib/maintenance/weekly";
@@ -92,7 +93,10 @@ export default async function SystemHealthPage() {
   const direct = [
     ...slackCalls.map((m) => {
       const b = (m.requestBody ?? {}) as { channel?: string; text?: string; thread_ts?: string };
-      return { id: m.id, at: m.at, channel: b.channel, text: b.text, threadTs: b.thread_ts ?? null, ts: (m.responseBody as { ts?: string } | null)?.ts ?? null };
+      // Ticket #20: a slash command's answer goes back to the person who typed it (only they see it).
+      const command = m.url.startsWith("https://hooks.slack.com/") ? m.purpose.replace(/^Slack command reply: /, "") : null;
+      const channel = command ? `the person who typed ${command} (only they see it)` : b.channel;
+      return { id: m.id, at: m.at, channel, text: b.text, threadTs: b.thread_ts ?? null, ts: (m.responseBody as { ts?: string } | null)?.ts ?? null };
     }),
     ...routerCalls
       .filter((m) => m.testMode && isMessage(m.url))
@@ -605,6 +609,12 @@ export default async function SystemHealthPage() {
           ]}
         />
       </Card>
+
+      {testMode && (
+        <Card title="Try a Slack command" description="Type /pacing or /performance as you would in Slack and see the answer Slack would show you. It runs as you, on the test data, and the answer also lands in the Slack test log. Nothing reaches Slack.">
+          <SlackCommandBox />
+        </Card>
+      )}
 
       {testMode && (
         <Card title="Slack test log" description="In test mode, Slack messages land here instead of Slack.">

@@ -13,7 +13,7 @@ export const windsor = {
   /** One call per connector, filtered to the given accounts (never the `all` endpoint). */
   fetch(
     outbound: Outbound,
-    q: { connector: string; accounts: string[]; dateFrom: string; dateTo: string; fields?: string[]; fakeVariant?: string; level?: string },
+    q: { connector: string; accounts: string[]; dateFrom: string; dateTo: string; fields?: string[]; fakeVariant?: string; level?: string; /** Ticket #20: skip Windsor's cache (Standard plan or higher; 403 plan_not_allowed below it). */ forceRefresh?: boolean; purpose?: string },
     who: Who = {},
   ): Promise<OutboundResult> {
     const u = new URL(`https://connectors.windsor.ai/${q.connector}`);
@@ -24,8 +24,9 @@ export const windsor = {
       (q.fields ?? ["date", "account_id", "account_name", "campaign", "currency", "spend", "impressions", "clicks", "conversions"]).join(","),
     );
     u.searchParams.set("select_accounts", q.accounts.join(","));
+    if (q.forceRefresh) u.searchParams.set("force_refresh", "true");
     return outbound.call(
-      { service: "windsor", method: "GET", url: u.toString(), purpose: `Windsor load: ${q.connector}${q.level ? `, ${q.level.replace("_", " ")} level` : ""}, ${q.accounts.length} account(s), ${q.dateFrom} to ${q.dateTo}`, fakeVariant: q.fakeVariant },
+      { service: "windsor", method: "GET", url: u.toString(), purpose: q.purpose ?? `Windsor load: ${q.connector}${q.level ? `, ${q.level.replace("_", " ")} level` : ""}, ${q.accounts.length} account(s), ${q.dateFrom} to ${q.dateTo}`, fakeVariant: q.fakeVariant },
       who,
     );
   },
@@ -124,6 +125,12 @@ export const hubspot = {
 };
 
 export const slack = {
+  /**
+   * Ticket #20: answer a slash command later, through the response_url Slack gave with it (good for
+   * 30 minutes, up to 5 replies). Only the person who typed the command sees it.
+   */
+  commandReply: (outbound: Outbound, q: { responseUrl: string; text: string; purpose: string }, who: Who = {}) =>
+    outbound.call({ service: "slack", method: "POST", url: q.responseUrl, body: { response_type: "ephemeral", replace_original: false, text: q.text }, purpose: q.purpose }, who),
   postMessage: (outbound: Outbound, q: { channel: string; text: string; purpose: string; threadTs?: string }, who: Who = {}) =>
     outbound.call(
       {

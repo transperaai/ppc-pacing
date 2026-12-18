@@ -53,6 +53,11 @@ export const env = {
     claude: process.env.CLAUDE_TASK_TOKEN || undefined,
     sentry: process.env.SENTRY_AUTH_TOKEN || undefined,
   }),
+  /**
+   * Ticket #20: the Aperitif Slack app's signing secret (api.slack.com/apps → Basic Information →
+   * App Credentials). Every slash command Slack sends is checked against it.
+   */
+  slackSigningSecret: () => process.env.SLACK_SIGNING_SECRET || undefined,
   /** The hash of the app's own OpenRouter key (OpenRouter → Keys), so the cut-off can disable it. Unset until AI arrives (#20). */
   openrouterKeyHash: () => process.env.OPENROUTER_KEY_HASH || undefined,
   /**
