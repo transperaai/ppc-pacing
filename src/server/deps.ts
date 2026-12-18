@@ -693,8 +693,8 @@ export interface AiStore {
   /** Delete runs (and their calls' link) started before this time. Returns how many went. */
   purgeBefore(at: string): Promise<number>;
   logCall(c: AiCallLog): Promise<void>;
-  /** The current world's AI spend on a Melbourne day (US$). */
-  spentOn(day: string): Promise<number>;
+  /** The current world's AI spend on a Melbourne day (US$), and how many calls it was. */
+  spentOn(day: string): Promise<{ spent: number; calls: number }>;
   /** Claim the day's notice (80% warning or 100% stop). False when it was already sent. */
   claimNotice(day: string, kind: "warning" | "stop"): Promise<boolean>;
 }

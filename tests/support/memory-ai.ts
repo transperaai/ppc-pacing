@@ -24,7 +24,8 @@ export function memoryAi(testMode: () => Promise<boolean>, now: () => Date) {
     logCall: async (c) => void calls.push({ runId: c.runId, day: c.day, model: c.model, cost: c.cost, isTest: await testMode() }),
     spentOn: async (day) => {
       const t = await testMode();
-      return calls.filter((c) => c.isTest === t && c.day === day).reduce((s, c) => s + c.cost, 0);
+      const mine = calls.filter((c) => c.isTest === t && c.day === day);
+      return { spent: mine.reduce((s, c) => s + c.cost, 0), calls: mine.length };
     },
     claimNotice: async (day, kind) => {
       const k = `${await testMode()}|${day}|${kind}`;

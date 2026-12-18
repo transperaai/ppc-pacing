@@ -67,6 +67,7 @@ export async function handlePacingAsk(deps: Deps, input: AskInput): Promise<{ te
   const problems: string[] = [];
   let steps = 0;
   let cost = 0;
+  let lastCallCost = 0;
   let draft: string | null = null;
   const finish = async (outcome: AiOutcome, answer: string) => {
     await deps.ai.finishRun(run.id, { outcome, steps, cost, toolCalls, draft, answer, problems });
@@ -92,13 +93,14 @@ export async function handlePacingAsk(deps: Deps, input: AskInput): Promise<{ te
       if (deps.now().getTime() - started > MAX_SECONDS * 1000) return stop(`over ${MAX_SECONDS} seconds.`);
 
       steps++;
-      const res = await callAi(deps, { runId: run.id, messages, tools: TOOLS, actorId: input.user.id, settings });
+      const res = await callAi(deps, { runId: run.id, messages, tools: TOOLS, actorId: input.user.id, settings, expectedCost: lastCallCost });
       if (!res.ok && res.reason === "capped") {
         steps--;
         problems.push(`Daily cap reached: US$${res.state.spent.toFixed(3)} of US$${res.state.cap.toFixed(2)}.`);
         return finish("capped", withLink(LIMIT_MESSAGE));
       }
       cost += res.cost;
+      lastCallCost = res.cost;
       if (!res.ok) {
         problems.push(res.error);
         return finish("failed", withLink(FAILED_MESSAGE));

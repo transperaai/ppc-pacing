@@ -87,7 +87,7 @@ export function aiStore(db: SupabaseClient, testMode: () => Promise<boolean>): A
       ),
     spentOn: async (day) => {
       const rows = (check(await db.from("ai_calls").select("cost").eq("is_test", await testMode()).eq("day", day)) ?? []) as { cost: number | string }[];
-      return rows.reduce((t, r) => t + Number(r.cost), 0);
+      return { spent: rows.reduce((t, r) => t + Number(r.cost), 0), calls: rows.length };
     },
     claimNotice: async (day, kind) => {
       const res = await db.from("ai_notices").insert({ day, kind, is_test: await testMode() });

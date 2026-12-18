@@ -9,8 +9,9 @@ import type { ToolSpec } from "./tools";
 
 // Ticket #21 (maintenance kit A4, A5): the one door for every AI call in the app. It
 // - reads the model from Settings (AI model),
-// - checks the daily cap before every call: at the cap nothing is called and the caller
-//   gets "capped" (the alerts channel hears once a day),
+// - checks the daily cap before every call: if the call could take the day past the cap
+//   (today's spend plus what a call has cost today on average) nothing is called and the
+//   caller gets "capped" (the alerts channel hears once a day),
 // - calls OpenRouter through the HTTP layer (test mode: the stand-in model, nothing spent),
 //   retrying a busy or failed call with growing waits,
 // - logs each call's cost from OpenRouter's answer (usage.cost, US$), against today's
@@ -41,13 +42,14 @@ export async function aiSettings(deps: Deps): Promise<AiSettings> {
   };
 }
 
-export type CapState = { day: string; spent: number; cap: number; share: number };
+/** `perCall`: the day's average cost of one call so far (0 before the first), what the next call is expected to cost. */
+export type CapState = { day: string; spent: number; cap: number; share: number; perCall: number };
 
 export async function capState(deps: Deps, cap?: number): Promise<CapState> {
   const day = agencyToday(deps.now());
   const c = cap ?? (await aiSettings(deps)).dailyCap;
-  const spent = await deps.ai.spentOn(day);
-  return { day, spent, cap: c, share: c > 0 ? spent / c : 1 };
+  const { spent, calls } = await deps.ai.spentOn(day);
+  return { day, spent, cap: c, share: c > 0 ? spent / c : 1, perCall: calls ? spent / calls : 0 };
 }
 
 const usd = (n: number) => `US$${n.toFixed(n < 0.1 ? 3 : 2)}`;
@@ -60,8 +62,8 @@ async function notice(deps: Deps, s: CapState, kind: "warning" | "stop", actorId
     const ref = `SPD-${refDay(s.day)}${kind === "warning" ? "1" : "2"}`;
     const title =
       kind === "warning"
-        ? `AI spend at ${Math.round(s.share * 100)}% of today's cap: ${usd(s.spent)} of ${usd(s.cap)}. /pacing ask stops at the cap.`
-        : `AI daily cap reached: ${usd(s.spent)} of ${usd(s.cap)}. /pacing ask is stopped until tomorrow (Melbourne).`;
+        ? `AI spend at ${Math.round(s.share * 100)}% of today's cap: ${usd(s.spent)} of US$${s.cap.toFixed(2)}. /pacing ask stops at the cap.`
+        : `AI daily cap reached: ${usd(s.spent)} of US$${s.cap.toFixed(2)}. /pacing ask is stopped until tomorrow (Melbourne).`;
     await router.send(
       deps.outbound,
       { source: "app", test: await deps.testMode(), ref, title: routerTitle(title), severity: kind === "warning" ? "medium" : "high", link: `${env.appUrl()}/system-health`, command: `/diagnose ${ref}`, mentions: [] },
@@ -85,10 +87,12 @@ type OpenRouterBody = {
 };
 
 /** One AI call, through the door. */
-export async function callAi(deps: Deps, q: { runId: number | null; messages: ChatMessage[]; tools?: ToolSpec[]; actorId: string | null; settings?: AiSettings }): Promise<AiCallResult> {
+export async function callAi(deps: Deps, q: { runId: number | null; messages: ChatMessage[]; tools?: ToolSpec[]; actorId: string | null; settings?: AiSettings; /** This run's last call's cost. */ expectedCost?: number }): Promise<AiCallResult> {
   const settings = q.settings ?? (await aiSettings(deps));
   const before = await capState(deps, settings.dailyCap);
-  if (before.spent >= before.cap) {
+  // Never past the cap: the next call is expected to cost what calls have cost today (or this run's last call, if more).
+  const expected = Math.max(before.perCall, q.expectedCost ?? 0);
+  if (before.spent >= before.cap || before.spent + expected > before.cap + 1e-9) {
     await notice(deps, before, "stop", q.actorId);
     return { ok: false, reason: "capped", state: before };
   }

@@ -131,19 +131,24 @@ describe("Scenario 3 · the AI can't run up a bill (AC-13)", () => {
   it("with the cap at 1c: a warning at 80% goes to Slack first, then the plain limit message and no AI call", async () => {
     const { deps, user } = await world();
     await setSetting(deps, AI_KEYS.dailyCap, 0.01);
-    // 3 calls at US$0.004: past 80% (US$0.008) on the second call; the third still runs (under the cap before it).
+    // Each test call costs US$0.004. The 1st call (US$0.004) and 2nd (US$0.008, past 80%: warning) run;
+    // a 3rd would take the day past the cap, so it isn't made and the person gets the plain message.
     const first = await handlePacingAsk(deps, { question: "which of Shrishti's clients are overspending?", user });
-    expect(first.text).toContain("Aussie Buckets");
-    const warned = (await routerAlerts(deps)).filter((a) => a.ref.startsWith("SPD-"));
+    expect(first.text).toContain(LIMIT_MESSAGE);
+    expect(await aiCalls(deps)).toBe(2);
+    const warned = (await routerAlerts(deps)).filter((a) => a.title.startsWith("AI spend at"));
     expect(warned).toHaveLength(1);
     expect(warned[0]).toMatchObject({ severity: "medium", test: true });
-    expect(warned[0].title).toMatch(/^AI spend at \d+% of today's cap/);
+    expect(warned[0].title).toBe("AI spend at 80% of today's cap: US$0.008 of US$0.01. /pacing ask stops at the cap.");
+    expect((await deps.ai.runs())[0]).toMatchObject({ outcome: "capped", steps: 2 });
 
-    const calls = await aiCalls(deps);
+    // The next question: no AI call at all.
     const second = await handlePacingAsk(deps, { question: "which of Wendlley's clients are overspending?", user });
     expect(second.text).toContain(LIMIT_MESSAGE);
-    expect(await aiCalls(deps)).toBe(calls); // No AI call made.
+    expect(await aiCalls(deps)).toBe(2);
     expect((await deps.ai.runs())[0]).toMatchObject({ outcome: "capped", steps: 0, cost: 0 });
+    // The day's spend never went past the cap.
+    expect((await deps.ai.spentOn((await deps.ai.runs())[0].startedAt.slice(0, 10))).spent).toBeLessThanOrEqual(0.01);
     const stops = (await routerAlerts(deps)).filter((a) => a.title.startsWith("AI daily cap reached"));
     expect(stops).toHaveLength(1);
     // Once a day: asking again doesn't post again.
