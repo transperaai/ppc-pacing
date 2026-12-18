@@ -5,9 +5,9 @@
 .brand img { height: 24px; width: auto; flex: none; }
 .brandMark { display: none; }
 .brand span { font: var(--text-heading); }
-.groupFirst { padding-top: 0; }
 .label { white-space: nowrap; transition: opacity var(--duration-fast) var(--ease-out); }
 .group { white-space: nowrap; padding: var(--space-4) 10px 6px; font: 500 12px/16px var(--font-sans); color: var(--ink-muted); }
+.groupFirst { padding-top: 0; }
 .link { position: relative; display: flex; flex: none; overflow: hidden; white-space: nowrap; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: var(--radius-md); text-decoration: none; font: var(--text-label); color: var(--ink-muted);
   transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
 .link:hover { background: var(--sidebar-hover); color: var(--ink); }
