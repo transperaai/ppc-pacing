@@ -40,6 +40,7 @@ import { isSlackResponseUrl } from "./outbound/http";
 import { pacingWorld } from "./pacing";
 import { melbourneMinutes } from "./slack-summary";
 import { recordRun } from "./runs/record-run";
+import { SLACK_PROMPT_PATH } from "@/lib/slack-link";
 
 // Ticket #20 (F-21, AC-11): /pacing and /performance in Slack.
 //
@@ -345,7 +346,7 @@ export async function handleSlackCommand(req: Request, deps: Deps, defer: Defer)
 
   if ((await deps.systemState.get()).paused) return ephemeral(pausedReply());
   const user = (await deps.users.list()).find((u) => u.active && u.slackUserId === slackUserId);
-  if (!user) return ephemeral(notLinkedReply(`${app()}/team`));
+  if (!user) return ephemeral(notLinkedReply(`${app()}${SLACK_PROMPT_PATH}?id=${encodeURIComponent(slackUserId)}`, slackUserId));
 
   const parsed = parseCommand(command, text);
   const later = (work: Promise<string>) =>

@@ -35,7 +35,8 @@ const ADMIN_ONLY_ACTIONS = [
 ] as const;
 
 // Report a problem (F-26): anyone signed in, from any page.
-const EVERYONE_ACTIONS = ["board.view", "changeLog.view", "problems.report"] as const;
+// Link your own Slack member ID (onboarding prompt, 18 Dec): anyone, for themselves only.
+const EVERYONE_ACTIONS = ["board.view", "changeLog.view", "problems.report", "profile.slack"] as const;
 
 export type Action =
   | (typeof EDITOR_ACTIONS)[number]

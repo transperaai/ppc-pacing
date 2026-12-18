@@ -386,8 +386,9 @@ export const refreshWhichReply = () => "Which client? Try `/pacing refresh muji`
 export const refreshBusyReply = (name: string | null) =>
   `A refresh${name ? ` of ${esc(name)}` : ""} is running now. Refreshes run one client at a time, so try again in a minute.`;
 
-export const notLinkedReply = (teamUrl: string) =>
-  `Your Slack account isn't linked to a PPC Pacing user, so the commands can't answer you. Ask an Admin to add your Slack user on ${slackLink(teamUrl, "Team")}.`;
+/** The link opens the "Link your Slack account" screen with their member ID already filled in. */
+export const notLinkedReply = (linkUrl: string, memberId: string) =>
+  `Your Slack account isn't linked to a PPC Pacing user yet, so the commands can't answer you. Your member ID is \`${memberId}\`. ${slackLink(linkUrl, "Link your Slack account")} (one click), then try again.`;
 
 export const pausedReply = () => "PPC Pacing is paused (emergency cut-off), so it isn't answering commands. An Admin can switch it back on from System health.";
 
