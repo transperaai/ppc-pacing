@@ -15,7 +15,7 @@ One session per role (SOW D16): the champion, the system owner (and backup), and
 | 10 | Budgets | Edit budget → One channel, with a reason and the retyped amount. Then a Flight planner Extra. Confirm a held HubSpot change on Budget changes. | 03, 04, 06 |
 | 5 | New clients | Link a suggested account on Clients & accounts → Ad accounts; ignore Harbour Physio. | 01 |
 | 5 | Performance | KPI targets (apply a template), Winners, the Campaigns tab's suggestions. | 09, 10, 11 |
-| 5 | Getting help | Report a problem; `@Aperitif how do I …` in Slack; where the SOPs are. | 15 |
+| 5 | Getting help | Report a problem; `@Polly Pacing how do I …` in Slack; where the SOPs are. | 15 |
 
 **Hand-out:** the SOP list (`docs/sops/README.md`) and the Slack commands card (SOP 12).
 

@@ -4,7 +4,7 @@ Everything Aperitif needs to run the tool without Transpera (SOW D15, D16, AC-14
 
 | What | For | Where |
 | --- | --- | --- |
-| **SOPs**, one per staff task, with test-mode screenshots | Everyone | Notion: [PPC Pacing SOPs](https://www.notion.so/43ae204ff76981089a88e1ea7365956e) (Transpera's Notion for the pilot, moved to Aperitif's at handover). Master copy: `docs/sops/`. Or ask "@Aperitif how do I …" in Slack. |
+| **SOPs**, one per staff task, with test-mode screenshots | Everyone | Notion: [PPC Pacing SOPs](https://www.notion.so/43ae204ff76981089a88e1ea7365956e) (Transpera's Notion for the pilot, moved to Aperitif's at handover). Master copy: `docs/sops/`. Or ask "@Polly Pacing how do I …" in Slack. |
 | **UAT checklist**, one line per AC-01 to AC-19, with the 20 `/pacing ask` questions | Joe, the champion, AMs | `docs/UAT-CHECKLIST.md` |
 | **Acceptance drill**: fire every alert, run every command | Joe, with Transpera | `docs/ACCEPTANCE-DRILL.md` |
 | **Training notes**: one session per role, and the SOP sign-off list | Trainer and each role | `docs/TRAINING.md` |

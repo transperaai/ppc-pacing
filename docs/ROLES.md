@@ -32,7 +32,7 @@ Who does what once the tool is running (D15; Vision §10). Names are from `maint
 | Windsor.ai (ad data) | Aperitif | Aperitif connects ad accounts there. Read only. |
 | Vercel, Supabase, Sentry | Aperitif (moved at handover, `docs/RUNBOOK.md` section 10) | |
 | Shared services on Cloudflare (alert router, watchdog, Sentry poller, SOP helper) | Aperitif | Shared by every Aperitif tool. |
-| Slack app "Aperitif" | Aperitif | One app for the whole suite. |
+| Slack app "Polly Pacing" | Aperitif | One app for the whole suite. |
 | GitHub repository | Aperitif (moved at handover) | Only the system owner merges to main. |
 | Claude maintenance task | Aperitif's Claude account | Runs within that plan's limits; if they run out, checks pause until restored. |
 | OpenRouter (AI) | Aperitif | Daily caps per key. |

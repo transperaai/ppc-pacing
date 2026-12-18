@@ -5,7 +5,7 @@ The written security standard for D13 and D15 (SOW clause 4(e)(d)). It lists wha
 ## What the system can and can't touch
 - **Read-only towards ad platforms.** Ad data comes only through Windsor.ai, read with one API key. The app has no way to change a campaign, budget or account in Google, Meta, Microsoft, LinkedIn, TikTok, Pinterest, Reddit or ChatGPT ads.
 - **HubSpot.** The HubSpot app's scopes are read companies, deals and owners, and write companies and deals. It writes only two fields, Client Channel Budget and Client Total Budget, through one guarded path (retyped amount, reason, read-back, change log). **HubSpot write-back off** (Settings → Connections and safety) makes it read-only; it stays on for the pilot.
-- **Slack.** The one Aperitif app posts messages and answers `/pacing` and `/performance` for people linked on the Team page. Slack commands never change anything.
+- **Slack.** The one Slack app, Polly Pacing, posts messages and answers `/pacing` and `/performance` for people linked on the Team page. Slack commands never change anything.
 
 ## Who can get in
 - **Google sign-in only.** No passwords. Only aperitif.agency accounts (a setting) and people an Admin invites can sign in; anyone else is told to ask an Admin.

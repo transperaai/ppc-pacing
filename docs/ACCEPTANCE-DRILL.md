@@ -32,7 +32,7 @@ For each row, check the alert arrives in **#ppc-pacing-test** once, in the agree
 | 13 | App error (Sentry poller) | Cause one error on a preview (needs the Sentry token in Cloudflare). Within 5 minutes. | ERR | `/diagnose ERR-…` | |
 | 14 | AI cap warning and stop | Settings → Connections and safety → **Daily AI spend cap**: set it to 1c, then `/pacing ask` a question. | SPD | `/diagnose SPD-…` | |
 | 15 | Staff report | **Report a problem** on any page. | REQ | `/diagnose REQ-…` | |
-| 16 | Unanswered "how do I" question | In Slack, mention the Aperitif app with something no SOP covers ("@Aperitif what's the weather?"). Needs the SOP helper switched on. | REQ | `/sop REQ-…` | |
+| 16 | Unanswered "how do I" question | In Slack, mention the Polly Pacing app with something no SOP covers ("@Polly Pacing what's the weather?"). Needs the SOP helper switched on. | REQ | `/sop REQ-…` | |
 | 17 | Watchdog cut-off | Test mode → Watchdog: AI spike drill → **Start an AI spike**. Within a minute. | SEC | `/incident SEC-…` | |
 | 18 | Emergency cut-off | Protections → **Cut off system**, type CUT OFF. In test mode it's a drill. | CUT | `/incident CUT-…` | |
 | 19 | Weekly checks | GitHub → Actions → **Maintenance weekly** → Run workflow. Only posts if it finds something. | WK | `/diagnose WK-…` | |

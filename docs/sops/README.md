@@ -1,6 +1,6 @@
 # SOPs: PPC Pacing Tool
 
-One SOP per staff task in the feature register (`maintenance/registers/features.md`), written from the app as built, with screenshots taken in test mode. These files are the master copy. The published copy is in Notion (the SOP space in `maintenance/maintenance.config.yaml`), which is what Aperitif's Slack helper answers from: ask "@Aperitif how do I change a budget?" in Slack.
+One SOP per staff task in the feature register (`maintenance/registers/features.md`), written from the app as built, with screenshots taken in test mode. These files are the master copy. The published copy is in Notion (the SOP space in `maintenance/maintenance.config.yaml`), which is what Aperitif's Slack helper answers from: ask "@Polly Pacing how do I change a budget?" in Slack.
 
 For the pilot the Notion copy sits in Transpera's Notion; it moves to Aperitif's Notion at handover (Austin, 18 Dec 2026). When an SOP changes, change the file here and the Notion page together. New SOPs written with `/sop` go to Notion first; copy them here in the same pull request as any app change.
 
