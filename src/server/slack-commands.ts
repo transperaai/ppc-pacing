@@ -40,6 +40,7 @@ import { isSlackResponseUrl } from "./outbound/http";
 import { pacingWorld } from "./pacing";
 import { melbourneMinutes } from "./slack-summary";
 import { recordRun } from "./runs/record-run";
+import { SLACK_PROMPT_PATH } from "@/lib/slack-link";
 
 // Ticket #20 (F-21, AC-11): /pacing and /performance in Slack.
 //
@@ -315,8 +316,12 @@ export async function verifySlack(o: { secret: string | undefined; timestamp: st
 
 const ephemeral = (text: string) => jsonResponse({ response_type: "ephemeral", text });
 
-/** How long a quick answer may take before it's sent later instead (Slack gives up at 3 seconds). */
-export const QUICK_MS = 2_300;
+/**
+ * How long, from the request arriving, a quick answer may take before it's sent later instead.
+ * Slack gives up at 3 seconds, and that includes the trip to and from the app's region, the
+ * signature check and the paused and Team look-ups, so the wait for the answer is what's left.
+ */
+export const QUICK_MS = 1_600;
 
 /** Runs work after the answer has gone back to Slack (Next's after() on Vercel; tests collect it). */
 export type Defer = (work: () => Promise<void>) => void;
@@ -325,7 +330,7 @@ export type Defer = (work: () => Promise<void>) => void;
  * POST /api/slack/commands. Called by Slack, not a person: every request must carry the Slack
  * app's signature. Answers only people linked on Team, and only while the app isn't paused.
  */
-export async function handleSlackCommand(req: Request, deps: Deps, defer: Defer): Promise<Response> {
+export async function handleSlackCommand(req: Request, deps: Deps, defer: Defer, started = performance.now()): Promise<Response> {
   const body = await req.text();
   const ok = await verifySlack({
     secret: env.slackSigningSecret(),
@@ -345,7 +350,7 @@ export async function handleSlackCommand(req: Request, deps: Deps, defer: Defer)
 
   if ((await deps.systemState.get()).paused) return ephemeral(pausedReply());
   const user = (await deps.users.list()).find((u) => u.active && u.slackUserId === slackUserId);
-  if (!user) return ephemeral(notLinkedReply(`${app()}/team`));
+  if (!user) return ephemeral(notLinkedReply(`${app()}${SLACK_PROMPT_PATH}?id=${encodeURIComponent(slackUserId)}`, slackUserId));
 
   const parsed = parseCommand(command, text);
   const later = (work: Promise<string>) =>
@@ -362,7 +367,7 @@ export async function handleSlackCommand(req: Request, deps: Deps, defer: Defer)
     return ephemeral(ackText(parsed));
   }
   const work = runSlackCommand(deps, { command, text, user });
-  const quick = await Promise.race([work.then((t) => ({ t })).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), QUICK_MS))]);
+  const quick = await Promise.race([work.then((t) => ({ t })).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), Math.max(0, QUICK_MS - (performance.now() - started))))]);
   if (quick) return ephemeral(quick.t);
   if (!isSlackResponseUrl(responseUrl)) return ephemeral("That took too long. Try again in a moment.");
   later(work);
@@ -370,7 +375,10 @@ export async function handleSlackCommand(req: Request, deps: Deps, defer: Defer)
 }
 
 /** The route's handler, marked as checking Slack's signature instead of a role (AC-12). */
-export const slackCommandRoute = (deps: () => Promise<Deps>, defer: Defer) => signed("Slack signing secret", async (req: Request) => handleSlackCommand(req, await deps(), defer));
+export const slackCommandRoute = (deps: () => Promise<Deps>, defer: Defer) => signed("Slack signing secret", async (req: Request) => {
+    const started = performance.now();
+    return handleSlackCommand(req, await deps(), defer, started);
+  });
 
 // ---------- Test mode: try a command from System health ----------
 

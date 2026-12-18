@@ -242,6 +242,9 @@ describe("Only linked Slack users, signed by Slack", () => {
     const res = await handleSlackCommand(await slackRequest(w, { command: "/pacing", user_id: "U0STRANGER" }), w.deps, defer);
     const text = ((await res.json()) as { text: string }).text;
     expect(text).toContain("isn't linked to a PPC Pacing user");
+    // The reply tells them their member ID and links to the screen with it filled in.
+    expect(text).toContain("`U0STRANGER`");
+    expect(text).toContain("/welcome/slack?id=U0STRANGER|Link your Slack account>");
     expect(text).not.toContain("Aussie Buckets");
     await w.deps.users.update(w.shrishti.id, { active: false });
     const off = await handleSlackCommand(await slackRequest(w, { command: "/pacing", user_id: "U0SHRISHTI" }), w.deps, defer);
