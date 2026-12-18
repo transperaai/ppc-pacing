@@ -303,7 +303,12 @@ describe("parsing and name matching", () => {
     expect(parseCommand("/performance", "ask x")).toEqual({ kind: "lookup", view: "performance", query: "ask x" });
     expect(parseCommand("/pacing", "help")).toEqual({ kind: "help", view: "pacing" });
     expect(parseCommand("/updatebudget", "muji 5000")).toEqual({ kind: "unknown_command", command: "/updatebudget" });
-    // A client whose name has a number in it is still a lookup.
+    // A name that starts with a change word is still a lookup; it takes a figure or "budget" to be a change.
+    expect(parseCommand("/pacing", "move fitness")).toEqual({ kind: "lookup", view: "pacing", query: "move fitness" });
+    expect(parseCommand("/pacing", "stop & shop")).toEqual({ kind: "lookup", view: "pacing", query: "stop & shop" });
+    expect(parseCommand("/pacing", "pause muji")).toEqual({ kind: "lookup", view: "pacing", query: "pause muji" });
+    expect(parseCommand("/pacing", "set muji 6000")).toEqual({ kind: "change", view: "pacing" });
+    expect(parseCommand("/pacing", "move fitness budget")).toEqual({ kind: "change", view: "pacing" });
     expect(parseCommand("/pacing", "white & co")).toEqual({ kind: "lookup", view: "pacing", query: "white & co" });
   });
 

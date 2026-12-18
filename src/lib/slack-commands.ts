@@ -31,14 +31,18 @@ export type ParsedCommand =
 /** Words that start a request to change something. There's no command for it, on purpose. */
 const CHANGE_WORDS = new Set(["set", "change", "update", "edit", "budget", "increase", "decrease", "raise", "lower", "cut", "pause", "unpause", "resume", "stop", "move", "add", "remove", "delete", "shift"]);
 
-/** Does this look like an attempt to change a budget? "set MUJI to 6000", "MUJI budget 6000", "raise leaselab $500". */
+/**
+ * Does this look like an attempt to change a budget? "set MUJI to 6000", "MUJI budget 6000",
+ * "raise leaselab $500". A change word alone isn't enough ("Move Fitness", "Stop & Shop" are
+ * names): it also needs a money figure or the word "budget".
+ */
 export function looksLikeChange(text: string): boolean {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return false;
-  if (CHANGE_WORDS.has(words[0])) return true;
-  // "muji budget 6000", "leaselab google to $5k": a money figure with a budget word or "to".
-  const money = /(^|\s)\$?\d[\d,]*(\.\d+)?k?(\s|$)/.test(text.toLowerCase());
-  return money && words.some((w) => w === "budget" || w === "to" || CHANGE_WORDS.has(w));
+  const money = /(^|\s)[$+−-]?\$?\d[\d,]*(\.\d+)?k?%?(\s|$)/.test(text.toLowerCase());
+  const budget = words.some((w) => w === "budget" || w === "budgets");
+  if (!money && !budget) return false;
+  return budget || CHANGE_WORDS.has(words[0]) || words.includes("to");
 }
 
 export function parseCommand(command: string, text: string): ParsedCommand {
