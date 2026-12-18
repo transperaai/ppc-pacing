@@ -140,7 +140,7 @@ export default async function ChangeLogPage({ searchParams }: { searchParams: Pr
                       <span className={styles.changeName}>{c.change}</span>
                       <span className={styles.beforeAfter}>{v.before} → <strong>{v.after}</strong></span>
                     </td>
-                    <td>{v.who}<SubText>{SOURCE_LINE[e.source]}</SubText></td>
+                    <td className={styles.who}>{v.who}<SubText>{SOURCE_LINE[e.source]}</SubText></td>
                     <td>
                       {v.action === "restored" && <Pill status="brand" dot={false}>Restored</Pill>}
                       {v.restoredNote && <Pill status="neutral" dot={false}>Undone</Pill>}
