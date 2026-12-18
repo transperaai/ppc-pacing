@@ -36,6 +36,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          package-manager-cache: false
       - name: Copy every table
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: node scripts/maintenance/backup.mjs --out backups --record
@@ -62,6 +63,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          package-manager-cache: false
       - name: Check the backups and report to System health
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: node scripts/maintenance/check-backups.mjs

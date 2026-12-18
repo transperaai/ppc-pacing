@@ -2,7 +2,7 @@ import { History } from "lucide-react";
 import { Card, Count, EmptyState, FilterForm, LinkTabs, PageHeader, Pill, SearchField, Select, SubText, Table, TabCount, Toolbar } from "@/components/ui";
 import type { ChangeEntry, ChangeSource } from "@/server/deps";
 import { pageUserWith } from "@/server/page-access";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 import { ChangeDetails } from "./change-details";
 import { changeView as view, canRestoreChange } from "./view";
 import styles from "./change-log.module.css";
@@ -58,7 +58,7 @@ export default async function ChangeLogPage({ searchParams }: { searchParams: Pr
   const user = await pageUserWith("changeLog.view");
   const p = await searchParams;
   const active = FILTERS.find((f) => f.source === p.source) ?? FILTERS[0];
-  const all = await (await supabaseDeps()).changeLog.list();
+  const all = await (await pageDeps()).changeLog.list();
   const byId = new Map(all.map((e) => [e.id, e]));
 
   // Type, who, time and search narrow every tab; the tab counts follow them.

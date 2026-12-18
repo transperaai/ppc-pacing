@@ -117,15 +117,20 @@ export function TeamTable({ users, meId, clients }: { users: AppUser[]; meId: st
     setPending((p) => ({ ...p, [u.id]: { ...p[u.id], ...patch } }));
     return act(u.id, `/api/team/${u.id}`, "PATCH", patch, `${display(u)}: ${words.join(", ")}`);
   };
-  const setActive = (u: AppUser, on: boolean) =>
-    act(`${on ? "on" : "off"}-${u.id}`, `/api/team/${u.id}`, "PATCH", { active: on }, `${display(u)} ${on ? "reactivated" : "deactivated"}`);
+  // Speed (17 Dec): once the server confirms, the person moves list at once instead of after the page is read again.
+  const setActive = async (u: AppUser, on: boolean) => {
+    const ok = await act(`${on ? "on" : "off"}-${u.id}`, `/api/team/${u.id}`, "PATCH", { active: on }, `${display(u)} ${on ? "reactivated" : "deactivated"}`);
+    if (ok) setPending((p) => ({ ...p, [u.id]: { ...p[u.id], active: on } }));
+    return ok;
+  };
 
   const needle = q.trim().toLowerCase();
   const match = (u: AppUser) => (!role || u.role === role) && (!needle || `${u.name ?? ""} ${u.email} ${u.slackUserId ?? ""}`.toLowerCase().includes(needle));
   const view = (u: AppUser): AppUser => ({ ...u, ...pending[u.id] });
-  const active = users.filter((u) => u.active && match(u)).map(view);
-  const inactive = users.filter((u) => !u.active && match(u));
-  const count = (r: Role) => users.filter((u) => u.active && u.role === r).length;
+  const shown = users.map(view);
+  const active = shown.filter((u) => u.active && match(u));
+  const inactive = shown.filter((u) => !u.active && match(u));
+  const count = (r: Role) => shown.filter((u) => u.active && u.role === r).length;
 
   const person = (u: AppUser) => (
     <div className={styles.person}>

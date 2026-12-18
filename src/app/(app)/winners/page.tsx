@@ -7,7 +7,7 @@ import { CHANNEL_LABELS, type Channel } from "@/lib/clients";
 import { formatKpi, KPIS } from "@/lib/kpis";
 import { levelName, peerText, type Level } from "@/lib/winners";
 import { pageUserWith } from "@/server/page-access";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 import { winnersScan, type NotScanned, type WinnerItem } from "@/server/winners";
 import styles from "./winners.module.css";
 
@@ -112,7 +112,7 @@ function List({ items, near }: { items: WinnerItem[]; near?: boolean }) {
 export default async function WinnersPage({ searchParams }: { searchParams: Promise<Params> }) {
   const user = await pageUserWith("board.view");
   const p = await searchParams;
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const scan = await winnersScan(deps);
   const who = p.who?.trim() ? p.who.trim() : defaultWho(user);
   const keep = (w: WinnerItem) =>

@@ -1,0 +1,62 @@
+# Ticket #24: how the Claude maintenance task posts to Slack. The task holds no router
+# secret; it starts this workflow (gh api …/actions/workflows/maintenance-post.yml/dispatches)
+# and the workflow sends the message through the shared alert router with GitHub's own
+# identity token. One run, one message. See maintenance/procedures/scheduled-runs.md.
+name: Maintenance post
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Reference, e.g. MNT-431, WK-20261221 or SMOKE-123"
+        required: true
+      title:
+        description: "One line for the channel"
+        required: true
+      severity:
+        description: "low, medium, high or critical"
+        default: low
+      command:
+        description: "The command to run, e.g. /diagnose MNT-431"
+        default: ""
+      link:
+        description: "Link (optional)"
+        default: ""
+      test:
+        description: "Post to the test channel (#ppc-pacing-test)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: maintenance-post-${{ inputs.ref }}
+  cancel-in-progress: false
+
+jobs:
+  post:
+    name: Post ${{ inputs.ref }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Send through the alert router
+        env:
+          REF: ${{ inputs.ref }}
+          TITLE: ${{ inputs.title }}
+          SEVERITY: ${{ inputs.severity }}
+          COMMAND: ${{ inputs.command }}
+          LINK: ${{ inputs.link }}
+          TEST: ${{ inputs.test && 'true' || 'false' }}
+        run: |
+          args=(--ref "$REF" --title "$TITLE" --severity "$SEVERITY" --claude-code)
+          [ -n "$COMMAND" ] && args+=(--command "$COMMAND")
+          [ -n "$LINK" ] && args+=(--link "$LINK")
+          [ "$TEST" = "true" ] && args+=(--test)
+          node scripts/maintenance/router.mjs "${args[@]}"

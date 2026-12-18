@@ -1,0 +1,11 @@
+/* The page's outline while its figures load (speed, 17 Dec): shown the moment a link is clicked. */
+/* Hidden for the first quarter second: a page that arrives sooner never flashes its outline. */
+.page { display: flex; flex-direction: column; gap: var(--space-5); animation: ap-fade-up var(--duration-slow) var(--ease-out) 250ms both; }
+.head { display: flex; flex-direction: column; gap: var(--space-2); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-4); }
+.tile { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); }
+.tabs { display: flex; gap: var(--space-5); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
+.card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); }
+.row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: var(--space-5); align-items: center; padding: var(--space-4) var(--space-5); border-top: 1px solid var(--border); }
+.row:first-child { border-top: 0; }
+@media (max-width: 720px) { .row { grid-template-columns: 2fr 1fr; } .row > :nth-child(n + 3) { display: none; } }

@@ -8,13 +8,15 @@ import { guarded, jsonResponse } from "./guard";
 // The emergency cut-off (F-28, A17, AC-13; ticket #23). An Admin types CUT OFF: the keys a
 // program can disable are disabled, the alerts channel is told, the app is paused (the
 // proxy checks the flag on every request) and everyone is signed out. Only the named
-// approver switches it back on. In test mode every outside step is answered by a fake,
-// so nothing real is disabled, but the pause and the sign-out are real.
+// approver switches it back on. In test mode it is a drill (17 Dec 2026): previews and
+// production share one database, so a test-mode cut-off pauses nothing and signs nobody
+// out. It runs the key step against fakes, posts a drill alert to the test channel,
+// records a "cutoff_drill" health check, and the person who pressed it sees the paused page.
 
 const OPENROUTER = "https://openrouter.ai/api/v1/keys";
 
 /** Disable (or enable) the app's OpenRouter key through OpenRouter's management API. */
-async function openRouterKey(deps: Deps, disabled: boolean, actorId: string): Promise<KeyOutcome> {
+async function openRouterKey(deps: Deps, disabled: boolean, actorId: string | null): Promise<KeyOutcome> {
   const plan = CUT_OFF_KEYS[0];
   const testMode = await deps.testMode();
   const hash = testMode ? "test-key-hash" : env.openrouterKeyHash();
@@ -35,7 +37,7 @@ async function openRouterKey(deps: Deps, disabled: boolean, actorId: string): Pr
 const manualKeys = (): KeyOutcome[] => CUT_OFF_KEYS.filter((k) => k.how === "manual").map((k) => ({ key: k.key, vendor: k.vendor, result: "manual", detail: k.steps }));
 
 /** Tell the alerts channel through the router. Never blocks the cut-off itself. */
-async function announce(deps: Deps, a: { ref: string; title: string; actorId: string }) {
+async function announce(deps: Deps, a: { ref: string; title: string; actorId: string | null }) {
   try {
     await router.send(
       deps.outbound,
@@ -44,8 +46,54 @@ async function announce(deps: Deps, a: { ref: string; title: string; actorId: st
       { actorId: a.actorId },
     );
   } catch (e) {
-    deps.errors.report(e, { step: "cut-off:announce", userId: a.actorId });
+    deps.errors.report(e, { step: "cut-off:announce", userId: a.actorId ?? undefined });
   }
+}
+
+/**
+ * The cut-off itself, for a person (the CUT OFF dialog) or the watchdog (ticket #25):
+ * disable the keys a program can, tell the alerts channel (unless the watchdog already
+ * does), pause the app and sign everyone out. A failed sign-out doesn't stop the pause:
+ * the paused flag and the sign-out time are written first, so the proxy still signs
+ * everyone out at their next request.
+ */
+export async function runCutOff(deps: Deps, o: { by: { id: string | null; name: string }; announce: boolean; reason: string }) {
+  const now = deps.now();
+  const at = now.toISOString();
+  const keys = [await openRouterKey(deps, true, o.by.id), ...manualKeys()];
+  if (o.announce) await announce(deps, { ref: cutOffRef("CUT", now), title: o.reason, actorId: o.by.id });
+  await deps.systemState.pause({ by: o.by, at, testMode: await deps.testMode(), keys });
+  let sessions: number | null = null;
+  try {
+    sessions = await deps.systemState.signOutEveryone(at);
+  } catch (e) {
+    deps.errors.report(e, { step: "cut-off:sign-out", userId: o.by.id ?? undefined });
+  }
+  return { at, keys, sessions };
+}
+
+/**
+ * A test-mode cut-off is a drill: nothing is paused and nobody is signed out, because the
+ * preview shares production's database. The keys are handled by fakes, the test channel
+ * gets a drill alert, and a "cutoff_drill" health check records what happened, which the
+ * paused page shows to the person who pressed it.
+ */
+async function cutOffDrill(deps: Deps, o: { user: { id: string; name: string }; now: Date }) {
+  const keys = [await openRouterKey(deps, true, o.user.id), ...manualKeys()];
+  const ref = cutOffRef("CUT", o.now);
+  await announce(deps, {
+    ref,
+    title: `Drill: emergency cut-off pressed by ${o.user.name} in test mode. Live, PPC Pacing would now be paused and everyone signed out; only ${env.cutOffApprovers().join(", ")} could switch it back on. Nothing was paused.`,
+    actorId: o.user.id,
+  });
+  await deps.healthChecks.record({
+    checkName: "cutoff_drill",
+    status: "green",
+    detail: `Cut-off drill by ${o.user.name}: nothing was paused and nobody was signed out.`,
+    data: { ref, by: o.user.name, at: o.now.toISOString(), keys },
+    checkedAt: o.now.toISOString(),
+  });
+  return jsonResponse({ paused: false, drill: true, ref, keys, message: "Drill done. Nothing was paused and nobody was signed out." }, 200);
 }
 
 export const cutOff = guarded("system.cutOff", async (req, { user, deps }) => {
@@ -53,15 +101,15 @@ export const cutOff = guarded("system.cutOff", async (req, { user, deps }) => {
   if (!isCutOffPhrase(body.phrase)) return jsonResponse({ error: `Type ${CUT_OFF_PHRASE} in capitals to cut off the app.` }, 400);
   const state = await deps.systemState.get();
   if (state.paused) return jsonResponse({ error: "The app is already cut off." }, 409);
-  const now = deps.now();
-  const at = now.toISOString();
   const name = user.name ?? user.email;
-  const keys = [await openRouterKey(deps, true, user.id), ...manualKeys()];
-  await announce(deps, { ref: cutOffRef("CUT", now), title: `Emergency cut-off: PPC Pacing is paused by ${name}. Everyone is signed out; only ${env.cutOffApprovers().join(", ")} can switch it back on.`, actorId: user.id });
-  await deps.systemState.pause({ by: { id: user.id, name }, at, testMode: await deps.testMode(), keys });
-  const sessions = await deps.systemState.signOutEveryone(at);
+  if (await deps.testMode()) return cutOffDrill(deps, { user: { id: user.id, name }, now: deps.now() });
+  const { keys, sessions } = await runCutOff(deps, {
+    by: { id: user.id, name },
+    announce: true,
+    reason: `Emergency cut-off: PPC Pacing is paused by ${name}. Everyone is signed out; only ${env.cutOffApprovers().join(", ")} can switch it back on.`,
+  });
   await deps.signInLog.write({ userId: user.id, email: user.email, event: "forced_sign_out", reason: "Emergency cut-off: everyone signed out", by: user.id });
-  return jsonResponse({ paused: true, sessionsEnded: sessions, keys, message: "Cut off. The app is paused and everyone is signed out." }, 201);
+  return jsonResponse({ paused: true, sessionsEnded: sessions ?? 0, keys, message: "Cut off. The app is paused and everyone is signed out." }, 201);
 });
 
 export const switchBackOn = guarded("system.resume", async (_req, { user, deps }) => {

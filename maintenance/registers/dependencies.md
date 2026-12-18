@@ -8,7 +8,9 @@
 | OpenRouter | v1 | | Chat completions, key management | openrouter.ai announcements; model retirements |
 | Supabase | | | Postgres, Auth | supabase.com/changelog, status |
 | Vercel | | | Hosting, cron, project pause | vercel.com/changelog, status |
-| Sentry | | | Issues API | sentry.io changelog |
+| Sentry | API 0 | none (plain fetch through src/server/outbound/http.ts) | Issues API: GET /api/0/projects/{org}/{project}/issues/?query=is:unresolved firstSeen:-24h (daily checks, ticket #24) | sentry.io/changelog/feed.xml (weekly vendor watch) |
+| Claude (scheduled task API trigger) | experimental-cc-routine-2026-04-01 (research preview) | none (plain fetch; scripts/maintenance/fire-task.mjs) | POST /v1/claude_code/routines/{trigger}/fire with `text` | code.claude.com/docs/en/routines (no feed; dated beta headers, the two previous versions keep working) |
+| OSV-Scanner, CISA KEV | latest release; KEV JSON feed | GitHub Actions only (Maintenance weekly) | osv-scanner scan source; cisa.gov known_exploited_vulnerabilities.json | github.com/google/osv-scanner releases |
 
 Runtime and platform versions, with end-of-support dates:
 | Runtime or platform | Version | End of support |

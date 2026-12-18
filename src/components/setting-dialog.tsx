@@ -2,7 +2,8 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import type { Target } from "@/lib/settings/resolve";
-import { parseTime } from "@/lib/settings/catalogue";
+import { parseTime, type SettingValue } from "@/lib/settings/catalogue";
+import { useLiveSettings } from "./live-settings";
 import styles from "./setting-dialog.module.css";
 import { Button, Dialog, DialogClose, Field, Input, Notice, Select, Textarea, useToast, type ButtonVariant } from "@/components/ui";
 
@@ -33,6 +34,7 @@ export function SettingDialog(props: {
   const formId = useId();
   const router = useRouter();
   const toast = useToast();
+  const live = useLiveSettings();
   const [open, setOpen] = useState(false);
   const [key, setKey] = useState(props.settings[0].key);
   const [targetId, setTargetId] = useState(props.targets[0]?.id ?? "");
@@ -80,6 +82,9 @@ export function SettingDialog(props: {
     });
     setBusy(null);
     if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't save. Try again.");
+    // The row shows the new value now; the page's fresh read follows in the background.
+    const entry = (await res.json().catch(() => null)) as { after?: SettingValue | null } | null;
+    live?.saved({ key, target: target.target, value: entry && "after" in entry ? (entry.after ?? null) : (parsed as SettingValue | null) });
     setOpen(false);
     setValue(props.initialValue ?? "");
     setReason("");

@@ -24,7 +24,7 @@ export const ROUTER_SEVERITY: Record<AlertSeverity, RouterSeverity> = { critical
 const SEVERITY_LABELS: Record<RouterSeverity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 
 export type RouterAlert = {
-  source: "app" | "test";
+  source: "app" | "test" | "scheduled-check";
   test: boolean;
   ref: string;
   title: string;
@@ -32,6 +32,8 @@ export type RouterAlert = {
   link: string | null;
   command: string;
   mentions: string[];
+  /** Add the router's "Open Claude Code" link under the command (maintenance alerts). */
+  claudeCode?: boolean;
 };
 
 export type RouterAnswer = { ref: string; status: "posted" | "duplicate" | "held" | "failed"; count: number; slackTs: string | null; error?: string };

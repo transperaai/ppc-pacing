@@ -245,17 +245,17 @@ export interface MetricStore {
   forClient(clientId: string, fromDate: string): Promise<StoredMetric[]>;
   /** Spend per account, campaign level, from a day on, and the newest load time (current world). */
   spendByAccount(fromDate: string): Promise<{ accountId: string; spend: number; loadedAt: string | null }[]>;
-  /** Spend per client + channel per day, campaign level, from a day on (current world). */
-  dailySpend(fromDate: string): Promise<{ clientId: string; channel: string; date: string; spend: number }[]>;
+  /** Spend per client + channel per day, campaign level, from a day on (current world). With a client, that client's only (speed, 17 Dec). */
+  dailySpend(fromDate: string, clientId?: string): Promise<{ clientId: string; channel: string; date: string; spend: number }[]>;
   /** Spend per campaign per day from a date (campaign level), for flights tied to campaigns (ticket #16). */
-  campaignSpend(fromDate: string): Promise<{ dealId: string; campaignId: string; campaignName: string; date: string; spend: number }[]>;
+  campaignSpend(fromDate: string, /** Only these channel deals' campaigns (speed, 17 Dec). */ dealIds?: string[]): Promise<{ dealId: string; campaignId: string; campaignName: string; date: string; spend: number }[]>;
   /** Ticket #17: the figures KPIs are worked out from, per client + channel per day, campaign level, from a day on (current world). */
-  kpiFigures(fromDate: string): Promise<(DayFigures & { clientId: string; channel: string })[]>;
+  kpiFigures(fromDate: string, /** Only this client's (speed, 17 Dec). */ clientId?: string): Promise<(DayFigures & { clientId: string; channel: string })[]>;
   /**
    * Ticket #18: every campaign, ad set / ad group and ad's figures added up from one day to
    * another, per channel deal, with its names and its newest status (current world).
    */
-  windowTotals(fromDate: string, toDate: string): Promise<(EntityTotals & { dealId: string; clientId: string; channel: string })[]>;
+  windowTotals(fromDate: string, toDate: string, /** Only this client's (client page). */ clientId?: string): Promise<(EntityTotals & { dealId: string; clientId: string; channel: string })[]>;
 }
 
 /** One change-log line for a KPI setup change (kind "kpi"): "Leaselab · Google Ads", "Google Ads KPIs", old and new in words. */
@@ -608,7 +608,8 @@ export type SystemState = {
 
 export interface SystemStateStore {
   get(): Promise<SystemState>;
-  pause(i: { by: Actor; at: string; testMode: boolean; keys: KeyOutcome[] }): Promise<SystemState>;
+  /** `by.id` is null when the watchdog (outside the app) cut it off. */
+  pause(i: { by: { id: string | null; name: string }; at: string; testMode: boolean; keys: KeyOutcome[] }): Promise<SystemState>;
   resume(i: { by: Actor; at: string; keys: KeyOutcome[] }): Promise<SystemState>;
   /** End every session now, and make every sign-in before `at` stop counting. Returns how many sessions ended. */
   signOutEveryone(at: string): Promise<number>;
