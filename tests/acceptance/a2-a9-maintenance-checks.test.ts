@@ -272,6 +272,21 @@ describe("Weekly checks, the smoke test and the docs check (scripts)", async () 
     expect(text).toContain("id-token: write");
   });
 
+  it("the smoke test asks for fresh router access on every check, since GitHub's token expires within minutes", async () => {
+    // @ts-expect-error: plain .mjs scripts shared with GitHub Actions
+    const smoke = await import("../../scripts/maintenance/smoke-test.mjs");
+    let asked = 0;
+    const seen: string[] = [];
+    const fetchImpl = async (_u: string, init: RequestInit) => {
+      seen.push((init.headers as Record<string, string>).authorization);
+      return new Response(JSON.stringify({ alerts: seen.length === 3 ? [{ ref: "SMOKE-1" }] : [] }));
+    };
+    const router = async () => ({ url: "https://router.example", bearer: `token-${++asked}`, fetchImpl });
+    const hit = await smoke.waitForRef({ ref: "SMOKE-1", test: true, router, sleep: async () => {} });
+    expect(hit).toEqual({ ref: "SMOKE-1" });
+    expect(seen).toEqual(["Bearer token-1", "Bearer token-2", "Bearer token-3"]);
+  });
+
   it("a weekly check that couldn't look is a low finding too", () => {
     expect(weekly.uncheckedFindings([])).toEqual([]);
     expect(weekly.uncheckedFindings(["pnpm audit gave no result.", "OSV-Scanner gave no result."])).toEqual([

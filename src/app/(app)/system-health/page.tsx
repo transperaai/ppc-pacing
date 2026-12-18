@@ -1,4 +1,4 @@
-import { Activity, BellRing, FlaskConical, HeartPulse, LifeBuoy, Link2, MessageSquare, Network, Play, RefreshCw, RotateCcw, Send, Upload } from "lucide-react";
+import { Activity, BellRing, FlaskConical, HeartPulse, LifeBuoy, Link2, MessageSquare, Network, Play, RefreshCw, RotateCcw, Send, ShieldAlert, Upload } from "lucide-react";
 import { SettingDialog } from "@/components/setting-dialog";
 import Link from "next/link";
 import { buttonClass, Card, ChannelIcon, DetailList, EmptyState, Notice, PageHeader, Pill, StatTile, StatusDot, SubText, Table, tableStyles } from "@/components/ui";
@@ -7,6 +7,7 @@ import { LEVEL_LABEL, LEVEL_STATUS, type HealthLevel } from "@/lib/health";
 import { pageLabel } from "@/lib/problem-report";
 import { healthPanel } from "@/server/health";
 import { HEALTH_SCENARIOS } from "@/server/test-mode/health-scenarios";
+import { WATCHDOG_SPIKE } from "@/server/watchdog-cut-off";
 import { CutOffDialog } from "./cut-off-dialog";
 import { env } from "@/lib/env";
 import { formatWhen } from "@/lib/format";
@@ -307,6 +308,15 @@ export default async function SystemHealthPage() {
                   done: `${label}. See the lights above.`,
                 }))}
               />
+            </div>
+            <div className={styles.section}>
+              <h3 className={styles.sectionTitle}>Watchdog: AI spike drill</h3>
+              <p className={styles.muted}>
+                Tells Aperitif&apos;s watchdog (outside Vercel) that AI calls are running at {WATCHDOG_SPIKE.callsPerHour.toLocaleString("en-US")} an hour for {WATCHDOG_SPIKE.minutes} minutes, many
+                times normal. Within a minute the watchdog fires its cut-off as a drill: the alert goes to the Slack test channel with what it would do, and the app records that the drill
+                reached it. Nothing is paused and nobody is signed out (production shares this database), and the real AI key isn&apos;t touched.
+              </p>
+              <TestModeButtons actions={[{ label: "Start an AI spike", url: "/api/test-mode/watchdog-spike", icon: <ShieldAlert size={14} />, done: "AI spike started" }]} />
             </div>
             <div className={styles.section}>
               <h3 className={styles.sectionTitle}>Seeded pilot data</h3>
