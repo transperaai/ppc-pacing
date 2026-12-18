@@ -1,14 +1,14 @@
-// The one door out of the app to HubSpot, Windsor, Slack, Aperitif's alert router and OpenRouter (F-29, maintenance kit A8).
+// The one door out of the app to HubSpot, Windsor, Slack, Aperitif's alert router and OpenRouter (its management API, and the AI itself: "ai") (F-29, maintenance kit A8).
 // Every connector calls these services through here and nowhere else. In test mode
 // the real network is never touched: each call is answered from the saved fake
 // responses and logged as fake. A call with no saved fake fails loudly rather than
 // fall through to the real service. Live calls get their credentials added here, so
 // no connector handles a key and no key reaches the log.
 
-export const SERVICES = ["hubspot", "windsor", "slack", "router", "openrouter", "claude", "sentry"] as const;
+export const SERVICES = ["hubspot", "windsor", "slack", "router", "openrouter", "claude", "sentry", "ai"] as const;
 export type Service = (typeof SERVICES)[number];
 
-export const SERVICE_LABELS: Record<Service, string> = { hubspot: "HubSpot", windsor: "Windsor", slack: "Slack", router: "Alert router", openrouter: "OpenRouter", claude: "Claude maintenance task", sentry: "Sentry" };
+export const SERVICE_LABELS: Record<Service, string> = { hubspot: "HubSpot", windsor: "Windsor", slack: "Slack", router: "Alert router", openrouter: "OpenRouter", claude: "Claude maintenance task", sentry: "Sentry", ai: "AI (OpenRouter)" };
 
 export type OutboundRequest = {
   service: Service;
@@ -19,6 +19,8 @@ export type OutboundRequest = {
   purpose: string;
   /** Test mode only: which saved fake to answer with (e.g. Windsor "empty"). Ignored live. */
   fakeVariant?: string;
+  /** Live only: give up after this long (the AI's calls, so a hung call can't outlast the question's time limit). */
+  timeoutMs?: number;
 };
 
 export type FakeAnswer = { status: number; body: unknown };
@@ -165,7 +167,7 @@ export function createOutbound(o: {
       try {
         const sent = req.body === undefined ? undefined : JSON.stringify(req.body);
         const { url, headers } = await withCredentials(req, o.credentials(), sent ?? "");
-        const res = await o.fetch(url, { method: req.method, headers, body: sent });
+        const res = await o.fetch(url, { method: req.method, headers, body: sent, ...(req.timeoutMs ? { signal: AbortSignal.timeout(req.timeoutMs) } : {}) });
         const text = await res.text();
         let body: unknown = text;
         try {
