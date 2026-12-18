@@ -2,6 +2,7 @@ import { fakeHubspotAnswer, fakeHubspotWrite, type PortalObject } from "@/lib/te
 import { fakeWindsorAccountList, fakeWindsorResponse, type FakeWindsorVariant } from "@/lib/test-mode/fake-windsor";
 import { fakeRouterAnswer, type EarlierRouterCall, type RouterAlert } from "@/lib/alert-router";
 import type { FakeAnswer, OutboundCall, OutboundRequest } from "./http";
+import { AI_WRONG_FIGURE, fakeAiCompletion } from "@/lib/test-mode/fake-ai";
 
 // The saved fake responses per connected tool (A8). Each request the connectors
 // can make has an answer here; anything else gets none, and the HTTP layer refuses it.
@@ -138,6 +139,12 @@ export async function answerFake(
   if (req.service === "hubspot" && stores.faults && (await stores.faults()).includes(HUBSPOT_DOWN))
     return { status: 401, body: { status: "error", category: "INVALID_AUTHENTICATION", message: "Authentication credentials not found (test: HubSpot refusing the app's token)." } };
   if (req.service === "openrouter") return fakeOpenRouter(req);
+  // Ticket #21: the AI itself, answered by the test-mode stand-in model (nothing is spent).
+  if (req.service === "ai") {
+    if (req.method !== "POST" || !new URL(req.url).pathname.endsWith("/chat/completions")) return null;
+    const wrongFigure = stores.faults ? (await stores.faults()).includes(AI_WRONG_FIGURE) : false;
+    return { status: 200, body: fakeAiCompletion((req.body ?? {}) as Parameters<typeof fakeAiCompletion>[0], { wrongFigure }) };
+  }
   if (req.service === "claude") return fakeClaudeTask(req, stores.now ? stores.now() : new Date().toISOString());
   if (req.service === "sentry") return fakeSentry(req);
   if (req.service === "router") return fakeRouter(req, stores.routerCalls ? await stores.routerCalls() : [], stores.now ? stores.now() : new Date().toISOString());

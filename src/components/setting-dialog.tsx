@@ -7,7 +7,13 @@ import { useLiveSettings } from "./live-settings";
 import styles from "./setting-dialog.module.css";
 import { Button, Dialog, DialogClose, Field, Input, Notice, Select, Textarea, useToast, type ButtonVariant } from "@/components/ui";
 
-export type DialogSetting = { key: string; label: string; kind: "percent" | "count" | "dollars" | "domains" | "words" | "onOff" | "time" };
+export type DialogSetting = {
+  key: string;
+  label: string;
+  kind: "percent" | "count" | "dollars" | "domains" | "words" | "onOff" | "time" | "usd" | "choice";
+  /** Choice only: the values to pick from. */
+  options?: readonly { value: string; label: string }[];
+};
 export type DialogTarget = { id: string; label: string; target: Target; current: Record<string, string | null> };
 
 /** Change a setting at one scope, with a required reason (F-22). */
@@ -51,6 +57,8 @@ export function SettingDialog(props: {
   const count = setting.kind === "count";
   const dollars = setting.kind === "dollars";
   const time = setting.kind === "time";
+  const usd = setting.kind === "usd";
+  const choice = setting.kind === "choice";
 
   const submit = async (remove: boolean) => {
     if (!target) return;
@@ -64,8 +72,10 @@ export function SettingDialog(props: {
           ? Number(value.replace("%", "").replace("−", "-").trim())
           : count
             ? Number(value.replace(/,/g, "").trim())
-            : dollars
-              ? Number(value.replace("$", "").replace(/,/g, "").trim())
+            : dollars || usd
+              ? Number(value.replace(/US\$|\$/g, "").replace(/,/g, "").trim())
+              : choice
+                ? value
               : time
                 ? parseTime(value)
                 : value.split(",").map((d) => d.trim()).filter(Boolean);
@@ -74,6 +84,8 @@ export function SettingDialog(props: {
     if (!remove && count && (value.trim() === "" || !Number.isInteger(parsed))) return setError("Enter a whole number, like 2.");
     if (!remove && dollars && (value.trim() === "" || Number.isNaN(parsed))) return setError("Enter a dollar amount, like 5.");
     if (!remove && time && Number.isNaN(parsed)) return setError("Enter a time, like 9:00 or 9:30 am.");
+    if (!remove && usd && (value.trim() === "" || Number.isNaN(parsed))) return setError("Enter a US dollar amount, like 0.50.");
+    if (!remove && choice && !value) return setError("Choose one of the options.");
     setBusy(remove ? "remove" : "save");
     const res = await fetch("/api/settings", {
       method: "POST",
@@ -171,7 +183,7 @@ export function SettingDialog(props: {
             )}
           </Field>
         )}
-        {!useNormal && <Field label={percent ? "New value (%)" : dollars ? "New value ($)" : "New value"} hint={time ? "Melbourne time, on the quarter hour." : percent || onOff || count || dollars ? undefined : setting.kind === "words" ? "Separate words with commas." : "Separate domains with commas."}>
+        {!useNormal && <Field label={percent ? "New value (%)" : dollars ? "New value ($)" : usd ? "New value (US$)" : "New value"} hint={time ? "Melbourne time, on the quarter hour." : usd ? "US dollars, to the cent, e.g. 0.50." : percent || onOff || count || dollars || choice ? undefined : setting.kind === "words" ? "Separate words with commas." : "Separate domains with commas."}>
           {(id, d) =>
             onOff ? (
               <Select id={id} aria-describedby={d} value={value} onChange={(e) => setValue(e.target.value)}>
@@ -179,14 +191,21 @@ export function SettingDialog(props: {
                 <option value="on">On</option>
                 <option value="off">Off</option>
               </Select>
+            ) : choice ? (
+              <Select id={id} aria-describedby={d} value={value} onChange={(e) => setValue(e.target.value)}>
+                <option value="">Choose</option>
+                {(setting.options ?? []).map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </Select>
             ) : (
             <Input
               id={id}
               aria-describedby={d}
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              inputMode={percent || dollars ? "decimal" : count ? "numeric" : undefined}
-              placeholder={time ? "e.g. 9:00" : percent ? "e.g. 20" : count ? "e.g. 2" : dollars ? "e.g. 5" : setting.kind === "words" ? "Brand, Branded" : "aperitif.agency"}
+              inputMode={percent || dollars || usd ? "decimal" : count ? "numeric" : undefined}
+              placeholder={time ? "e.g. 9:00" : usd ? "e.g. 0.50" : percent ? "e.g. 20" : count ? "e.g. 2" : dollars ? "e.g. 5" : setting.kind === "words" ? "Brand, Branded" : "aperitif.agency"}
             />
             )
           }

@@ -46,7 +46,7 @@ export function SettingRow({ settingKey, withGroup = false, admin }: { settingKe
       </div>
       <div className={styles.rowValue}>
         <span className={styles.value}>{formatValue(d, normal.value)}</span>
-        {admin && <SettingDialog trigger="Change" title={`Change: ${d.label}`} settings={[{ key: d.key, label: d.label, kind: d.kind }]} targets={normalTargets(d, stored)} canRemove />}
+        {admin && <SettingDialog trigger="Change" title={`Change: ${d.label}`} settings={[{ key: d.key, label: d.label, kind: d.kind, options: d.options }]} targets={normalTargets(d, stored)} canRemove />}
       </div>
     </div>
   );

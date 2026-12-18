@@ -1,14 +1,14 @@
-// The one door out of the app to HubSpot, Windsor, Slack, Aperitif's alert router and OpenRouter (F-29, maintenance kit A8).
+// The one door out of the app to HubSpot, Windsor, Slack, Aperitif's alert router and OpenRouter (its management API, and the AI itself: "ai") (F-29, maintenance kit A8).
 // Every connector calls these services through here and nowhere else. In test mode
 // the real network is never touched: each call is answered from the saved fake
 // responses and logged as fake. A call with no saved fake fails loudly rather than
 // fall through to the real service. Live calls get their credentials added here, so
 // no connector handles a key and no key reaches the log.
 
-export const SERVICES = ["hubspot", "windsor", "slack", "router", "openrouter", "claude", "sentry"] as const;
+export const SERVICES = ["hubspot", "windsor", "slack", "router", "openrouter", "claude", "sentry", "ai"] as const;
 export type Service = (typeof SERVICES)[number];
 
-export const SERVICE_LABELS: Record<Service, string> = { hubspot: "HubSpot", windsor: "Windsor", slack: "Slack", router: "Alert router", openrouter: "OpenRouter", claude: "Claude maintenance task", sentry: "Sentry" };
+export const SERVICE_LABELS: Record<Service, string> = { hubspot: "HubSpot", windsor: "Windsor", slack: "Slack", router: "Alert router", openrouter: "OpenRouter", claude: "Claude maintenance task", sentry: "Sentry", ai: "AI (OpenRouter)" };
 
 export type OutboundRequest = {
   service: Service;

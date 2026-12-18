@@ -653,6 +653,52 @@ export interface HealthCheckStore {
   record(r: Omit<HealthCheckRow, "checkedAt" | "isTest"> & { checkedAt?: string }): Promise<void>;
 }
 
+// ---------- Ticket #21: the AI wrapper and /pacing ask ----------
+
+export type AiOutcome = "running" | "answered" | "unverified" | "capped" | "stopped" | "off" | "failed";
+
+/** One tool call the AI made in a run, with the data it was given back (A12). */
+export type AiToolCall = { name: string; args: unknown; result: unknown };
+
+/** An AI run record (A12): one /pacing ask. */
+export type AiRun = {
+  id: number;
+  startedAt: string;
+  finishedAt: string | null;
+  userId: string | null;
+  userName: string;
+  question: string;
+  model: string;
+  outcome: AiOutcome;
+  steps: number;
+  cost: number;
+  toolCalls: AiToolCall[];
+  /** What the model wrote. */
+  draft: string | null;
+  /** What was sent to the person. */
+  answer: string | null;
+  /** Figures that didn't match, or why the run stopped. */
+  problems: string[];
+  isTest: boolean;
+};
+
+export type AiCallLog = { runId: number | null; day: string; model: string; cost: number; promptTokens: number | null; completionTokens: number | null; status: number | null };
+
+export interface AiStore {
+  /** Start a run record in the current world. */
+  startRun(r: { userId: string | null; userName: string; question: string; model: string }): Promise<AiRun>;
+  finishRun(id: number, r: Pick<AiRun, "outcome" | "steps" | "cost" | "toolCalls" | "draft" | "answer" | "problems">): Promise<void>;
+  /** The current world's runs, newest first. */
+  runs(limit?: number): Promise<AiRun[]>;
+  /** Delete runs (and their calls' link) started before this time. Returns how many went. */
+  purgeBefore(at: string): Promise<number>;
+  logCall(c: AiCallLog): Promise<void>;
+  /** The current world's AI spend on a Melbourne day (US$). */
+  spentOn(day: string): Promise<number>;
+  /** Claim the day's notice (80% warning or 100% stop). False when it was already sent. */
+  claimNotice(day: string, kind: "warning" | "stop"): Promise<boolean>;
+}
+
 /** Everything a server handler touches outside itself. Real ones in supabase-deps.ts. */
 export type Deps = {
   currentAuthUser(): Promise<{ id: string; email: string } | null>;
@@ -695,4 +741,6 @@ export type Deps = {
   extras: ExtraStore;
   testClock: TestClockStore;
   slackPosts: SlackPostStore;
+  /** Ticket #21: AI run records, the cost log and the cap notices. */
+  ai: AiStore;
 };

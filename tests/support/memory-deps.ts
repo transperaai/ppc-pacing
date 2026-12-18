@@ -6,6 +6,7 @@ import type { AppUser, Deps, NewAppUser, SignInLogEntry, UserPatch } from "@/ser
 import { createOutbound } from "@/server/outbound/http";
 import { answerFake } from "@/server/outbound/fakes";
 import { memoryRecords } from "./memory-records";
+import { memoryAi } from "./memory-ai";
 
 export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean } = {}) {
   const rows = new Map<string, AppUser>();
@@ -14,6 +15,7 @@ export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean
   const discardedAuthUsers: string[] = [];
   let current: { id: string; email: string } | null = null;
   const records = memoryRecords({ testMode: opts.testMode });
+  const ai = memoryAi(records.stores.testMode, records.stores.now);
   /** Every request that tried to reach the real network. Test mode must leave this empty. */
   const network: { url: string; method: string }[] = [];
   const spyFetch = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -78,6 +80,7 @@ export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean
     },
     settings: { allowedDomains: async () => opts.allowedDomains ?? ["aperitif.agency"] },
     ...records.stores,
+    ai: ai.store,
     outbound: createOutbound({
       testMode: records.stores.testMode,
       fetch: spyFetch,
@@ -90,7 +93,7 @@ export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean
           faults: async () => (await records.stores.systemState.get()).testFaults,
         }),
       log: records.stores.outboundLog,
-      credentials: () => ({ hubspot: "test-hubspot-token", windsor: "test-windsor-key", slack: "test-slack-token", router: "test-router-secret", openrouter: "test-openrouter-management-key", claude: "test-claude-task-token", sentry: "test-sentry-token" }),
+      credentials: () => ({ hubspot: "test-hubspot-token", windsor: "test-windsor-key", slack: "test-slack-token", router: "test-router-secret", openrouter: "test-openrouter-management-key", claude: "test-claude-task-token", sentry: "test-sentry-token", ai: "test-openrouter-ai-key" }),
     }),
   };
 
@@ -101,6 +104,7 @@ export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean
     revokedSessions,
     discardedAuthUsers,
     records,
+    aiRecords: ai,
     network,
     /** Add a person who has signed in before (so has an auth user). */
     seed(u: { email: string; role: Role; active?: boolean }) {

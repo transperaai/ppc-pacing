@@ -19,7 +19,7 @@ import { SettingDialog, type DialogSetting } from "@/components/setting-dialog";
 import { ChangeDetails } from "../change-log/change-details";
 import { canRestoreChange, changeView } from "../change-log/view";
 
-const toDialog = (d: SettingDef): DialogSetting => ({ key: d.key, label: d.label, kind: d.kind });
+const toDialog = (d: SettingDef): DialogSetting => ({ key: d.key, label: d.label, kind: d.kind, options: d.options });
 
 const ICONS: Record<SettingGroupId, ReactNode> = {
   pacing: <Activity size={16} />,

@@ -7,7 +7,7 @@ import { z } from "zod";
 export const SCOPES = ["global", "size_band", "client", "client_channel"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-type Kind = "percent" | "count" | "dollars" | "domains" | "words" | "onOff" | "time";
+type Kind = "percent" | "count" | "dollars" | "domains" | "words" | "onOff" | "time" | "usd" | "choice";
 
 /**
  * The prototype's six Settings groups, in its order (inventory §18a). Each answers one question.
@@ -38,11 +38,19 @@ export type SettingDef = {
   scopes: readonly Scope[];
   /** Dollars only: the most it may be (rounding stays small; spend minimums can be bigger). */
   max?: number;
+  /** Choice only: the values it may take, with their names. */
+  options?: readonly { value: string; label: string }[];
 };
 
-export type SettingValue = number | string[] | boolean;
+export type SettingValue = number | string[] | boolean | string;
 
 const ALL: readonly Scope[] = SCOPES;
+
+/** The models /pacing ask may use (OpenRouter ids). Anthropic only (maintenance config: approved providers). */
+export const AI_MODELS = [
+  { value: "anthropic/claude-haiku-5.5", label: "Claude Haiku 5.5 (low cost, default)" },
+  { value: "anthropic/claude-sonnet-5.5", label: "Claude Sonnet 5.5 (stronger)" },
+] as const;
 
 export const CATALOGUE: readonly SettingDef[] = [
   {
@@ -312,7 +320,42 @@ export const CATALOGUE: readonly SettingDef[] = [
     default: false,
     scopes: ["global"],
   },
+  // Ticket #21: /pacing ask (settings inventory section 15). Global only, Admins.
+  {
+    key: "ai.askOn",
+    label: "/pacing ask",
+    help: "AI answers to plain-English questions in Slack, using the app's own figures only. Off: /pacing ask says it's switched off and makes no AI call.",
+    group: "connections",
+    section: "AI",
+    kind: "onOff",
+    default: true,
+    scopes: ["global"],
+  },
+  {
+    key: "ai.model",
+    label: "AI model",
+    help: "The model /pacing ask uses, through OpenRouter. Haiku is the low-cost default; Sonnet is stronger and costs about 20 times more a question.",
+    group: "connections",
+    section: "AI",
+    kind: "choice",
+    default: "anthropic/claude-haiku-5.5",
+    options: AI_MODELS,
+    scopes: ["global"],
+  },
+  {
+    key: "ai.dailyCap",
+    label: "Daily AI spend cap",
+    help: "US dollars a day (Melbourne days). Checked before every AI call: a Slack warning at 80%, and at 100% /pacing ask stops with a plain message until tomorrow. The OpenRouter key has its own cap of US$1.50 on top.",
+    group: "connections",
+    section: "AI",
+    kind: "usd",
+    default: 0.5,
+    max: 1.5,
+    scopes: ["global"],
+  },
 ];
+
+export const AI_KEYS = { askOn: "ai.askOn", model: "ai.model", dailyCap: "ai.dailyCap" } as const;
 
 export const ROUND_TO_KEY = "suggestions.roundTo";
 export const WINNER_KEYS = {
@@ -357,6 +400,13 @@ const valueSchemas: Record<Kind, z.ZodType<SettingValue>> = {
     .max(30, "Use 30 words or fewer."),
   onOff: z.boolean({ error: "Choose On or Off." }),
   // Minutes after midnight, Melbourne, on the quarter hour (the summary job runs every 15 minutes).
+  // US dollars to the cent, for the AI cap (1c in test mode, up to the OpenRouter key's own cap).
+  usd: z
+    .number({ error: "Enter a US dollar amount, like 0.50." })
+    .finite()
+    .min(0.01, "Use at least US$0.01.")
+    .refine((n) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6, "Use whole cents, like 0.50."),
+  choice: z.string({ error: "Choose one of the options." }).min(1, "Choose one of the options."),
   time: z
     .number({ error: "Enter a time, like 9:00." })
     .int("Enter a time, like 9:00.")
@@ -391,6 +441,9 @@ export function parseValue(def: SettingDef, raw: unknown): { ok: true; value: Se
   if (res.success) {
     const max = def.kind === "dollars" ? (def.max ?? 1000) : null;
     if (max !== null && typeof res.data === "number" && res.data > max) return { ok: false, error: `Use $${max.toLocaleString("en-AU")} or less.` };
+    if (def.kind === "usd" && typeof res.data === "number" && def.max !== undefined && res.data > def.max)
+      return { ok: false, error: `Use US$${def.max.toFixed(2)} or less (the OpenRouter key's own cap).` };
+    if (def.kind === "choice" && !def.options?.some((o) => o.value === res.data)) return { ok: false, error: "Choose one of the options." };
     return { ok: true, value: res.data };
   }
   return { ok: false, error: res.error.issues[0]?.message ?? "Check the value." };
@@ -409,5 +462,7 @@ export function formatValue(def: SettingDef | undefined, value: unknown): string
   if ((def.kind === "domains" || def.kind === "words") && Array.isArray(value)) return value.join(", ");
   if (def.kind === "onOff" && typeof value === "boolean") return value ? "On" : "Off";
   if (def.kind === "time" && typeof value === "number") return formatTime(value);
+  if (def.kind === "usd" && typeof value === "number") return `US$${value.toFixed(2)}`;
+  if (def.kind === "choice" && typeof value === "string") return def.options?.find((o) => o.value === value)?.label ?? value;
   return String(value);
 }
