@@ -4,6 +4,7 @@ Kept beside the code and updated by every change that makes a section wrong. A p
 
 ## 1. Set-up
 - Repo: transperaai/ppc-pacing (moving to Aperitif's org later) · Hosting: Vercel Pro, Sydney (preview per branch) · Database: Supabase Pro, Sydney · Sign-in: Supabase Auth with Google
+- Shared services: registered with Aperitif's shared services (`transperaai/aperitif-shared-services`, Cloudflare Worker `aperitif-alert-router`) as build `ppc-pacing`: alert router, Sentry poller, watchdog and the Polly Pacing SOP helper. Vercel holds `ALERT_ROUTER_URL` and `ALERT_ROUTER_SECRET`; Cloudflare holds the same secret as `BUILD_SECRET_PPC_PACING`. How it was connected, step by step: "Connecting a new build to the shared services" in `docs/reference/maintenance-package/SERVICES.md`.
 - Where secrets live: Vercel project environment variables (see `.env.example` for the names). Never in code; gitleaks scans every pull request.
 - Database changes: SQL files in `supabase/migrations/`, applied in order with `supabase db push`.
 - Seeded test clients: `supabase/seed/test-clients.sql` adds the 8 clients from the seed reference (flagged `is_test`), safe to run more than once. Ticket #3 (test mode) takes it over.

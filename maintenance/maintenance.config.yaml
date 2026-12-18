@@ -23,10 +23,11 @@ alerts:
   timezone: "Australia/Melbourne"
   cutoff_second_route: email # email | sms
 
-shared_services:              # Aperitif's shared services (ticket #11); see that repo's README
+shared_services:              # Aperitif's shared services (#11, #25); connection guide: docs/reference/maintenance-package/SERVICES.md
   repo: "transperaai/aperitif-shared-services"   # moves to Aperitif's org at handover
   build_id: "ppc-pacing"       # x-aperitif-build header; router secret is BUILD_SECRET_PPC_PACING there
-  router_url_env: "ALERT_ROUTER_URL"        # Vercel env var: https://aperitif-alert-router.<account>.workers.dev
+  router_url: "https://aperitif-alert-router.austin-5cc.workers.dev"  # pilot; Aperitif's account at handover
+  router_url_env: "ALERT_ROUTER_URL"        # Vercel env var holding router_url
   router_secret_env: "ALERT_ROUTER_SECRET"  # Vercel env var: the same value as BUILD_SECRET_PPC_PACING in Cloudflare
   alerts_channel: "#ppc-pacing"             # router BUILDS entry; Austin confirms the names
   test_channel: "#ppc-pacing-test"

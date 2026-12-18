@@ -41,7 +41,7 @@ shared-services/
 
 **5. Let the session plan and build.** It builds the maintenance parts first (records, spend limits, fail-safes, cut-off, settings, test mode, dashboard, report form, repo rules), then your features. It copies `kit/` into the repo and fills in the config, registers and acceptance criteria from your answers.
 
-**6. First build for a new client only:** the session also builds the shared services in `shared-services/SERVICES.md`. Later builds for the same client just register with them.
+**6. Shared services.** First build for a new client only: the session also builds the shared services in `shared-services/SERVICES.md`. Every later build for the same client (for Aperitif, every build after PPC Pacing) connects to the existing repo, `transperaai/aperitif-shared-services` (moving to Aperitif's org), by following "Connecting a new build to the shared services" in `SERVICES.md`. It never copies or rebuilds the services. You only supply the secrets.
 
 **7. Before handover:**
 - Fill in `docs/RUNBOOK.md` (the `<steps>` placeholders).
