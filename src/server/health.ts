@@ -192,7 +192,7 @@ function capacityLight(lines: CapacityLine[]): HealthLight {
   return { id: "capacity", label: "Capacity", level, value: top ? `${top.percent}% at most` : "Not known", reason };
 }
 
-async function openAlertsLight(deps: Deps, now: Date): Promise<HealthLight> {
+export async function openAlertsLight(deps: Deps, now: Date): Promise<HealthLight> {
   const open = await deps.alerts.list({ status: "open" });
   const critical = open.filter((a) => a.severity === "critical");
   const oldCritical = critical.filter((a) => now.getTime() - Date.parse(a.openedAt) > 24 * HOUR);

@@ -21,6 +21,17 @@ See `maintenance/registers/jobs.md`. To pause a job: <steps>. To run one in test
 
 - HubSpot 15-minute check (ticket #4): Vercel calls `/api/cron/hubspot-check` every 15 minutes (`vercel.json`, production only) with the `CRON_SECRET` bearer token. It reads every Performance Pipeline deal and its company and brings the app in line, logging each difference on Change log as "From HubSpot (15-minute check)". Until HubSpot is connected it does nothing. On a preview, or to run it now, an Admin clicks "Run the 15-minute check now" on System health → Test HubSpot. In test mode it reads the fake HubSpot portal.
 
+- Maintenance checks (ticket #24, F-25): Vercel calls `/api/cron/maintenance-daily` at 20:00 UTC (7:00 Melbourne in summer, 6:00 in winter) with `CRON_SECRET`. Plain code, no AI. It checks missed or failed jobs against the job register, each channel's data, new Sentry issues (needs `SENTRY_ORG` and a `SENTRY_AUTH_TOKEN` that can read issues), the cut-off, backups, and open alerts nobody has picked up. A clean day sends nothing. A bad day sends one alert (`MNT-<run>`, `/diagnose MNT-<run>`) through the alert router and fires the Claude maintenance task once. To run it now: System health → Maintenance checks → Run the 7:00 checks now (live) or Clean day / Missed 6:00 load (test mode). The result shows on the same card.
+- Weekly checks (ticket #24): GitHub Actions "Maintenance weekly", Monday 7:00 Melbourne (`scripts/maintenance/weekly.mjs`): regression tests, install from the lockfile, credentials and keys in their warning window, vendor feeds (`maintenance/checks/vendor-feeds.json`) and watched AI models against last week, and `pnpm audit` + OSV-Scanner against CISA's actively exploited list. Findings: one `WK-<date>` alert and the Claude task fired with run type `weekly`. Run it now: Actions → Maintenance weekly → Run workflow.
+- Smoke test (ticket #24): GitHub Actions "Maintenance smoke test", on demand and the 1st of each month. Fires the Claude task with run type `smoke` and a `SMOKE-<run>` reference; passes when the task's message with that reference arrives in the alerts channel (it then closes it). Tick "test" to use the test channel.
+
+### The Claude maintenance task (ticket #24)
+A cloud scheduled task in the system owner's Claude account, started only through its API trigger (no schedule of its own), with this repo attached. Its prompt is `maintenance/procedures/scheduled-runs.md` → "The task's saved prompt". It posts by starting the "Maintenance post" workflow (`.github/workflows/maintenance-post.yml`), which sends the message through the alert router with GitHub's own identity token. So the task's environment holds no router secret; it needs only this repo attached with permission to start workflows.
+Set up once (and again at handover, in Aperitif's account):
+1. claude.ai/code/routines → the task → Edit → Trigger + → API → copy the Fire URL, Generate token (shown once).
+2. Vercel (ppc-pacing, Production and Preview): `CLAUDE_TASK_FIRE_URL` and `CLAUDE_TASK_TOKEN`. GitHub (repo secrets): the same two, plus `SUPABASE_ACCESS_TOKEN` for the weekly checks. No router secret in GitHub: the weekly checks, the smoke test and the post workflow reach the router with GitHub's identity token (the router accepts it for transperaai/ppc-pacing on main only).
+3. Run the smoke test. A message from the task arrives in the alerts channel.
+
 ## 3. Connections
 See `maintenance/registers/sources.md` and `maintenance/registers/dependencies.md`. To reconnect a source: <steps>.
 
@@ -73,8 +84,10 @@ Keys a program cannot disable (from `maintenance/registers/keys.md`), with the m
 | Windsor.ai API key | Windsor.ai | No API to disable it: Windsor.ai → Settings → API key → regenerate (the old key stops working) | Put the new key in Vercel `WINDSOR_API_KEY`, redeploy |
 | HubSpot app token | HubSpot | No API to revoke a private app token: HubSpot → Settings → Integrations → Private apps → PPC Pacing → Rotate token | Put the new token in Vercel `HUBSPOT_ACCESS_TOKEN`, redeploy |
 | Slack bot token | Slack | api.slack.com → Your apps → PPC Pacing → OAuth & Permissions → Revoke (or uninstall) | Reinstall the app, put the new token in Vercel `SLACK_BOT_TOKEN` |
-| Alert router secret | Cloudflare | Only if leaked: set a new `BUILD_SECRET_PPC_PACING` in Cloudflare | Same value as `ALERT_ROUTER_SECRET` in Vercel |
+| Alert router secret | Cloudflare | Only if leaked: set a new `BUILD_SECRET_PPC_PACING` in Cloudflare, then the same value in Vercel and redeploy | Same value as `ALERT_ROUTER_SECRET` in Vercel. Rotated 17 Dec 2026. GitHub and the Claude task hold no copy |
 | Supabase service key | Supabase | Supabase → Project settings → API → Roll the service role key | Put the new key in Vercel `SUPABASE_SERVICE_ROLE_KEY`, redeploy |
+| Claude scheduled task fire token | Anthropic | claude.ai/code/routines → the maintenance task → Edit → API trigger → Delete token (or Regenerate) | Generate a new token; put it in Vercel `CLAUDE_TASK_TOKEN` and the GitHub secret of the same name |
+| Sentry token (daily checks) | Sentry | Sentry → Settings → Auth tokens → Revoke | New token with read access to issues; Vercel `SENTRY_AUTH_TOKEN` |
 
 ## 7. Known issues
 | Issue | Workaround | Brief or issue link |

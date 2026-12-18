@@ -49,6 +49,9 @@ export const env = {
     router: process.env.ALERT_ROUTER_SECRET || undefined,
     // OpenRouter's management key: only the emergency cut-off uses it, to disable the app's AI key (A17).
     openrouter: process.env.OPENROUTER_MANAGEMENT_KEY || undefined,
+    // Ticket #24: fires the Claude maintenance task only; reads Sentry issues only.
+    claude: process.env.CLAUDE_TASK_TOKEN || undefined,
+    sentry: process.env.SENTRY_AUTH_TOKEN || undefined,
   }),
   /** The hash of the app's own OpenRouter key (OpenRouter → Keys), so the cut-off can disable it. Unset until AI arrives (#20). */
   openrouterKeyHash: () => process.env.OPENROUTER_KEY_HASH || undefined,
@@ -62,6 +65,17 @@ export const env = {
   },
   /** The deployed version, shown in reports and sent to Sentry. */
   version: () => (process.env.VERCEL_GIT_COMMIT_SHA ? process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7) : "local"),
+  /**
+   * The Claude maintenance task (ticket #24, maintenance kit): its API trigger's Fire URL
+   * (https://api.anthropic.com/v1/claude_code/routines/trig_…/fire). The token is
+   * CLAUDE_TASK_TOKEN, read only by the HTTP layer.
+   */
+  claudeTaskFireUrl: () => process.env.CLAUDE_TASK_FIRE_URL || "https://api.anthropic.com/v1/claude_code/routines/not-set/fire",
+  claudeTaskConfigured: () => Boolean(process.env.CLAUDE_TASK_FIRE_URL && process.env.CLAUDE_TASK_TOKEN),
+  /** Sentry's API, for the daily check's new issues: organisation and project slugs (token SENTRY_AUTH_TOKEN). */
+  sentryOrg: () => process.env.SENTRY_ORG || undefined,
+  sentryProject: () => process.env.SENTRY_PROJECT || "ppc-pacing",
+  sentryApiConfigured: () => Boolean(process.env.SENTRY_ORG && process.env.SENTRY_AUTH_TOKEN),
   /** Whether Sentry is set up and the Vercel schedule's secret is set (Protections light). */
   sentryConfigured: () => Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN),
 };

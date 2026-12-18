@@ -1,0 +1,22 @@
+{
+  "_about": "The weekly vendor watch (ticket #24, maintenance kit A15). Each feed is compared with last week's saved copy (System health, health_checks 'maintenance_weekly'); new entries go to the Claude maintenance task, which runs part 1 of procedures/vendor-change.md. Watched models are checked against OpenRouter's model list for retirement. Keep in step with registers/dependencies.md.",
+  "feeds": [
+    { "vendor": "HubSpot", "url": "https://developers.hubspot.com/changelog/rss.xml" },
+    { "vendor": "Slack", "url": "https://docs.slack.dev/changelog/rss.xml" },
+    { "vendor": "Vercel", "url": "https://vercel.com/atom" },
+    { "vendor": "Vercel status", "url": "https://www.vercel-status.com/history.rss" },
+    { "vendor": "Supabase", "url": "https://supabase.com/rss.xml" },
+    { "vendor": "Supabase status", "url": "https://status.supabase.com/history.rss" },
+    { "vendor": "Sentry", "url": "https://sentry.io/changelog/feed.xml" },
+    { "vendor": "Next.js", "url": "https://nextjs.org/feed.xml" }
+  ],
+  "unwatched": [
+    { "vendor": "Windsor.ai", "why": "No changelog or status feed published; the daily load's data checks catch field changes, and /diagnose reads windsor.ai/documentation when they fail." },
+    { "vendor": "OpenRouter announcements", "why": "No feed; model retirements are read from the model list below." }
+  ],
+  "models": {
+    "url": "https://openrouter.ai/api/v1/models",
+    "watched": ["anthropic/claude-haiku-5.5", "anthropic/claude-sonnet-5.5"],
+    "_watched_note": "The /pacing ask's default (Haiku-class) and selectable (Sonnet) models; ticket #20 confirms the exact ids."
+  }
+}

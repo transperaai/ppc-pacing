@@ -15,13 +15,13 @@ import { env } from "@/lib/env";
 import { isMineAlert } from "@/lib/alerts";
 import { can } from "@/lib/auth/permissions";
 import { pageUser } from "@/server/page-access";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await pageUser();
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const [jar, testMode, open] = await Promise.all([
     cookies(),
     deps.testMode(),

@@ -4,7 +4,7 @@ import { formatKpi, KPIS, OVERALL, overallMain, setupProgress, TEMPLATES } from 
 import { CHANNEL_LABELS } from "@/lib/clients";
 import { editorOf, kpiWorld } from "@/server/kpis";
 import { pageUserWith } from "@/server/page-access";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 import { KpiTargetsView, type KpiTargetRow } from "./kpi-targets-view";
 
 /**
@@ -16,7 +16,7 @@ import { KpiTargetsView, type KpiTargetRow } from "./kpi-targets-view";
  */
 export default async function KpiTargetsPage() {
   const user = await pageUserWith("board.view");
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const kw = await kpiWorld(deps);
   const rows: KpiTargetRow[] = kw.clients
     .map((c) => {

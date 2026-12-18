@@ -1,0 +1,33 @@
+# Ticket #24: checks on the checks. Every morning at 8:30 Melbourne, from outside the app,
+# make sure the 7:00 daily checks ran and reached Slack, and the Monday weekly checks
+# aren't overdue. Problems go to the alerts channel through the router (GitHub's identity
+# token, no router secret). If the router can't be reached, this run fails and GitHub
+# emails the repo's owner. Secret: SUPABASE_ACCESS_TOKEN (read the results).
+name: Maintenance watch
+
+on:
+  schedule:
+    - cron: "30 21 * * *"   # 21:30 UTC = 8:30 am Melbourne (AEDT)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  watch:
+    name: Did the checks run?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Check and report
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: trlerrzghbznesqnhthf
+          APP_URL: https://ppc-pacing.vercel.app
+        run: node scripts/maintenance/watch.mjs

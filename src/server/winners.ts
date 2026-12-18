@@ -49,7 +49,7 @@ export async function winnersScan(deps: Deps, o: { clientId?: string; today?: st
     deps.feeds.list(),
     deps.kpis.list(),
     deps.settingsStore.list(),
-    deps.metrics.windowTotals(from, to),
+    deps.metrics.windowTotals(from, to, o.clientId),
   ]);
   const linked = new Set(links.map((l) => l.dealId));
   const agency = agencyToday(deps.now());

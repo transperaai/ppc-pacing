@@ -2,6 +2,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { prefetchFull } from "@/components/ui/link-tabs";
 import { ArrowRight, ChevronsDownUp, ChevronsUpDown, CircleHelp, Inbox, SearchX, Target } from "lucide-react";
 import {
   Avatar,
@@ -171,7 +172,7 @@ export function BoardView({ clients, thresholds, waiting }: { clients: BoardClie
     const go = () => router.push(`/clients/${c.id}`);
     return (
       <Fragment key={c.id}>
-        <tr className={styles.clientRow} onClick={go} data-open={isOpen || undefined}>
+        <tr className={styles.clientRow} onClick={go} onMouseEnter={() => prefetchFull(router, `/clients/${c.id}`)} data-open={isOpen || undefined}>
           <td className={styles.tw} onClick={(e) => e.stopPropagation()}>
             <Twisty open={isOpen} label={c.name} onToggle={() => setOpen((o) => ({ ...o, [c.id]: !isOpen }))} />
           </td>

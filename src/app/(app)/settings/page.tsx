@@ -4,16 +4,18 @@ import type { ReactNode } from "react";
 import { Card, Collapsible, EmptyState, Notice, PageHeader, Pill, SectionNav, SubText, Table } from "@/components/ui";
 import { UrlSearch, UrlSwitch } from "@/components/url-controls";
 import { ClientLookup } from "./client-lookup";
+import { SettingRow } from "./setting-row";
+import { LiveSettings } from "@/components/live-settings";
 import styles from "./settings.module.css";
-import { CHANNEL_LABELS, SIZE_BAND_LABELS, SIZE_BANDS, type Channel, type Client } from "@/lib/clients";
+import { CHANNEL_LABELS, SIZE_BAND_LABELS, type Channel, type Client } from "@/lib/clients";
 import { can, canSetAt } from "@/lib/auth/permissions";
 import { CATALOGUE, formatValue, SETTING_GROUPS, type SettingDef, type SettingGroupId } from "@/lib/settings/catalogue";
-import { resolveSetting, SOURCE_LABELS, targetKey, type StoredSetting, type Target } from "@/lib/settings/resolve";
-import { changedOrExcepted, CLIENT_SCOPED, currentAt, exceptionOwner, exceptionsOf, isChangedFromDefault, matchesSearch, valueWithout } from "@/lib/settings/view";
+import { resolveSetting, SOURCE_LABELS, targetKey, type StoredSetting } from "@/lib/settings/resolve";
+import { changedOrExcepted, CLIENT_SCOPED, currentAt, exceptionOwner, exceptionsOf, matchesSearch, valueWithout } from "@/lib/settings/view";
 import { formatWhen } from "@/lib/format";
 import { pageUserWith } from "@/server/page-access";
-import { supabaseDeps } from "@/server/supabase-deps";
-import { SettingDialog, type DialogSetting, type DialogTarget } from "@/components/setting-dialog";
+import { pageDeps } from "@/server/supabase-deps";
+import { SettingDialog, type DialogSetting } from "@/components/setting-dialog";
 import { ChangeDetails } from "../change-log/change-details";
 import { canRestoreChange, changeView } from "../change-log/view";
 
@@ -27,21 +29,6 @@ const ICONS: Record<SettingGroupId, ReactNode> = {
   slack: <Bell size={16} />,
   connections: <Link2 size={16} />,
 };
-
-/** Where a normal value can be set: everyone, or one size band (Admins only). */
-function normalTargets(def: SettingDef, stored: StoredSetting[]): DialogTarget[] {
-  const global: Target = { scope: "global" };
-  const globalNow = currentAt(stored, global);
-  globalNow[def.key] ??= formatValue(def, def.default) + " (default)";
-  const targets: DialogTarget[] = [{ id: "global", label: "Everyone (normal value)", target: global, current: globalNow }];
-  if (def.scopes.includes("size_band")) {
-    for (const b of SIZE_BANDS) {
-      const t: Target = { scope: "size_band", sizeBand: b };
-      targets.push({ id: targetKey(t), label: `${SIZE_BAND_LABELS[b]} size band`, target: t, current: currentAt(stored, t) });
-    }
-  }
-  return targets;
-}
 
 /** Settings with a normal value. A client-only one (the channel split lock) is set on the client's page. */
 const SHOWN = CATALOGUE.filter((d) => d.scopes.includes("global"));
@@ -58,7 +45,7 @@ type Params = { group?: string; q?: string; changed?: string; client?: string; c
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Params> }) {
   const user = await pageUserWith("settings.view");
   const admin = can(user.role, "settings.write");
-  const deps = await supabaseDeps();
+  const deps = await pageDeps();
   const [stored, clients, changes] = await Promise.all([deps.settingsStore.list(), deps.clients.list(), deps.changeLog.list()]);
   const byId = new Map(clients.map((c) => [c.id, c]));
   const changeById = new Map(changes.map((e) => [e.id, e]));
@@ -74,27 +61,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     .filter((o): o is typeof o & { def: SettingDef } => !!o.def);
   const changedCount = (g: SettingGroupId) => SHOWN.filter((d) => d.group === g && changedOrExcepted(d, stored)).length;
 
-  const row = (d: SettingDef, withGroup = false) => {
-    const normal = resolveSetting(d.key, stored);
-    const changed = isChangedFromDefault(d, stored);
-    return (
-      <div key={d.key} id={`s-${d.key}`} className={styles.row}>
-        <div className={styles.rowText}>
-          {withGroup && <span className={styles.groupName}>{SETTING_GROUPS.find((g) => g.id === d.group)?.name}</span>}
-          <span className={styles.rowName}>
-            {d.label}
-            {changed && <Pill status="brand" dot={false}>Changed</Pill>}
-          </span>
-          <SubText>{d.help}</SubText>
-          {changed && <SubText>Default {formatValue(d, d.default)}</SubText>}
-        </div>
-        <div className={styles.rowValue}>
-          <span className={styles.value}>{formatValue(d, normal.value)}</span>
-          {admin && <SettingDialog trigger="Change" title={`Change: ${d.label}`} settings={[toDialog(d)]} targets={normalTargets(d, stored)} canRemove />}
-        </div>
-      </div>
-    );
-  };
+  const row = (d: SettingDef, withGroup = false) => <SettingRow key={d.key} settingKey={d.key} withGroup={withGroup} admin={admin} />;
 
   const readOnly = !admin && (
     <Notice tone="neutral">
@@ -249,7 +216,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         ]}
       >
         {readOnly}
-        {body}
+        <LiveSettings stored={stored}>{body}</LiveSettings>
       </SectionNav>
     </>
   );

@@ -16,7 +16,7 @@ import { resolveSetting } from "@/lib/settings/resolve";
 import { pageUserWith } from "@/server/page-access";
 import { can } from "@/lib/auth/permissions";
 import { SERVICE_LABELS, type OutboundCall } from "@/server/outbound/http";
-import { supabaseDeps } from "@/server/supabase-deps";
+import { pageDeps } from "@/server/supabase-deps";
 import { seedCheck } from "@/server/test-mode/seed-check";
 import { KPI_SCENARIOS, PACING_SCENARIOS, TEST_RESPONSES } from "@/server/windsor/handlers";
 import { LATER_WINDSOR_ACCOUNTS } from "@/lib/test-mode/seed";
@@ -27,6 +27,9 @@ import { loadToday } from "@/server/windsor/daily-load";
 import { CalendarClock } from "lucide-react";
 import { SlackText } from "./slack-text";
 import { TestModeButtons } from "./test-mode-actions";
+import { DAILY_HEALTH_CHECK, DAILY_SCENARIOS, type DailyResult } from "@/server/maintenance/daily";
+import { WEEKLY_HEALTH_CHECK } from "@/lib/maintenance/weekly";
+import { ClipboardCheck } from "lucide-react";
 
 const RESULT = {
   succeeded: <Pill status="on-track">Succeeded</Pill>,
@@ -67,8 +70,8 @@ function answer(c: OutboundCall) {
 
 export default async function SystemHealthPage() {
   const user = await pageUserWith("systemHealth.view");
-  const deps = await supabaseDeps();
-  const [stored, testMode, panel, reports] = await Promise.all([deps.settingsStore.list(), deps.testMode(), healthPanel(deps), deps.problemReports.list(10)]);
+  const deps = await pageDeps();
+  const [stored, testMode, panel, reports, healthRows] = await Promise.all([deps.settingsStore.list(), deps.testMode(), healthPanel(deps), deps.problemReports.list(10), deps.healthChecks.latest()]);
   const [runs, calls, slackCalls, routerCalls, clients, deals] = await Promise.all([
     deps.runs.list(50),
     deps.outboundLog.list({ limit: 25, testMode }),
@@ -111,6 +114,11 @@ export default async function SystemHealthPage() {
   const slackMessages = tops.flatMap((t) => [t, ...(t.ts ? direct.filter((r) => r.threadTs === t.ts).sort((a, b) => a.id - b.id) : [])]);
   const lastRouterCall = routerCalls.find((c) => !c.url.endsWith("/close") && !isMessage(c.url));
   const routerReady = env.alertRouterConfigured();
+  // Ticket #24: the last daily and weekly maintenance checks.
+  const dailyRow = healthRows.find((r) => r.checkName === DAILY_HEALTH_CHECK);
+  const daily = (dailyRow?.data ?? null) as DailyResult | null;
+  const weeklyRow = healthRows.find((r) => r.checkName === WEEKLY_HEALTH_CHECK);
+  const taskReady = env.claudeTaskConfigured();
 
   return (
     <div className={styles.stack}>
@@ -492,6 +500,116 @@ export default async function SystemHealthPage() {
                 </>
               ) : (
                 "Nothing yet"
+              ),
+            },
+          ]}
+        />
+      </Card>
+
+      <Card
+        title="Maintenance checks"
+        description={
+          <>
+            Plain checks at 7:00 every morning, no AI: missed or failed jobs, data checks, new Sentry issues, the cut-off, backups and open alerts nobody has picked up. A clean
+            day sends nothing. A bad day sends one alert to the alerts channel and wakes Claude&apos;s maintenance task with what was found. Weekly checks run on Mondays in GitHub
+            Actions.
+          </>
+        }
+      >
+        {can(user.role, "jobs.runTest") && (
+          <div className={styles.section}>
+            <TestModeButtons
+              actions={(testMode ? (["clean", "missed_load"] as const) : (["now"] as const)).map((scenario) => ({
+                label: DAILY_SCENARIOS[scenario],
+                url: "/api/maintenance/daily",
+                body: { scenario },
+                icon: <ClipboardCheck size={14} />,
+                variant: scenario === "missed_load" ? "secondary" : "primary",
+                done: "Checks ran",
+              }))}
+            />
+            {testMode && <p className={styles.muted}>Clean day runs the morning load, then the checks. Missed 6:00 load runs the checks as if the morning load hadn&apos;t happened since the last one.</p>}
+          </div>
+        )}
+        <DetailList
+          items={[
+            {
+              label: "Last daily check",
+              value: dailyRow ? (
+                <>
+                  <Pill status={LEVEL_STATUS[dailyRow.status]}>{daily?.findings.length ? `${daily.findings.length} ${daily.findings.length === 1 ? "finding" : "findings"}` : "Clean"}</Pill>{" "}
+                  {formatWhen(dailyRow.checkedAt)}
+                  {daily?.ref ? ` · ${daily.ref}` : " · no message, no AI call"}
+                </>
+              ) : (
+                "Not run yet"
+              ),
+            },
+            ...(daily?.findings.length
+              ? [
+                  {
+                    label: "Found",
+                    value: (
+                      <ul className={styles.checks}>
+                        {daily.findings.map((f, i) => (
+                          <li key={i} className={styles.check}>
+                            <StatusDot status={f.severity === "critical" || f.severity === "high" ? "critical" : "over"} />
+                            <span className={styles.checkHead}>
+                              <strong>{f.summary}</strong>
+                            </span>
+                            <span className={styles.checkReason}>{f.detail}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ),
+                  },
+                  {
+                    label: "Sent",
+                    value: (
+                      <>
+                        Alert router: {daily.router?.status ?? "not sent"}
+                        {daily.router?.error ? ` (${daily.router.error})` : ""} · Claude task:{" "}
+                        {daily.task?.status === "fired" ? (
+                          daily.task.sessionUrl && !testMode ? (
+                            <a href={daily.task.sessionUrl} target="_blank" rel="noreferrer">
+                              fired
+                            </a>
+                          ) : (
+                            "fired"
+                          )
+                        ) : daily.task?.status === "not_connected" ? (
+                          "not connected"
+                        ) : (
+                          `couldn't be fired${daily.task?.error ? ` (${daily.task.error})` : ""}`
+                        )}
+                      </>
+                    ),
+                  },
+                ]
+              : []),
+            ...(daily?.notes.length ? [{ label: "Couldn't check", value: daily.notes.join(" ") }] : []),
+            {
+              label: "Claude maintenance task",
+              value: testMode ? (
+                <>
+                  <Pill status="over">Test mode</Pill> <SubText>The app answers for the task; nothing is fired and no AI is used.</SubText>
+                </>
+              ) : taskReady ? (
+                <Pill status="on-track">Connected</Pill>
+              ) : (
+                <>
+                  <Pill status="critical">Not connected</Pill> <SubText>CLAUDE_TASK_FIRE_URL and CLAUDE_TASK_TOKEN aren&apos;t set, so findings reach Slack but Claude isn&apos;t woken.</SubText>
+                </>
+              ),
+            },
+            {
+              label: "Last weekly check",
+              value: weeklyRow ? (
+                <>
+                  <Pill status={LEVEL_STATUS[weeklyRow.status]}>{LEVEL_LABEL[weeklyRow.status]}</Pill> {formatWhen(weeklyRow.checkedAt)} · {weeklyRow.detail}
+                </>
+              ) : (
+                "Not reported yet (GitHub Actions, Maintenance weekly, Mondays 7:00)"
               ),
             },
           ]}

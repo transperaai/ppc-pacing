@@ -826,38 +826,36 @@ export function metricStore(db: SupabaseClient, testMode: () => Promise<boolean>
       }
       return [...sums.values()];
     },
-    dailySpend: async (from) => {
-      const t = await testMode();
-      const rows = await readAll<{ client_id: string; channel: string; date: string; spend: number | string }>((a, b) =>
-        db.from("ad_metrics_daily").select("client_id,channel,date,spend").eq("is_test", t).eq("level", "campaign").gte("date", from).order("id").range(a, b),
-      );
-      const sums = new Map<string, { clientId: string; channel: string; date: string; spend: number }>();
-      for (const r of rows) {
-        const k = `${r.client_id}|${r.channel}|${r.date}`;
-        const prev = sums.get(k) ?? { clientId: r.client_id, channel: r.channel, date: r.date, spend: 0 };
-        prev.spend = Math.round((prev.spend + Number(r.spend)) * 100) / 100;
-        sums.set(k, prev);
-      }
-      return [...sums.values()];
+    // Added up in the database (daily_spend_totals, campaign_spend_totals): one request instead of
+    // reading every campaign row 1,000 at a time (speed, 17 Dec). Same totals, same order.
+    // With a client (or its deals), only those rows are added up (client_daily_spend_totals,
+    // deal_campaign_spend_totals, client_kpi_daily_figures): a client page then reads its own
+    // figures, not every client's, so it stays quick as clients are added (speed, 17 Dec).
+    dailySpend: async (from, clientId) => {
+      const rows = (check(
+        await (clientId
+          ? db.rpc("client_daily_spend_totals", { p_is_test: await testMode(), p_from: from, p_client_id: clientId })
+          : db.rpc("daily_spend_totals", { p_is_test: await testMode(), p_from: from })),
+      ) ?? []) as { client_id: string; channel: string; date: string; spend: number | string }[];
+      return rows.map((r) => ({ clientId: r.client_id, channel: r.channel, date: r.date, spend: Math.round(Number(r.spend) * 100) / 100 }));
     },
-    campaignSpend: async (from) => {
-      const t = await testMode();
-      const rows = await readAll<{ deal_id: string; campaign_id: string; campaign_name: string; date: string; spend: number | string }>((a, b) =>
-        db.from("ad_metrics_daily").select("deal_id,campaign_id,campaign_name,date,spend").eq("is_test", t).eq("level", "campaign").gte("date", from).order("id").range(a, b),
-      );
-      const sums = new Map<string, { dealId: string; campaignId: string; campaignName: string; date: string; spend: number }>();
-      for (const r of rows) {
-        const k = `${r.deal_id}|${r.campaign_id}|${r.date}`;
-        const prev = sums.get(k) ?? { dealId: r.deal_id, campaignId: r.campaign_id, campaignName: r.campaign_name, date: r.date, spend: 0 };
-        prev.spend = Math.round((prev.spend + Number(r.spend)) * 100) / 100;
-        sums.set(k, prev);
-      }
-      return [...sums.values()];
+    campaignSpend: async (from, dealIds) => {
+      if (dealIds && !dealIds.length) return [];
+      const rows = (check(
+        await (dealIds
+          ? db.rpc("deal_campaign_spend_totals", { p_is_test: await testMode(), p_from: from, p_deal_ids: dealIds })
+          : db.rpc("campaign_spend_totals", { p_is_test: await testMode(), p_from: from })),
+      ) ?? []) as { deal_id: string; campaign_id: string; campaign_name: string; date: string; spend: number | string }[];
+      return rows.map((r) => ({ dealId: r.deal_id, campaignId: r.campaign_id, campaignName: r.campaign_name, date: r.date, spend: Math.round(Number(r.spend) * 100) / 100 }));
     },
-    kpiFigures: async (from) => {
+    kpiFigures: async (from, clientId) => {
       // Added up per client channel and day in the database (kpi_daily_figures), one row per client channel.
       type Day = { date: string; spend: number; impressions: number; clicks: number; conversions: number; value: number | null; lostWeighted: number; lostImpressions: number; freqWeighted: number; freqImpressions: number };
-      const rows = (check(await db.rpc("kpi_daily_figures", { p_is_test: await testMode(), p_from: from })) ?? []) as { client_id: string; channel: string; days: Day[] }[];
+      const rows = (check(
+        await (clientId
+          ? db.rpc("client_kpi_daily_figures", { p_is_test: await testMode(), p_from: from, p_client_id: clientId })
+          : db.rpc("kpi_daily_figures", { p_is_test: await testMode(), p_from: from })),
+      ) ?? []) as { client_id: string; channel: string; days: Day[] }[];
       return rows.flatMap((r) =>
         r.days.map((d) => ({
           clientId: r.client_id,
@@ -875,7 +873,7 @@ export function metricStore(db: SupabaseClient, testMode: () => Promise<boolean>
         })),
       );
     },
-    windowTotals: async (from, to) => {
+    windowTotals: async (from, to, clientId) => {
       // Added up per channel deal and entity in the database (winner_totals), names from the newest day.
       type Row = {
         deal_id: string; client_id: string; channel: string; account_id: string; level: "campaign" | "ad_group" | "ad"; entity_id: string;
@@ -884,7 +882,10 @@ export function metricStore(db: SupabaseClient, testMode: () => Promise<boolean>
         spend: number | string; conversions: number | string; value: number | string | null; impressions: number | string; clicks: number | string;
       };
       const t = await testMode();
-      const rows = await readAll<Row>((a, b) => db.rpc("winner_totals", { p_is_test: t, p_from: from, p_to: to }).range(a, b));
+      // With a client, only its rows (client_winner_totals): a client page stays quick with 67+ clients.
+      const rows = await readAll<Row>((a, b) =>
+        (clientId ? db.rpc("client_winner_totals", { p_is_test: t, p_from: from, p_to: to, p_client_id: clientId }) : db.rpc("winner_totals", { p_is_test: t, p_from: from, p_to: to })).range(a, b),
+      );
       return rows.map((r) => ({
         dealId: r.deal_id,
         clientId: r.client_id,

@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import { prefetchFull } from "@/components/ui/link-tabs";
 
 /**
  * A table row that opens a page when clicked (or on Enter), as the prototype's Alerts log
@@ -18,6 +19,8 @@ export function ClickRow({ href, label, className, children }: { href: string; l
       tabIndex={0}
       title={label}
       onClick={(e) => go(e.target)}
+      // Fetch the page's outline on hover, so the click shows it at once (speed, 17 Dec).
+      onMouseEnter={() => prefetchFull(router, href)}
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target === e.currentTarget) router.push(href);
       }}
