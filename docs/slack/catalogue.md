@@ -546,7 +546,7 @@ Month-end forecast: *$6,960.28* of the $6,000 budget (116%)
 - **Status:** Ticket #25, not built
 - **What it will say:** The router already lays them out (ERR ends with /diagnose, SEC with /incident, both with Open Claude Code).
 
-### 26. Slack commands (/pacing) and their replies
+### 26. Slack commands (/pacing, /performance) and their replies
 
-- **Status:** Tickets #20 and #21, not built
-- **What it will say:** Every alert already ends with /pacing <client>, which does nothing until #20.
+- **Status:** Built in #20 (merged); not part of this review
+- **What it will say:** Replies only the person who typed the command sees. Every alert ends with /pacing <client> and what it does.

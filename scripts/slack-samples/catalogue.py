@@ -5,7 +5,7 @@ later = [
     ("Daily maintenance checks", "In PR 60 (ticket #24), not merged yet", "Daily checks: <first problem> (or: Daily checks found N problems: <first>, and N−1 more), in the four-line router layout with /diagnose and an Open Claude Code link."),
     ("Weekly maintenance checks and the smoke test", "In PR 60 (ticket #24), not merged yet", "Vendor feeds, security advisories and the smoke test result, same layout."),
     ("Sentry error (ERR) and the watchdog (SEC)", "Ticket #25, not built", "The router already lays them out (ERR ends with /diagnose, SEC with /incident, both with Open Claude Code)."),
-    ("Slack commands (/pacing) and their replies", "Tickets #20 and #21, not built", "Every alert already ends with /pacing <client>, which does nothing until #20."),
+    ("Slack commands (/pacing, /performance) and their replies", "Built in #20 (merged); not part of this review", "Replies only the person who typed the command sees. Every alert ends with /pacing <client> and what it does."),
 ]
 out = ["# Every Slack message PPC Pacing sends", "", "Captured from the real code on the seed in test mode (memory only, nothing real triggered). Links point at localhost here; the Slack samples point at the preview. Comment by number.", ""]
 group = None
