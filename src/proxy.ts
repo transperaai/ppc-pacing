@@ -5,8 +5,9 @@ import { PAUSED_MESSAGE, pausedDecision, sessionSignedInAt, type PausedState } f
 // The HubSpot webhook and the scheduled check are called by HubSpot and Vercel, not a
 // person: they check HubSpot's signature or the schedule's secret themselves.
 // /paused is the emergency cut-off's page: it tells anyone the app is paused (ticket #23).
+// Slack commands (ticket #20) are signed by Slack and answer only people linked on Team.
 // The watchdog's cut-off is called by the shared services and checks their signature (#25).
-const PUBLIC_PATHS = ["/sign-in", "/auth/", "/api/hubspot/webhook", "/api/cron/", "/paused", "/api/system/watchdog-cut-off"];
+const PUBLIC_PATHS = ["/sign-in", "/auth/", "/api/hubspot/webhook", "/api/cron/", "/api/slack/commands", "/paused", "/api/system/watchdog-cut-off"];
 
 /**
  * Runs before every page and API request: refreshes the Supabase session cookie,

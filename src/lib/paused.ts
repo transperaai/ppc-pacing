@@ -1,8 +1,11 @@
 // The paused flag on every request (A17; ticket #23). src/proxy.ts reads it and asks this
 // what to do, so the rule is one pure function the tests can pin.
 
-/** Pages and calls that still work while the app is paused: the paused page, signing in and out, and switching back on. */
-const OPEN_WHILE_PAUSED = ["/paused", "/sign-in", "/auth/", "/api/system/resume"];
+/**
+ * Pages and calls that still work while the app is paused: the paused page, signing in and out, and switching back on.
+ * Slack commands (ticket #20) get through only to answer "PPC Pacing is paused"; they run nothing.
+ */
+const OPEN_WHILE_PAUSED = ["/paused", "/sign-in", "/auth/", "/api/system/resume", "/api/slack/commands"];
 
 export type PausedState = { paused: boolean; signedOutBefore: string | null };
 
