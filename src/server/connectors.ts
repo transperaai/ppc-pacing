@@ -160,7 +160,10 @@ export const router = {
       },
       who,
     ),
-  close: (outbound: Outbound, q: { ref: string; test: boolean; reason: string | null }, who: Who = {}) =>
+  /** A private message to people by Slack user ID (escalations, issue 61). In test mode the router posts it to the test channel instead. */
+  dm: (outbound: Outbound, q: { users: string[]; text: string; test: boolean; purpose: string }, who: Who = {}) =>
+    outbound.call({ service: "router", method: "POST", url: `${env.alertRouterUrl()}/v1/dm`, body: { users: q.users, text: q.text, test: q.test }, purpose: q.purpose }, who),
+  close: (outbound: Outbound, q: { ref: string; test: boolean; reason: string | null; quiet?: boolean }, who: Who = {}) =>
     outbound.call(
       { service: "router", method: "POST", url: `${env.alertRouterUrl()}/v1/alerts/close`, body: q, purpose: `Close alert ${q.ref} on the alert router` },
       who,

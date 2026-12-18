@@ -1,6 +1,7 @@
 import { ROUTER_SEVERITY, type RouterAnswer } from "@/lib/alert-router";
 import { env } from "@/lib/env";
-import { cleanMessage, recentErrors, REPORT_MAX_LENGTH, reportCommand, reportTitle } from "@/lib/problem-report";
+import { cleanMessage, pageLabel, recentErrors, REPORT_MAX_LENGTH, reportCommand, reportWhen } from "@/lib/problem-report";
+import { problemReport } from "@/lib/slack-messages";
 import { router } from "./connectors";
 import { guarded, jsonResponse } from "./guard";
 
@@ -26,6 +27,16 @@ export const reportProblem = guarded("problems.report", async (req, { user, deps
     recentErrors: recentErrors(body.recentErrors, deps.now()),
     fromSlack,
   });
+  // The agreed layout (Austin's Slack review, issue 61).
+  const message_ = problemReport({
+    userName: report.userName,
+    page: fromSlack ? "the Slack link" : (pageTitle ?? pageLabel(report)),
+    message: report.message,
+    when: reportWhen(report.createdAt),
+    errors: report.recentErrors.map((e) => e.message),
+    pageLink: fromSlack ? null : pageUrl,
+    healthLink: `${env.appUrl()}/system-health`,
+  });
   let routerStatus = "not_sent";
   try {
     const res = await router.send(
@@ -34,7 +45,8 @@ export const reportProblem = guarded("problems.report", async (req, { user, deps
         source: "app",
         test: await deps.testMode(),
         ref: report.ref,
-        title: reportTitle(report),
+        title: `${message_.title} · ${report.ref}`,
+        layout: message_.layout,
         severity: ROUTER_SEVERITY.warn,
         link: fromSlack ? null : pageUrl,
         command: reportCommand(report.ref),

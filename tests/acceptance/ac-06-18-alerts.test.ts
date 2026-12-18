@@ -294,8 +294,8 @@ describe("Known never silences an alert for good (Austin's QA of PR 44, 17 Dec)"
     let posts = await slackPosts(deps, a.ref);
     expect(posts).toHaveLength(2);
     const texts = (ps: typeof posts) => ps.map((x) => (x.requestBody as { text: string }).text);
-    let text = texts(posts).find((t) => t.includes("reminder"))!;
-    expect(text).toContain("1st reminder: Critical overspend");
+    let text = texts(posts).find((t) => t.includes("Reminder: still"))!;
+    expect(text).toContain("Reminder: still critical overspend");
     expect(text).toContain("@Shrishti");
     expect(text).toContain("Marked known by Shrishti");
     expect(text).not.toContain("<@U0JOE>");
@@ -316,11 +316,15 @@ describe("Known never silences an alert for good (Austin's QA of PR 44, 17 Dec)"
     expect(second.escalatedAt).toBeTruthy();
     posts = await slackPosts(deps, a.ref);
     expect(posts).toHaveLength(3);
-    text = texts(posts).find((t) => t.includes("2nd reminder"))!;
-    expect(text).toContain("2nd reminder");
+    text = texts(posts).find((t) => t.includes("Escalated:"))!;
+    expect(text).toContain("Escalated: still critical overspend after 2 reminders");
     expect(text).toContain("@Shrishti");
-    expect(text).toContain("Escalated: this is the 2nd reminder with no fix.");
-    expect(text.split("\n")[0]).toMatch(/· @Shrishti <@U0JOE>$/);
+    // The escalation contacts are told privately (Austin, 18 Dec), not tagged in the channel.
+    expect(text).not.toContain("<@U0JOE>");
+    const dms = (await deps.outboundLog.list({ service: "router", limit: 500 })).filter((c) => c.url.endsWith("/v1/dm"));
+    expect(dms).toHaveLength(1);
+    expect((dms[0].requestBody as { users: string[] }).users).toEqual(["U0JOE"]);
+    expect((dms[0].requestBody as { text: string }).text).toContain("Escalated to you:");
 
     // It's on the escalation contact's own list (Mine) as well as the AM's.
     expect(isMineAlert(second, { name: "Joe", isEscalationContact: true })).toBe(true);

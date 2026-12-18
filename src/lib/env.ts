@@ -24,6 +24,8 @@ export const env = {
   bootstrapAdminEmails: () => list(process.env.BOOTSTRAP_ADMIN_EMAILS),
   /** The Performance Pipeline's id in Aperitif's HubSpot (Settings > Objects > Deals > Pipelines). */
   hubspotPipelineId: () => process.env.HUBSPOT_PERFORMANCE_PIPELINE_ID || undefined,
+  /** Aperitif's HubSpot account (portal) ID, for "Open in HubSpot" links (issue 61). Without it there are no HubSpot links. */
+  hubspotPortalId: () => process.env.HUBSPOT_PORTAL_ID || null,
   /** The HubSpot app's client secret: checks that a webhook really came from HubSpot. */
   hubspotClientSecret: () => process.env.HUBSPOT_CLIENT_SECRET || undefined,
   /** The app's own address, for links in Slack. Vercel sets VERCEL_URL on every deployment. */

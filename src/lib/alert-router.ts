@@ -9,6 +9,7 @@
 // layout (aperitif-shared-services/src/layout.ts); tests in both repos pin the same text.
 
 import type { AlertSeverity } from "@/lib/alert-level";
+import type { AlertLayout } from "@/lib/slack-messages";
 
 export const ROUTER_BUILD_ID = "ppc-pacing";
 export const ROUTER_BUILD_NAME = "PPC Pacing";
@@ -21,7 +22,6 @@ export type RouterSeverity = "critical" | "high" | "medium" | "low";
 /** The app's alert severities in the router's words. */
 export const ROUTER_SEVERITY: Record<AlertSeverity, RouterSeverity> = { critical: "critical", high: "high", warn: "medium", info: "low" };
 
-const SEVERITY_LABELS: Record<RouterSeverity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 
 export type RouterAlert = {
   source: "app" | "test" | "scheduled-check";
@@ -34,6 +34,8 @@ export type RouterAlert = {
   mentions: string[];
   /** Add the router's "Open Claude Code" link under the command (maintenance alerts). */
   claudeCode?: boolean;
+  /** Our own layout (issue 61): icon, body lines, links and the command hint. */
+  layout?: AlertLayout | null;
 };
 
 export type RouterAnswer = { ref: string; status: "posted" | "duplicate" | "held" | "failed"; count: number; slackTs: string | null; error?: string };
@@ -60,13 +62,20 @@ function since(firstSeen: string, now: string): string {
   return `Since ${new Intl.DateTimeFormat("en-AU", { timeZone: ROUTER_TIME_ZONE, day: "numeric", month: "short" }).format(at)}, ${time}`;
 }
 
+const ICONS: Record<RouterSeverity, string> = { critical: "🔴", high: "🟠", medium: "🟡", low: "🔵" };
+const link = (url: string, text: string) => `<${url}|${escape(text).replace(/\|/g, "/")}>`;
+
 export function routerText(a: RouterAlert, o: { firstSeen: string; count: number; now: string }): string {
-  return [
-    `${ROUTER_BUILD_NAME}${a.test ? " (test)" : ""}: ${escape(a.title)}${a.mentions.length ? ` · ${a.mentions.map(mention).join(" ")}` : ""}`,
-    `${since(o.firstSeen, o.now)} · ${o.count === 1 ? "1 time" : `${o.count} times`} · ${SEVERITY_LABELS[a.severity]}`,
-    a.link ? `${a.ref} · ${a.link}` : a.ref,
-    "```" + a.command + "```",
-  ].join("\n");
+  const l = a.layout ?? null;
+  const title = l ? escape(a.title) : `${ROUTER_BUILD_NAME}: ${escape(a.title)}`;
+  const links = l?.links?.length ? l.links.map((x) => link(x.url, x.text)) : a.link ? [link(a.link, "Open")] : [];
+  const footer = [...links, a.ref, since(o.firstSeen, o.now).replace(/^Since/, "since"), ...(o.count > 1 ? [`${o.count} times`] : [])].join(" · ");
+  const lines = [`${a.test ? "🧪 " : ""}${l?.icon ?? ICONS[a.severity]} *${title}*`];
+  if (a.mentions.length) lines.push(a.mentions.map(mention).join(" "));
+  if (l?.body?.trim()) lines.push("", l.body.trim());
+  lines.push("", footer, `\`${a.command}\`${l?.commandHint ? ` · ${escape(l.commandHint)}` : ""}`);
+  if (a.claudeCode) lines.push("<https://claude.ai/code|Open Claude Code>");
+  return lines.join("\n");
 }
 
 /** One earlier call to the router about the same alert, as the HTTP log has it. */

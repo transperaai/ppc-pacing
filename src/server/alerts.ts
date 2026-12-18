@@ -3,6 +3,7 @@ import { agencyToday, isMuted, lineState } from "@/lib/client-state";
 import { CHANNEL_LABELS, type Channel, type Client } from "@/lib/clients";
 import { accountLabel, channelOfConnector, unmappedAccounts } from "@/lib/linking";
 import { addDays, feedLabel } from "@/lib/windsor-load";
+import type { ChannelFacts } from "@/lib/slack-messages";
 import type { Alert, Deps } from "./deps";
 import { pacingWorld } from "./pacing";
 import { postAlertReminder, postImmediateAlert, routerClose } from "./windsor/no-data-alert";
@@ -40,10 +41,17 @@ export async function runAlerts(deps: Deps, o: { runId: number | null; actorId: 
   ]);
   const out: AlertsRun = { opened: [], updated: [], closed: [], reminded: [] };
   const clients = new Map<string, Client>(world.clients.map((c) => [c.client.id, c.client]));
+  // The linked ad account for a client channel, for the "Open in <platform>" link (issue 61).
+  const accountFor = (clientId: string, channel: string | null) => {
+    const deal = deals.find((d) => d.clientId === clientId && d.channel === channel);
+    return (deal && links.find((l) => l.dealId === deal.id)?.accountId) ?? null;
+  };
+  // Each channel's figures, for the alerts' spend lines and the reminders.
+  const facts = new Map<string, ChannelFacts>();
 
   const raise = async (
     w: { type: AlertType; title: string; detail: string },
-    at: { client: Client | null; channel: string | null; accountId?: string | null },
+    at: { client: Client | null; channel: string | null; accountId?: string | null; facts?: ChannelFacts | null; paused?: boolean; spentDayBefore?: number | null },
   ) => {
     const t = ALERT_TYPES[w.type];
     const { alert, created } = await deps.alerts.open({
@@ -61,7 +69,16 @@ export async function runAlerts(deps: Deps, o: { runId: number | null; actorId: 
     });
     (created ? out.opened : out.updated).push(alert);
     if (created && t.route === "immediate" && at.client) {
-      await postImmediateAlert(deps, { alert, client: at.client, typeName: t.name, actorId: o.actorId });
+      await postImmediateAlert(deps, {
+        alert,
+        client: at.client,
+        typeName: t.name,
+        actorId: o.actorId,
+        facts: at.facts ?? null,
+        accountId: accountFor(at.client.id, at.channel),
+        paused: at.paused ?? false,
+        spentDayBefore: at.spentDayBefore ?? null,
+      });
     }
   };
   const close = async (a: Alert, reason: string) => {
@@ -96,7 +113,20 @@ export async function runAlerts(deps: Deps, o: { runId: number | null; actorId: 
         : // No figures yet (waiting for data): nothing to judge, but nothing to keep open either.
           { judged: true, wanted: [], situation: `${CHANNEL_LABELS[channel]} has no figures yet` };
       verdicts.set(key(client.id, channel), { verdict, dataTo });
-      if (verdict.judged) for (const w of verdict.wanted) await raise(w, { client, channel });
+      const p = pace.pacing;
+      const f: ChannelFacts = {
+        spentYesterday: dataTo ? (spend[dataTo] ?? 0) : null,
+        dataTo,
+        spent: p?.spent ?? null,
+        expected: p?.expected ?? null,
+        budget: p?.budget ?? deal.monthlyBudget ?? null,
+        forecast: p?.forecast ?? null,
+        variance: p?.variance ?? null,
+        criticalBecause: p?.criticalBecause ?? null,
+      };
+      facts.set(key(client.id, channel), f);
+      const spentDayBefore = dataTo ? (spend[addDays(dataTo, -1)] ?? 0) : null;
+      if (verdict.judged) for (const w of verdict.wanted) await raise(w, { client, channel, facts: f, paused: st.status === "paused", spentDayBefore });
     }
   }
 
@@ -154,7 +184,15 @@ export async function runAlerts(deps: Deps, o: { runId: number | null; actorId: 
     const back = await deps.alerts.remind(a.id, { escalated: escalate });
     if (!back) continue;
     out.reminded.push(back);
-    await postAlertReminder(deps, { alert: back, client: (a.clientId && clients.get(a.clientId)) || null, typeName: alertTypeName(a.type), escalate, actorId: o.actorId });
+    await postAlertReminder(deps, {
+      alert: back,
+      client: (a.clientId && clients.get(a.clientId)) || null,
+      typeName: alertTypeName(a.type),
+      escalate,
+      actorId: o.actorId,
+      facts: facts.get(key(a.clientId, a.channel)) ?? null,
+      accountId: a.clientId ? accountFor(a.clientId, a.channel) : null,
+    });
   }
 
   // Ticket #17: KPI alerts, on the same figures (one per client + channel + KPI, in the AM's thread).

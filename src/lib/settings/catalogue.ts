@@ -269,6 +269,26 @@ export const CATALOGUE: readonly SettingDef[] = [
     scopes: ["global"],
   },
   {
+    key: "slack.closedReplies",
+    label: "Reply when an alert closes",
+    help: "On: when an alert clears or someone resolves it, a short 🟢 Closed reply goes under it in Slack. Off: alerts close quietly in the app.",
+    group: "slack",
+    section: "Slack",
+    kind: "onOff",
+    default: true,
+    scopes: ["global"],
+  },
+  {
+    key: "slack.smallHubspotChanges",
+    label: "Post small HubSpot changes",
+    help: "On: a small budget change made in HubSpot (applied straight away) posts an FYI to Slack, tagging the AM. Off: it's only in Budget changes and the 9:00 summary. Big changes always post.",
+    group: "slack",
+    section: "Slack",
+    kind: "onOff",
+    default: true,
+    scopes: ["global"],
+  },
+  {
     key: "hubspot.amFromCompanyOwner",
     label: "Account manager comes from",
     help: "Off: each channel deal's Account Manager field in HubSpot. On: the company owner in HubSpot. A change in HubSpot moves the client to the new AM from the next summary.",
@@ -370,7 +390,7 @@ export const WINDSOR_WRITE_ACTIONS_KEY = "system.windsorWriteActions";
 
 export const TEST_MODE_KEY = "system.testMode";
 /** Ticket #12: the 9:00 summary. */
-export const SLACK_KEYS = { summaryTime: "slack.summaryTime", mondayRecap: "slack.mondayRecap" } as const;
+export const SLACK_KEYS = { summaryTime: "slack.summaryTime", mondayRecap: "slack.mondayRecap", closedReplies: "slack.closedReplies", smallHubspotChanges: "slack.smallHubspotChanges" } as const;
 export const AM_FROM_OWNER_KEY = "hubspot.amFromCompanyOwner";
 export const WRITE_BACK_OFF_KEY = "hubspot.writeBackOff";
 export const SPLIT_LOCKED_KEY = "budget.splitLocked";

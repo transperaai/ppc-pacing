@@ -1,6 +1,8 @@
 // In-memory stand-ins for the Supabase-backed stores. They follow the same
 // UserStore / SignInLog / AuthAdmin contracts as src/server/supabase-deps.ts.
+import { appendFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { expect } from "vitest";
 import type { Role } from "@/lib/auth/permissions";
 import type { AppUser, Deps, NewAppUser, SignInLogEntry, UserPatch } from "@/server/deps";
 import { createOutbound } from "@/server/outbound/http";
@@ -92,7 +94,7 @@ export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean
           now: () => records.stores.now().toISOString(),
           faults: async () => (await records.stores.systemState.get()).testFaults,
         }),
-      log: records.stores.outboundLog,
+      log: process.env.SLACK_CAPTURE ? captureLog(records.stores.outboundLog) : records.stores.outboundLog,
       credentials: () => ({ hubspot: "test-hubspot-token", windsor: "test-windsor-key", slack: "test-slack-token", router: "test-router-secret", openrouter: "test-openrouter-management-key", claude: "test-claude-task-token", sentry: "test-sentry-token", ai: "test-openrouter-ai-key" }),
     }),
   };
@@ -132,4 +134,23 @@ export function memoryDeps(opts: { allowedDomains?: string[]; testMode?: boolean
       current = null;
     },
   };
+}
+
+// Slack message catalogue (scripts/slack-samples/README.md): with SLACK_CAPTURE set to a file
+// path, every call to the alert router or Slack made by any test is appended to it as one JSON
+// line, so the catalogue can show each message exactly as the code writes it.
+function captureLog<T extends { write: (e: any) => Promise<any> }>(log: T): T {
+  return new Proxy(log, {
+    get(target, key) {
+      const value = (target as any)[key];
+      if (key !== "write") return typeof value === "function" ? value.bind(target) : value;
+      return async (e: any) => {
+        if (e.service === "router" || e.service === "slack") {
+          const state = expect.getState();
+          appendFileSync(process.env.SLACK_CAPTURE!, JSON.stringify({ test: state.currentTestName ?? "", file: state.testPath ?? "", purpose: e.purpose, url: e.url, req: e.requestBody, res: e.responseBody }) + "\n");
+        }
+        return target.write(e);
+      };
+    },
+  }) as T;
 }
