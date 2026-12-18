@@ -1,6 +1,7 @@
 // The one door out of the app to HubSpot, Windsor, Slack, Aperitif's alert router and OpenRouter (its management API, and the AI itself: "ai") (F-29, maintenance kit A8).
 // Every connector calls these services through here and nowhere else. In test mode
-// the real network is never touched: each call is answered from the saved fake
+// the real network is never touched (one exception: the answer to a slash command that
+// real Slack sent, see realSlackReply): each call is answered from the saved fake
 // responses and logged as fake. A call with no saved fake fails loudly rather than
 // fall through to the real service. Live calls get their credentials added here, so
 // no connector handles a key and no key reaches the log.
@@ -19,6 +20,12 @@ export type OutboundRequest = {
   purpose: string;
   /** Test mode only: which saved fake to answer with (e.g. Windsor "empty"). Ignored live. */
   fakeVariant?: string;
+  /**
+   * A reply to a slash command that real Slack sent and signed (ticket #20/#21): it goes to Slack
+   * even in test mode, so the person who typed the command sees the answer. It needs no key, and
+   * only reaches Slack's one-off response_url for that command. Logged as a real call.
+   */
+  realSlackReply?: boolean;
   /** Live only: give up after this long (the AI's calls, so a hung call can't outlast the question's time limit). */
   timeoutMs?: number;
 };
@@ -149,7 +156,8 @@ export function createOutbound(o: {
         actorId: opts.actorId ?? null,
       };
 
-      if (testMode) {
+      const realReply = testMode && !opts.replay && req.realSlackReply === true && req.service === "slack" && req.method === "POST" && isSlackResponseUrl(req.url);
+      if (testMode && !realReply) {
         // A replay answers with exactly what was logged then; otherwise the saved fake.
         const answer = opts.replay
           ? { status: opts.replay.status ?? 200, body: opts.replay.responseBody }
