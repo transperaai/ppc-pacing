@@ -33,6 +33,13 @@ export function fakeResponse(req: OutboundRequest, portal: PortalObject[] = [], 
     const fields = u.searchParams.get("fields");
     if (req.fakeVariant === "connection_failed") return { status: 503, body: { error: "Service unavailable" } };
     if (req.fakeVariant === "rate_limited") return { status: 429, body: { error: "retry_later", message: "Too many requests, retry later" } };
+    // Ticket #20: /pacing refresh reads today so far ("so_far:<share of the day gone>"), or Windsor's plan refuses force_refresh.
+    if (req.fakeVariant === "plan_not_allowed" && u.searchParams.get("force_refresh")) return { status: 403, body: { error: "force_refresh is not available on your plan.", code: "plan_not_allowed", reason: "refresh" } };
+    const soFar = req.fakeVariant?.startsWith("so_far:") ? Number(req.fakeVariant.slice("so_far:".length)) : null;
+    if (soFar !== null) {
+      const full = fakeWindsorResponse(connector, { dateFrom: u.searchParams.get("date_from") ?? "2026-12-15", dateTo: u.searchParams.get("date_to") ?? "2026-12-15", accounts: accounts ? accounts.split(",") : null, fields: fields ? fields.split(",") : null });
+      return { status: 200, body: { data: (full.data as Record<string, unknown>[]).map((r) => (typeof r.spend === "number" ? { ...r, spend: Math.round(r.spend * soFar * 100) / 100 } : r)) } };
+    }
     const body = fakeWindsorResponse(
       connector,
       {
@@ -47,6 +54,9 @@ export function fakeResponse(req: OutboundRequest, portal: PortalObject[] = [], 
   }
 
   if (req.service === "hubspot") return fakeHubspotAnswer(portal, req);
+
+  // Ticket #20: a slash command's reply through its response_url.
+  if (req.service === "slack" && req.method === "POST" && u.hostname === "hooks.slack.com") return { status: 200, body: "ok" };
 
   if (req.service === "slack" && req.method === "POST" && path === "/api/chat.postMessage") {
     const b = (req.body ?? {}) as { channel?: string; text?: string };
