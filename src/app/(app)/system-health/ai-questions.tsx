@@ -36,7 +36,7 @@ export function AiQuestions(props: { runs: AiRun[]; spent: number; cap: number; 
       <div className={styles.aiSummary}>
         <DetailList
           items={[
-            { label: "Spent today", value: `${usd(props.spent)} of the ${usd(props.cap)} daily cap (${share}%). Warning in Slack at 80%; at the cap /pacing ask stops until tomorrow.` },
+            { label: "Spent today", value: `${usd(props.spent)} of the US$${props.cap.toFixed(2)} daily cap (${share}%). Warning in Slack at 80%; at the cap /pacing ask stops until tomorrow.` },
             { label: "Model", value: `${model}, through OpenRouter` },
             { label: "Fail-safes", value: `Each question: at most ${MAX_STEPS} AI calls, ${MAX_SECONDS} seconds and ${usd(MAX_RUN_COST)}; the same query three times stops it.` },
             { label: "Figure check", value: "Every figure in an answer is checked against the data the app gave the AI before it's sent." },
