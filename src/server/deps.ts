@@ -608,7 +608,8 @@ export type SystemState = {
 
 export interface SystemStateStore {
   get(): Promise<SystemState>;
-  pause(i: { by: Actor; at: string; testMode: boolean; keys: KeyOutcome[] }): Promise<SystemState>;
+  /** `by.id` is null when the watchdog (outside the app) cut it off. */
+  pause(i: { by: { id: string | null; name: string }; at: string; testMode: boolean; keys: KeyOutcome[] }): Promise<SystemState>;
   resume(i: { by: Actor; at: string; keys: KeyOutcome[] }): Promise<SystemState>;
   /** End every session now, and make every sign-in before `at` stop counting. Returns how many sessions ended. */
   signOutEveryone(at: string): Promise<number>;
