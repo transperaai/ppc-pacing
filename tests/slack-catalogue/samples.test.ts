@@ -36,10 +36,14 @@ describe("Slack message review samples", () => {
     const bodies = calls.map((c) => c.requestBody as { text: string; test: boolean; threadTs?: string });
     expect(bodies.every((b) => b.test === true)).toBe(true);
     expect(calls.every((c) => c.url.endsWith("/v1/messages"))).toBe(true);
-    // An intro, then a label and the sample for each.
-    expect(bodies).toHaveLength(1 + SLACK_SAMPLES.length * 2);
+    // An intro, then a label and the sample for each, and a reply showing each private escalation message.
+    const dms = SLACK_SAMPLES.filter((s) => s.dm).length;
+    expect(dms).toBe(2);
+    expect(bodies).toHaveLength(1 + SLACK_SAMPLES.length * 2 + dms);
     const threaded = SLACK_SAMPLES.filter((s) => s.thread).length;
-    expect(bodies.filter((b) => b.threadTs).length).toBe(threaded * 2);
+    expect(bodies.filter((b) => b.threadTs).length).toBe(threaded * 2 + dms);
+    const dm = bodies.find((b) => b.text.startsWith("🧪 _Private message to"))!;
+    expect(dm.text).toMatch(/^🧪 _Private message to @Joe:_\n🚨 \*Escalated to you:\*/);
     expect((await res.json()).message).toContain(`Posted ${SLACK_SAMPLES.length} of ${SLACK_SAMPLES.length}`);
   });
 

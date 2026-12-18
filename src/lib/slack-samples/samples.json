@@ -6,11 +6,12 @@
   "trigger": "A channel goes more than 15% over pace, or its forecast passes 110% of budget, on the morning load.",
   "where": "#ppc-pacing, through the alert router",
   "who": "The client's AM",
-  "text": "PPC Pacing (test): Critical overspend: Aussie Buckets Google Ads. Spent $3,200 vs expected $2,709.68 (+18.1%); forecast $6,960.28 of $6,000. · @Shrishti\nSince 7:00am · 1 time · Critical\nPA-1012 · http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001?tab=alerts&alert=PA-1012#alert-PA-1012\n```/pacing Aussie Buckets```",
+  "text": "🧪 🔴 *Critical overspend · Aussie Buckets · Google Ads*\n@Shrishti\n\n*18.1% over pace*\nSpent yesterday: *$193.95*\nSpent this month: *$3,200* · expected $2,709.68 by now\nMonth-end forecast: *$6,960.28* of the $6,000 budget (116%)\n\n<http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001?tab=alerts&alert=PA-1012#alert-PA-1012|Open in PPC Pacing> · <https://ads.google.com/aw/overview|Open in Google Ads (412-873-1190)> · PA-1012 · since 7:00am\n`/pacing Aussie Buckets` · enter to see client's pacing on every channel",
   "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 2,
@@ -19,11 +20,12 @@
   "trigger": "A channel spent nothing yesterday, has budget left and spent in the 3 days before.",
   "where": "#ppc-pacing, through the alert router",
   "who": "The client's AM",
-  "text": "PPC Pacing (test): Spend stopped: White &amp; Co. Meta. No spend on 14 Dec; $3,610 budget left; spent $192.98 on 13 Dec. · @Sophie\nSince 7:00am · 1 time · Critical\nPA-1008 · http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000006?tab=alerts&alert=PA-1008#alert-PA-1008\n```/pacing White & Co.```",
+  "text": "🧪 🔴 *Spend stopped · White &amp; Co. · Meta*\n@Sophie\n\n*No spend yesterday*, with $3,610 of the budget left\nSpent the day before: $192.98\nSpent this month: *$2,390* of $6,000\nMonth-end forecast at this rate: *$2,390* of $6,000 (40%)\n\n<http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000006?tab=alerts&alert=PA-1008#alert-PA-1008|Open in PPC Pacing> · <https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=6047382910|Open in Meta> · PA-1008 · since 7:00am\n`/pacing White & Co.` · enter to see client's pacing on every channel",
   "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 3,
@@ -32,37 +34,40 @@
   "trigger": "Windsor has no fresh figures for a linked account on the morning load.",
   "where": "#ppc-pacing, through the alert router",
   "who": "The client's AM",
-  "text": "PPC Pacing (test): No data: Aussie Buckets Meta. Windsor's newest figures for account act_1029384756 are for 12 Dec, more than 30 hours old (nothing for 14 Dec). The Meta figures shown are from the last good load (to 14 Dec) and are marked \"out of date\". Nothing is paced on them until the data is back. · @Shrishti\nSince 7:00am · 1 time · High\nND-1012 · http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001?tab=alerts&alert=ND-1012#alert-ND-1012\n```/pacing Aussie Buckets```",
+  "text": "🧪 🟠 *No data · Aussie Buckets · Meta*\n@Shrishti\n\nWindsor's newest figures for account act_1029384756 are for 12 Dec, more than 30 hours old (nothing for 14 Dec).\nThe app shows the last good figures, marked out of date, and won't judge pacing until the data is back.\n\n<http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001?tab=alerts&alert=ND-1012#alert-ND-1012|Open in PPC Pacing> · <https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=1029384756|Open in Meta> · ND-1012 · since 7:00am\n`/pacing Aussie Buckets` · enter to see client's pacing on every channel",
   "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 4,
   "group": "Immediate alerts (straight after the 6:00 load, weekends included)",
-  "name": "Spend with no budget",
-  "trigger": "A channel spends with no budget in HubSpot (including a Paused channel that still spent).",
+  "name": "Spending while paused, or with no budget",
+  "trigger": "A channel spends while Paused in HubSpot, or spends with no budget in HubSpot.",
   "where": "#ppc-pacing, through the alert router",
   "who": "The client's AM",
-  "text": "PPC Pacing (test): Spend with no budget: MUJI TikTok. $80 spent on 14 Dec while TikTok is Paused in HubSpot. · @Wendlley\nSince 7:00am · 1 time · High\nPA-1013 · http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000005?tab=alerts&alert=PA-1013#alert-PA-1013\n```/pacing MUJI```",
+  "text": "🧪 🟠 *Spending while paused · MUJI · TikTok*\n@Wendlley\n\nThe account spent *$80* yesterday, but TikTok is Paused in HubSpot.\nCheck whether it should be active. If it should, set it to Active with a budget in HubSpot. If not, pause the ads.\n\n<http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000005?tab=alerts&alert=PA-1013#alert-PA-1013|Open in PPC Pacing> · <https://ads.tiktok.com/i18n/manage/campaign?aadvid=7301855302167|Open in TikTok> · PA-1013 · since 7:00am\n`/pacing MUJI` · enter to see client's pacing on every channel",
   "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": "The no-budget version says: Spending with no budget… Add this month's budget in HubSpot.",
+  "dm": null
  },
  {
   "n": 5,
   "group": "Immediate alerts (straight after the 6:00 load, weekends included)",
   "name": "Alert closed (reply under the alert)",
-  "trigger": "The app closes an alert it sent: the issue cleared, someone resolved it, or the client was muted.",
+  "trigger": "The app closes an alert it sent: the issue cleared, someone resolved it, or the client was muted. Settings → Slack → Reply when an alert closes can switch these off.",
   "where": "Reply in the alert's Slack thread",
   "who": "Nobody",
-  "text": "PPC Pacing: PA-1012 closed. Cleared on the load to 14 Dec: it's Over +7%.",
+  "text": "🟢 *Closed* · Cleared on the load to 14 Dec: it's Over +7%.",
   "kind": "closed",
   "status": "live",
   "thread": 1,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 6,
@@ -71,24 +76,31 @@
   "trigger": "An alert marked known is still there on its remind-me day.",
   "where": "#ppc-pacing, through the alert router",
   "who": "The client's AM",
-  "text": ":bell: *1st reminder: HubSpot change still waiting* (4 days) · BC-1012 · Aussie Buckets · Google Ads\n<@USOPHIEXX> <@UWENDLLEY> <@USHRISHTI> HubSpot changed Google Ads $6,000 → $10,500 (+75%) (by joe@aperitif.agency) and nobody has confirmed it or kept the old value. Pacing is still on $6,000.\nhttp://localhost:3000/budget-changes",
+  "text": "🧪 🔔 *Reminder: still critical overspend · Aussie Buckets · Google Ads*\n@Shrishti\n\nMarked known by Shrishti on 14 Dec: \"Client approved a push week\". It's still there.\nResolve it, or mark it known again with a new check-back date.\n\nSpent yesterday: *$193.95*\nSpent this month: *$3,200* · expected $2,709.68 by now\nMonth-end forecast: *$6,960.28* of the $6,000 budget (116%)\n\n<http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001?tab=alerts&alert=PA-1012#alert-PA-1012|Open in PPC Pacing> · <https://ads.google.com/aw/overview|Open in Google Ads (412-873-1190)> · PA-1012 · since 15 Dec, 11:01am · 2 times\n`/pacing Aussie Buckets` · enter to see client's pacing on every channel",
   "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 7,
   "group": "Immediate alerts (straight after the 6:00 load, weekends included)",
   "name": "Escalated reminder (2nd reminder onwards)",
   "trigger": "Still not fixed at the 2nd reminder.",
-  "where": "#ppc-pacing, through the alert router",
-  "who": "The AM and the escalation contacts",
-  "text": ":bell: *2nd reminder: HubSpot change still waiting* (7 days) · BC-1012 · Aussie Buckets · Google Ads\n<@USOPHIEXX> <@UWENDLLEY> <@USHRISHTI> HubSpot changed Google Ads $6,000 → $10,500 (+75%) (by joe@aperitif.agency) and nobody has confirmed it or kept the old value. Pacing is still on $6,000.\nhttp://localhost:3000/budget-changes",
+  "where": "#ppc-pacing, through the alert router; the escalation contacts get a private message",
+  "who": "The AM in the channel; escalation contacts privately",
+  "text": "🧪 🚨 *Escalated: still critical overspend after 2 reminders · Aussie Buckets · Google Ads*\n@Shrishti\n\nMarked known by Shrishti on 15 Dec: \"Waiting on the client\". It's still there.\nResolve it, or mark it known again with a new check-back date.\n\nSpent yesterday: *$193.95*\nSpent this month: *$3,200* · expected $2,709.68 by now\nMonth-end forecast: *$6,960.28* of the $6,000 budget (116%)\n\n<http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001?tab=alerts&alert=PA-1012#alert-PA-1012|Open in PPC Pacing> · <https://ads.google.com/aw/overview|Open in Google Ads (412-873-1190)> · PA-1012 · since 15 Dec, 11:01am · 3 times\n`/pacing Aussie Buckets` · enter to see client's pacing on every channel",
   "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": {
+   "users": [
+    "U0JOE"
+   ],
+   "text": "🚨 *Escalated to you:* Aussie Buckets Google Ads is still critical overspend after 2 reminders.\n<http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001?tab=alerts&alert=PA-1012#alert-PA-1012|Open in PPC Pacing>"
+  }
  },
  {
   "n": 8,
@@ -97,50 +109,54 @@
   "trigger": "9:00 Monday to Friday, figures to yesterday.",
   "where": "#ppc-pacing",
   "who": "Nobody (each AM is tagged in the thread)",
-  "text": "*Pacing summary · Tue 15 Dec* · figures to Mon 14 Dec\n$2,296.69 spent on Mon 14 Dec.\n*5 clients need attention* · Critical 4 · Over 0 · Under 3 · On track 15 (channels) · 3 immediate alerts open\n• Aussie Buckets (Shrishti) · Under · Ms −12.5% · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001|Open>\n• Bargain Car Rentals (Wendlley) · Critical · M forecast 116% · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002|Open>\n• easyaml.com (Shrishti) · Critical · AI −47.6% · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000003|Open>\n• MUJI (Wendlley) · Critical · M +15.2% · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000005|Open>\n• White & Co. (Sophie) · Under · M −11.8% · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000006|Open>\n*Unmapped accounts (3)*, spend not paced: Bargain Car Rentals NZ (Google Ads 581-990-4410), easyaml.com US (Google Ads 905-114-6620), Harbour Physio (Meta act_7712093345) · <http://localhost:3000/clients/accounts|Link or ignore>\nNeeds setup in HubSpot (not paced): Leaselab - Bing Ads & ChatGPT Ads\n<http://localhost:3000/|Open the pacing board> · Each AM's clients are in the thread. · <http://localhost:3000/report?from=slack|Report a problem>",
+  "text": "📊 *Pacing check · Tue 15 Dec*, figures to Mon 14 Dec\n<http://localhost:3000/|Open the pacing board> · <http://localhost:3000/report?from=slack|Report a problem>\n\nSpent yesterday: *$2,296.69*\n🔴 4 critical · 🟡 3 over or under · 🟢 15 on track\n📉 1 KPI alert (CPA) · in the AM threads\n───────────────\n*Google Ads*\n🟡 Under\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002?ch=google_ads|Bargain Car Rentals> — $6,000 / $15,000, −11.4% · Wendlley\n───────────────\n*Meta*\n🔴 Critical\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002?ch=meta|Bargain Car Rentals> — $3,105.60 / $6,000, forecast 116% · Wendlley\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000005?ch=meta|MUJI> — $2,602.40 / $5,000, +15.2% · Wendlley\n🟡 Under\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000006?ch=meta|White & Co.> — $2,390 / $6,000, −11.8% · Sophie\n───────────────\n*Microsoft*\n🟡 Under\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001?ch=microsoft|Aussie Buckets> — $395.20 / $1,000, −12.5% · Shrishti\n───────────────\n*LinkedIn*\n🔴 Critical\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000003?ch=linkedin|easyaml.com> — $402.30 / $1,200, −25.8% · Shrishti\n───────────────\n*ChatGPT*\n🔴 Critical\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000003?ch=chatgpt|easyaml.com> — $118.40 / $500, −47.6% · Shrishti\n───────────────\n⚠️ *Needs fixing*\n• 3 Windsor accounts aren't linked, so the spend isn't paced: Bargain Car Rentals NZ (Google Ads 581-990-4410), easyaml.com US (Google Ads 905-114-6620), Harbour Physio (Meta act_7712093345) · <http://localhost:3000/clients/accounts|Link or ignore>\n• Needs setting up in HubSpot (not paced): Leaselab - Bing Ads & ChatGPT Ads\n───────────────\n<http://localhost:3000/|Open the pacing board> · <http://localhost:3000/report?from=slack|Report a problem>\n👇 Each AM's own clients are in the thread",
   "kind": "message",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 9,
   "group": "9:00 summary (weekdays)",
   "name": "AM thread: Shrishti",
-  "trigger": "Posted under the summary, one reply per AM with only their clients: attention lines, morning repeats of open critical alerts, KPI alerts.",
+  "trigger": "Posted under the summary, one reply per AM with only their clients.",
   "where": "Reply under the summary",
   "who": "That AM",
-  "text": "@Shrishti · your clients: 3 channels need attention · $405.49 spent on Mon\n• *easyaml.com* · LinkedIn · Critical −25.8% · spent $402.30 of $1,200, expected $541.94 by 14 Dec · $35 on Mon · PA-1004 · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000003?ch=linkedin|Open>\n• *easyaml.com* · ChatGPT · Critical −47.6% · spent $118.40 of $500, expected $225.81 by 14 Dec · $9.28 on Mon · PA-1005 · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000003?ch=chatgpt|Open>\n• *Aussie Buckets* · Microsoft · Under −12.5% · spent $395.20 of $1,000, expected $451.61 by 14 Dec · $27.19 on Mon · PA-1001 · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001?ch=microsoft|Open>\n*Still open*, repeated each morning until resolved or marked known:\n• PA-1005 · Critical underpacing · easyaml.com ChatGPT: Spent $118.40 vs expected $225.81 (−47.6%); forecast $268 of $500. · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000003?tab=alerts&alert=PA-1005#alert-PA-1005|Open>\n• PA-1004 · Critical underpacing · easyaml.com LinkedIn: Spent $402.30 vs expected $541.94 (−25.8%); forecast $874.12 of $1,200. · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000003?tab=alerts&alert=PA-1004#alert-PA-1004|Open>",
+  "text": "👋 @Shrishti · *your clients today*\n🔴 2 critical · 🟡 1 over or under · 🟢 5 on track\nSpent yesterday: *$405.49*\n───────────────\n*easyaml.com* · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000003|Open client>\n\n🔴 *LinkedIn* · 25.8% under pace\nSpent yesterday $35 · month $402.30 of $1,200 · forecast $874\nCritical underpacing alert open since 14 Dec, repeats each morning · <https://www.linkedin.com/campaignmanager/accounts/508812374/campaigns|Open in LinkedIn>\n\n🔴 *ChatGPT* · 47.6% under pace\nSpent yesterday $9.28 · month $118.40 of $500 · forecast $268\nCritical underpacing alert open since 14 Dec, repeats each morning\n\n🟢 Google Ads, Meta, Microsoft on track\n───────────────\n*Aussie Buckets* · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001|Open client>\n\n🟡 *Microsoft* · 12.5% under pace\nSpent yesterday $27.19 · month $395.20 of $1,000 · forecast $876\n<https://ui.ads.microsoft.com/campaign/vnext/campaigns?aid=013572468|Open in Microsoft Ads>\n\n🟢 Google Ads, Meta on track",
   "kind": "message",
   "status": "live",
   "thread": 8,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 10,
   "group": "9:00 summary (weekdays)",
   "name": "AM thread: Sophie",
-  "trigger": "Posted under the summary, one reply per AM with only their clients: attention lines, morning repeats of open critical alerts, KPI alerts.",
+  "trigger": "Posted under the summary, one reply per AM with only their clients.",
   "where": "Reply under the summary",
   "who": "That AM",
-  "text": "@Sophie · your clients: 1 channel needs attention · $443.44 spent on Mon\n• *White & Co.* · Meta · Under −11.8% · spent $2,390 of $6,000, expected $2,709.68 by 14 Dec · $0 on Mon · PA-1008 · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000006?ch=meta|Open>\nOn track: Seeded Pinterest Co., Seeded Reddit Co.\n*Still open*, repeated each morning until resolved or marked known:\n• PA-1008 · Spend stopped · White & Co. Meta: No spend on 14 Dec; $3,610 budget left; spent $192.98 on 13 Dec. · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000006?tab=alerts&alert=PA-1008#alert-PA-1008|Open>",
+  "text": "👋 @Sophie · *your clients today*\n🟡 1 over or under · 🟢 3 on track\nSpent yesterday: *$443.44*\n───────────────\n*White & Co.* · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000006|Open client>\n\n🟡 *Meta* · 11.8% under pace\nSpent yesterday $0 · month $2,390 of $6,000 · forecast $5,040\nSpend stopped alert open since 14 Dec, repeats each morning · <https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=6047382910|Open in Meta>\n\n🟢 Google Ads on track\n───────────────\n🟢 Seeded Pinterest Co., Seeded Reddit Co. on track",
   "kind": "message",
   "status": "live",
   "thread": 8,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 11,
   "group": "9:00 summary (weekdays)",
   "name": "AM thread: Wendlley",
-  "trigger": "Posted under the summary, one reply per AM with only their clients: attention lines, morning repeats of open critical alerts, KPI alerts.",
+  "trigger": "Posted under the summary, one reply per AM with only their clients.",
   "where": "Reply under the summary",
   "who": "That AM",
-  "text": "@Wendlley · your clients: 3 channels need attention · $1,447.76 spent on Mon\n• *Bargain Car Rentals* · Meta · Critical · forecast 116% · spent $3,105.60 of $6,000, expected $2,709.68 by 14 Dec · $270.35 on Mon · PA-1003 · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002?ch=meta|Open>\n• *MUJI* · Meta · Critical +15.2% · spent $2,602.40 of $5,000, expected $2,258.06 by 14 Dec · $232.01 on Mon · PA-1006 · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000005?ch=meta|Open>\n• *Bargain Car Rentals* · Google Ads · Under −11.4% · spent $6,000 of $15,000, expected $6,774.19 by 14 Dec · $300 on Mon · PA-1002 · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002?ch=google_ads|Open>\nOn track: Leaselab\n*Still open*, repeated each morning until resolved or marked known:\n• PA-1006 · Critical overspend · MUJI Meta: Spent $2,602.40 vs expected $2,258.06 (+15.2%); forecast $5,762.14 of $5,000. · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000005?tab=alerts&alert=PA-1006#alert-PA-1006|Open>\n• PA-1003 · Critical overspend · Bargain Car Rentals Meta: Forecast $6,972.81 is 116% of the $6,000 budget; spent $3,105.60 vs expected $2,709.68 (+14.6%). · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002?tab=alerts&alert=PA-1003#alert-PA-1003|Open>\n*Performance (KPI alerts)*\n• KP-1013 · KPI alert · CPA · Leaselab Google Ads: CPA $100.00 over the last 7 days vs target $80.00: 25% worse, 2 days in a row (15 conversions). · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000004?tab=alerts&alert=KP-1013#alert-KP-1013|Open>",
+  "text": "👋 @Wendlley · *your clients today*\n🔴 2 critical · 🟡 1 over or under · 🟢 7 on track · 📉 1 KPI alert\nSpent yesterday: *$1,447.76*\n───────────────\n*Bargain Car Rentals* · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002|Open client>\n\n🔴 *Meta* · forecast 116% of budget\nSpent yesterday $270.35 · month $3,105.60 of $6,000 · forecast $6,973\nCritical overspend alert open since 14 Dec, repeats each morning · <https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=2048193657|Open in Meta>\n\n🟡 *Google Ads* · 11.4% under pace\nSpent yesterday $300 · month $6,000 of $15,000 · forecast $12,894\n<https://ads.google.com/aw/overview|Open in Google Ads (581-204-3367)>\n\n🟢 TikTok on track\n───────────────\n*MUJI* · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000005|Open client>\n\n🔴 *Meta* · 15.2% over pace\nSpent yesterday $232.01 · month $2,602.40 of $5,000 · forecast $5,762\nCritical overspend alert open since 14 Dec, repeats each morning · <https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=5038271946|Open in Meta>\n\n🟢 TikTok, Google Ads on track\n───────────────\n*Leaselab* · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000004|Open client>\n\n📉 *Google Ads KPI* · CPA $100.00 over the last 7 days vs target $80.00: 25% worse, 2 days in a row (15 conversions). · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000004?tab=alerts&alert=KP-1013#alert-KP-1013|Open>\n\n🟢 Google Ads, Meta, Microsoft, ChatGPT on track",
   "kind": "message",
   "status": "live",
   "thread": 8,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 12,
@@ -149,11 +165,12 @@
   "trigger": "9:00 Monday when Settings → Monday weekend recap is on.",
   "where": "#ppc-pacing",
   "who": "Nobody",
-  "text": "*Pacing summary · Mon 21 Dec* · figures to Sun 20 Dec\nWeekend recap: $5,148.34 spent on Sat 19 Dec and Sun 20 Dec.\n*5 clients need attention* · Critical 4 · Over 1 · Under 3 · On track 14 (channels) · 2 immediate alerts open\n• Aussie Buckets (Shrishti) · Over · G +11.8% · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001|Open>\n• Bargain Car Rentals (Wendlley) · Critical · M forecast 116% · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002|Open>\n• easyaml.com (Shrishti) · Critical · AI −47.5% · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000003|Open>\n• MUJI (Wendlley) · Critical · M forecast 115% · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000005|Open>\n• White & Co. (Sophie) · Under · M −12.3% · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000006|Open>\n*Unmapped accounts (3)*, spend not paced: Bargain Car Rentals NZ (Google Ads 581-990-4410), easyaml.com US (Google Ads 905-114-6620), Harbour Physio (Meta act_7712093345) · <http://localhost:3000/clients/accounts|Link or ignore>\nNeeds setup in HubSpot (not paced): Leaselab - Bing Ads & ChatGPT Ads\n<http://localhost:3000/|Open the pacing board> · Each AM's clients are in the thread. · <http://localhost:3000/report?from=slack|Report a problem>",
+  "text": "📊 *Pacing check · Mon 21 Dec* · weekend recap, figures to Sun 20 Dec\n<http://localhost:3000/|Open the pacing board> · <http://localhost:3000/report?from=slack|Report a problem>\n\nSpent over the weekend: *$5,148.34* (Sat $2,540.63 · Sun $2,607.71)\n🔴 4 critical · 🟡 4 over or under · 🟢 14 on track\n★ winners this week · in the AM threads\n───────────────\n*Google Ads*\n🟡 Over\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001?ch=google_ads|Aussie Buckets> — $4,329.26 / $6,000, +11.8% · Shrishti\n🟡 Under\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002?ch=google_ads|Bargain Car Rentals> — $8,690.15 / $15,000, −10.2% · Wendlley\n───────────────\n*Meta*\n🔴 Critical\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002?ch=meta|Bargain Car Rentals> — $4,442.14 / $6,000, forecast 116% · Wendlley\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000005?ch=meta|MUJI> — $3,687.51 / $5,000, forecast 115% · Wendlley\n🟡 Under\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000006?ch=meta|White & Co.> — $3,396.06 / $6,000, −12.3% · Sophie\n───────────────\n*Microsoft*\n🟡 Under\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001?ch=microsoft|Aussie Buckets> — $569.57 / $1,000, −11.7% · Shrishti\n───────────────\n*LinkedIn*\n🔴 Critical\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000003?ch=linkedin|easyaml.com> — $575.50 / $1,200, −25.7% · Shrishti\n───────────────\n*ChatGPT*\n🔴 Critical\n• <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000003?ch=chatgpt|easyaml.com> — $169.36 / $500, −47.5% · Shrishti\n───────────────\n⚠️ *Needs fixing*\n• 3 Windsor accounts aren't linked, so the spend isn't paced: Bargain Car Rentals NZ (Google Ads 581-990-4410), easyaml.com US (Google Ads 905-114-6620), Harbour Physio (Meta act_7712093345) · <http://localhost:3000/clients/accounts|Link or ignore>\n• Needs setting up in HubSpot (not paced): Leaselab - Bing Ads & ChatGPT Ads\n───────────────\n<http://localhost:3000/|Open the pacing board> · <http://localhost:3000/report?from=slack|Report a problem>\n👇 Each AM's own clients and winners are in the thread",
   "kind": "message",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 13,
@@ -162,76 +179,88 @@
   "trigger": "Under the Monday summary; ends with the winners scan.",
   "where": "Reply under the Monday summary",
   "who": "That AM",
-  "text": "@Wendlley · your clients: 3 channels need attention · $3,143.58 spent Sat–Sun\n• *Bargain Car Rentals* · Meta · Critical · forecast 116% · spent $4,442.14 of $6,000, expected $3,870.97 by 20 Dec · $447.11 Sat–Sun · PA-1003 · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002?ch=meta|Open>\n• *MUJI* · Meta · Critical · forecast 115% · spent $3,687.51 of $5,000, expected $3,225.81 by 20 Dec · $375.95 Sat–Sun · PA-1006 · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000005?ch=meta|Open>\n• *Bargain Car Rentals* · Google Ads · Under −10.2% · spent $8,690.15 of $15,000, expected $9,677.42 by 20 Dec · $915.11 Sat–Sun · PA-1002 · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002?ch=google_ads|Open>\nOn track: Leaselab\n*Still open*, repeated each morning until resolved or marked known:\n• PA-1006 · Critical overspend · MUJI Meta: Forecast $5,757.27 is 115% of the $5,000 budget; spent $3,687.51 vs expected $3,225.81 (+14.3%). · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000005?tab=alerts&alert=PA-1006#alert-PA-1006|Open>\n• PA-1003 · Critical overspend · Bargain Car Rentals Meta: Forecast $6,967.25 is 116% of the $6,000 budget; spent $4,442.14 vs expected $3,870.97 (+14.8%). · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002?tab=alerts&alert=PA-1003#alert-PA-1003|Open>\n★ Winners this week (21 Dec scan, 7 Dec to 20 Dec): 4 beating their peers by more than 30% on the main KPI\n• Bargain Car Rentals · Meta · Campaign \"Retargeting - Quote Abandon\": ROAS 2.86×, +80% vs 1.59×, Meta average (2 non-brand campaigns) · 42.3 conv\n• Leaselab · Google Ads · Campaign \"PMax - EV Leasing\": CPA $27.25, +48% vs $52.03, Google Ads average (2 non-brand campaigns) · 30.2 conv\n• Bargain Car Rentals · Google Ads · Campaign \"Search - Airport Locations\": CPA $85.45, +40% vs $142.40, Google Ads average (2 non-brand campaigns) · 24.6 conv\n• Bargain Car Rentals · Meta · Ad \"Carousel\": ROAS 3.16×, +40% vs 2.26×, 1 other ad in “Retargeting - Broad” · 12.9 conv",
+  "text": "👋 @Wendlley · *your clients this weekend*\n🔴 2 critical · 🟡 1 over or under · 🟢 7 on track · ★ winners\nSpent over the weekend: *$3,143.58*\n───────────────\n*Bargain Car Rentals* · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000002|Open client>\n\n🔴 *Meta* · forecast 116% of budget\nSpent Sat–Sun $447.11 · month $4,442.14 of $6,000 · forecast $6,967\nCritical overspend alert open since 14 Dec, repeats each morning · <https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=2048193657|Open in Meta>\n\n🟡 *Google Ads* · 10.2% under pace\nSpent Sat–Sun $915.11 · month $8,690.15 of $15,000 · forecast $13,389\n<https://ads.google.com/aw/overview|Open in Google Ads (581-204-3367)>\n\n🟢 TikTok on track\n───────────────\n*MUJI* · <http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000005|Open client>\n\n🔴 *Meta* · forecast 115% of budget\nSpent Sat–Sun $375.95 · month $3,687.51 of $5,000 · forecast $5,757\nCritical overspend alert open since 14 Dec, repeats each morning · <https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=5038271946|Open in Meta>\n\n🟢 TikTok, Google Ads on track\n───────────────\n🟢 Leaselab on track\n───────────────\n★ Winners this week (21 Dec scan, 7 Dec to 20 Dec): 4 beating their peers by more than 30% on the main KPI\n• Bargain Car Rentals · Meta · Campaign \"Retargeting - Quote Abandon\": ROAS 2.86×, +80% vs 1.59×, Meta average (2 non-brand campaigns) · 42.3 conv\n• Leaselab · Google Ads · Campaign \"PMax - EV Leasing\": CPA $27.25, +48% vs $52.03, Google Ads average (2 non-brand campaigns) · 30.2 conv\n• Bargain Car Rentals · Google Ads · Campaign \"Search - Airport Locations\": CPA $85.45, +40% vs $142.40, Google Ads average (2 non-brand campaigns) · 24.6 conv\n• Bargain Car Rentals · Meta · Ad \"Carousel\": ROAS 3.16×, +40% vs 2.26×, 1 other ad in “Retargeting - Broad” · 12.9 conv",
   "kind": "message",
   "status": "live",
   "thread": 12,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 14,
-  "group": "Budget changes from HubSpot (posted straight to #budget-alerts, not through the router)",
+  "group": "Budget changes from HubSpot",
   "name": "Big HubSpot change waiting (held)",
   "trigger": "Someone changes a budget in HubSpot by more than the client's size band allows.",
-  "where": "#budget-alerts, posted directly",
+  "where": "#ppc-pacing, through the alert router",
   "who": "The client's AM",
-  "text": ":large_orange_circle: *Big HubSpot change waiting* · BC-1012 · Aussie Buckets · Google Ads\n<@USHRISHTI> HubSpot changed Google Ads $6,000 → $10,500 (+75%). That's a big change for a medium client, so it's held. Pacing stays on $6,000 until someone confirms it or keeps $6,000 on Budget changes.\nhttp://localhost:3000/budget-changes",
-  "kind": "message",
+  "text": "🧪 🟠 *Big HubSpot budget change waiting · Aussie Buckets · Google Ads*\n<@USHRISHTI>\n\nHubSpot changed the budget *$6,000 → $10,500 (+75%)*, by joe@aperitif.agency.\nThat's a big change for a medium client, so it's held. Pacing stays on $6,000 until someone confirms it or keeps the old amount.\n\n💡 Next time, change budgets in PPC Pacing (Edit budget). It updates HubSpot for you and nothing waits.\n\n<http://localhost:3000/budget-changes|Confirm or keep in PPC Pacing> · BC-1012 · since 7:00am\n`/pacing Aussie Buckets` · enter to see client's pacing on every channel",
+  "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 15,
-  "group": "Budget changes from HubSpot (posted straight to #budget-alerts, not through the router)",
+  "group": "Budget changes from HubSpot",
   "name": "HubSpot change clashes with a scheduled change",
   "trigger": "A HubSpot change hits a channel that has a change scheduled in the app.",
-  "where": "#budget-alerts, posted directly",
+  "where": "#ppc-pacing, through the alert router",
   "who": "The client's AM",
-  "text": ":large_orange_circle: *HubSpot change conflicts with a scheduled change* · BC-1012 · White & Co. · Meta\n<@USOPHIEXX> HubSpot changed Meta $6,000 → $6,300 (+5%). It clashes with Sophie's change scheduled for Sun 20 Dec ($4,000), so it's held whatever its size: pick which one stands. Pacing stays on $6,000 until someone confirms it or keeps $6,000 on Budget changes.\nhttp://localhost:3000/budget-changes",
-  "kind": "message",
+  "text": "🧪 🟠 *HubSpot change clashes with a scheduled change · White &amp; Co. · Meta*\n<@USOPHIEXX>\n\nHubSpot changed the budget *$6,000 → $6,300 (+5%)*, by joe@aperitif.agency.\nIt clashes with Sophie's change scheduled for Sun 20 Dec ($4,000), so it's held whatever its size: pick which one stands. Pacing stays on $6,000 until someone confirms it or keeps the old amount.\n\n💡 Next time, change budgets in PPC Pacing (Edit budget). It updates HubSpot for you and nothing waits.\n\n<http://localhost:3000/budget-changes|Confirm or keep in PPC Pacing> · BC-1012 · since 7:00am\n`/pacing White & Co.` · enter to see client's pacing on every channel",
+  "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 16,
-  "group": "Budget changes from HubSpot (posted straight to #budget-alerts, not through the router)",
+  "group": "Budget changes from HubSpot",
   "name": "Small HubSpot change applied (FYI)",
-  "trigger": "A small HubSpot budget change is applied straight away.",
-  "where": "#budget-alerts, posted directly",
+  "trigger": "A small HubSpot budget change is applied straight away. Settings → Slack → Post small HubSpot changes can switch these off.",
+  "where": "#ppc-pacing",
   "who": "The client's AM",
-  "text": ":information_source: *HubSpot budget change applied* · Aussie Buckets\n<@USHRISHTI> Monthly budget $10,000 → $12,000 (+20%) in HubSpot. A small change, so it's applied: Meta $3,000 → $3,600 (+20%), Microsoft $1,000 → $1,200 (+20%), Google Ads $6,000 → $7,200 (+20%). Pacing uses it from today.\nhttp://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001",
+  "text": "🧪 🟢 *HubSpot budget change applied* · Aussie Buckets\n<@USHRISHTI>\n\nMonthly budget $10,000 → $12,000 (+20%) in HubSpot. A small change, so it's applied and pacing uses it from today.\nSplit across the channels: Meta $3,600 · Microsoft $1,200 · Google Ads $7,200.\n\n<http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001|Open in PPC Pacing>",
   "kind": "message",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 17,
-  "group": "Budget changes from HubSpot (posted straight to #budget-alerts, not through the router)",
+  "group": "Budget changes from HubSpot",
   "name": "Held change reminder",
-  "trigger": "A held change still waiting after a day.",
-  "where": "#budget-alerts, posted directly",
-  "who": "AM and escalation contacts",
-  "text": ":bell: *1st reminder: HubSpot change still waiting* (4 days) · BC-1012 · Aussie Buckets · Google Ads\n<@USOPHIEXX> <@UWENDLLEY> <@USHRISHTI> HubSpot changed Google Ads $6,000 → $10,500 (+75%) (by joe@aperitif.agency) and nobody has confirmed it or kept the old value. Pacing is still on $6,000.\nhttp://localhost:3000/budget-changes",
-  "kind": "message",
+  "trigger": "A held change still waiting, every 3 days after the escalation.",
+  "where": "#ppc-pacing, through the alert router",
+  "who": "The client's AM",
+  "text": "🧪 🔔 *Still waiting 4 days: HubSpot budget change · Aussie Buckets · Google Ads*\n<@USHRISHTI>\n\nHubSpot changed the budget *$6,000 → $10,500 (+75%)*, by joe@aperitif.agency, and nobody has confirmed it or kept the old amount.\nPacing is still on $6,000.\n\n<http://localhost:3000/budget-changes|Confirm or keep in PPC Pacing> · BC-1012-R1 · since 7:00am\n`/pacing Aussie Buckets` · enter to see client's pacing on every channel",
+  "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 18,
-  "group": "Budget changes from HubSpot (posted straight to #budget-alerts, not through the router)",
+  "group": "Budget changes from HubSpot",
   "name": "Held change escalated at 24 h",
   "trigger": "Still waiting at 24 hours.",
-  "where": "#budget-alerts, posted directly",
-  "who": "Escalation contacts and the AM",
-  "text": ":rotating_light: *Escalated: HubSpot change waiting 24 h* · BC-1012 · Aussie Buckets · Google Ads\n<@USOPHIEXX> <@UWENDLLEY> <@USHRISHTI> HubSpot changed Google Ads $6,000 → $10,500 (+75%) (by joe@aperitif.agency) and nobody has confirmed it or kept the old value. Pacing is still on $6,000.\nhttp://localhost:3000/budget-changes",
-  "kind": "message",
+  "where": "#ppc-pacing, through the alert router; the escalation contacts get a private message",
+  "who": "The AM in the channel; escalation contacts privately",
+  "text": "🧪 🚨 *Escalated: HubSpot change waiting 24 h · Aussie Buckets · Google Ads*\n<@USHRISHTI>\n\nHubSpot changed the budget *$6,000 → $10,500 (+75%)*, by joe@aperitif.agency, and nobody has confirmed it or kept the old amount.\nPacing is still on $6,000.\n\n<http://localhost:3000/budget-changes|Confirm or keep in PPC Pacing> · BC-1012-ESC · since 7:00am\n`/pacing Aussie Buckets` · enter to see client's pacing on every channel",
+  "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": {
+   "users": [
+    "USOPHIEXX",
+    "UWENDLLEY"
+   ],
+   "text": "🚨 *Escalated to you:* a HubSpot budget change for Aussie Buckets · Google Ads ($6,000 → $10,500 (+75%)) has waited 24 h with nobody confirming it.\n<http://localhost:3000/budget-changes|Confirm or keep in PPC Pacing>"
+  }
  },
  {
   "n": 19,
@@ -240,11 +269,12 @@
   "trigger": "Someone sends the one-line Report a problem form (in the app, or from the summary's link).",
   "where": "#ppc-pacing, through the alert router",
   "who": "Nobody",
-  "text": "PPC Pacing (test): Problem reported by Shrishti on Aussie Buckets (/clients/5eed0000-0000-4000-8000-000000000001): “numbers look off” · 15 Dec, 7:00am · version local · 1 recent error: GET /api/kpis answered 500\nSince 7:00am · 1 time · Medium\nREQ-0001 · https://app.test/clients/5eed0000-0000-4000-8000-000000000001\n```/diagnose REQ-0001```",
+  "text": "🧪 🟡 *Problem reported · REQ-0001*\n\nShrishti on *Aussie Buckets*: \"numbers look off\"\n15 Dec, 7:00am · 1 recent error: GET /api/kpis answered 500\n\n<https://app.test/clients/5eed0000-0000-4000-8000-000000000001|Open the page they were on> · <http://localhost:3000/system-health|Open in System health> · REQ-0001 · since 7:00am\n`/diagnose REQ-0001` · paste into Claude Code to look into it",
   "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": null
  },
  {
   "n": 20,
@@ -253,11 +283,12 @@
   "trigger": "An Admin types CUT OFF on System health. Shown from a test run in memory only: never run for real.",
   "where": "#ppc-pacing, through the alert router",
   "who": "Nobody",
-  "text": "PPC Pacing (test): Emergency cut-off: PPC Pacing is paused by Austin. Everyone is signed out; only joe@aperitif.agency can switch it back on.\nSince 7:00am · 1 time · Critical\nCUT-1215-0700 · http://localhost:3000/paused\n```/incident CUT-1215-0700```",
+  "text": "🚨 *Emergency cut-off: PPC Pacing is paused*\n\nCut off by Austin at 7:00am.\nEveryone is signed out, and only Joe can switch it back on.\n\n<http://localhost:3000/system-health|Open System health> · CUT-1215-0700 · since 7:00am\n`/incident CUT-1215-0700` · paste into Claude Code to start the incident steps",
   "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": "Rendered from an in-memory test run. Never triggered for this review."
+  "note": "Rendered from an in-memory test run. Never triggered for this review.",
+  "dm": null
  },
  {
   "n": 21,
@@ -266,11 +297,12 @@
   "trigger": "An approver switches the app back on.",
   "where": "#ppc-pacing, through the alert router",
   "who": "Nobody",
-  "text": "PPC Pacing (test): PPC Pacing is switched back on by Joe after the emergency cut-off. Everyone signs in again.\nSince 7:00am · 1 time · Critical\nON-1215-0700 · http://localhost:3000/paused\n```/incident ON-1215-0700```",
+  "text": "🟢 *PPC Pacing is back on*\n\nSwitched on by Joe at 7:00am after the cut-off. Everyone needs to sign in again.\n\n<http://localhost:3000/|Open PPC Pacing> · ON-1215-0700 · since 7:00am\n`/incident ON-1215-0700` · paste into Claude Code to write up what happened",
   "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": "Rendered from an in-memory test run."
+  "note": "Rendered from an in-memory test run.",
+  "dm": null
  },
  {
   "n": 22,
@@ -279,10 +311,11 @@
   "trigger": "An Admin presses Send a test alert on System health.",
   "where": "#ppc-pacing-test, through the alert router",
   "who": "Nobody",
-  "text": "PPC Pacing (test): Test alert. Critical overspend: Aussie Buckets Google Ads is 18.1% over pace ($3,200 spent, $2,709.68 expected to 14 Dec)\nSince 7:00am · 1 time · Critical\nPA-TEST · http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001\n```/pacing Aussie Buckets```",
+  "text": "🧪 🔴 *Test alert · Critical overspend · Aussie Buckets · Google Ads*\n\n_This is what a critical overspend looks like._\n*18.1% over pace*\nSpent yesterday: *$412.50*\nSpent this month: *$3,200* · expected $2,709.68 by now\nMonth-end forecast: *$6,960.28* of the $6,000 budget (116%)\n\n<http://localhost:3000/clients/5eed0000-0000-4000-8000-000000000001|Open in PPC Pacing> · <https://ads.google.com/aw/overview|Open in Google Ads> · PA-TEST · since 7:00am\n`/pacing Aussie Buckets` · enter to see client's pacing on every channel",
   "kind": "alert",
   "status": "live",
   "thread": null,
-  "note": null
+  "note": null,
+  "dm": null
  }
 ]

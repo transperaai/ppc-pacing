@@ -34,6 +34,8 @@ import { chipsOf } from "@/lib/kpi-view";
 import { changeWords, formatKpi, KPIS, OVERALL, overallMain } from "@/lib/kpis";
 import { KpisTab } from "./kpis-tab";
 import { worstTone } from "@/lib/alert-level";
+import { hubspotLink } from "@/lib/slack-messages";
+import { env } from "@/lib/env";
 
 /** The Main KPI tile: the client's overall main KPI (or its type's), its value, target and change. */
 function mainKpiTile(ck: ClientKpis) {
@@ -179,6 +181,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   // Ticket #15: the client total against its active channels (F-08), and what last night's reconcile found (F-09).
   const mismatch = v.active ? budgetMismatch(client, deals) : null;
   const drift = openAlerts.filter((a) => a.type === RECONCILE_DRIFT);
+  const hubspot = hubspotLink(env.hubspotPortalId(), { companyId: client.hubspotCompanyId ?? null });
   const attention = failedWrites.length > 0 || mismatch !== null || drift.length > 0 || heldViews.length > 0;
   const editProps: Omit<EditBudgetProps, "place"> | null =
     ew && ew.ctx.deals.length
@@ -404,7 +407,19 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             <Card title="From HubSpot">
               <DetailList
                 items={[
-                  { label: "Company", value: `#${client.hubspotCompanyId ?? "—"}` },
+                  {
+                    label: "Company",
+                    value: hubspot ? (
+                      <>
+                        #{client.hubspotCompanyId} ·{" "}
+                        <a href={hubspot.url} target="_blank" rel="noreferrer">
+                          {hubspot.text}
+                        </a>
+                      </>
+                    ) : (
+                      `#${client.hubspotCompanyId ?? "—"}`
+                    ),
+                  },
                   { label: "Status (from deal stages)", value: PPC_STATUS_LABELS[client.ppcStatus ?? "active"] },
                   { label: "Account manager", value: client.accountManager ?? "None" },
                   { label: "Client Total Budget", value: `${money(client.totalBudget)} a month` },

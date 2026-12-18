@@ -15,6 +15,7 @@ for s in S:
     out += [f"### {s['n']}. {s['name']}", "", f"- **When:** {s['trigger']}", f"- **Where:** {s['where']}" + (f" (under sample {s['thread']})" if s["thread"] else ""), f"- **Tags:** {s['who']}"]
     if s.get("note"): out.append(f"- **Note:** {s['note']}")
     out += ["", "```", s["text"], "```", ""]
+    if s.get("dm"): out += ["Private message to the escalation contacts:", "", "```", s["dm"]["text"], "```", ""]
 out += ["## Not sent yet", ""]
 for i, (name, status, what) in enumerate(later, start=len(S) + 1):
     out += [f"### {i}. {name}", "", f"- **Status:** {status}", f"- **What it will say:** {what}", ""]

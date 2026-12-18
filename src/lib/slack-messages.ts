@@ -123,7 +123,7 @@ export function spendStopped(w: AlertWhere, f: ChannelFacts & { spentDayBefore: 
 export function noData(w: AlertWhere, o: { lastGoodDate: string | null; reason: string }): SlackAlert {
   const label = CHANNEL_LABELS[w.channel];
   const body = o.lastGoodDate
-    ? [`Windsor's newest ${label} figures are from *${shortDate(o.lastGoodDate)}*. ${esc(o.reason)}`, "The app shows the last good figures, marked out of date, and won't judge pacing until the data is back."]
+    ? [esc(o.reason), "The app shows the last good figures, marked out of date, and won't judge pacing until the data is back."]
     : [`There are no ${label} figures from Windsor yet. ${esc(o.reason)}`, "Nothing is paced on this channel until the data arrives."];
   return { title: title("No data", w), layout: layout(ICONS.high, body, w) };
 }
@@ -275,7 +275,7 @@ export function cutOffMessage(o: { by: string; when: string; approvers: string; 
 export function backOnMessage(o: { by: string; when: string; appLink: string }): SlackAlert {
   return {
     title: "PPC Pacing is back on",
-    layout: { icon: ICONS.good, body: `Switched on by ${esc(o.by)} at ${o.when} after the cut-off. Everyone needs to sign in again.`, links: [{ text: "Open PPC Pacing", url: o.appLink }] },
+    layout: { icon: ICONS.good, body: `Switched on by ${esc(o.by)} at ${o.when} after the cut-off. Everyone needs to sign in again.`, links: [{ text: "Open PPC Pacing", url: o.appLink }], commandHint: "paste into Claude Code to write up what happened" },
   };
 }
 

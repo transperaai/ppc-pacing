@@ -23,6 +23,8 @@ export type SlackSample = {
   /** The sample number this one is posted under, as a reply in its Slack thread. */
   thread: number | null;
   note: string | null;
+  /** The private message the escalation contacts get with it (shown as a reply under the sample, as the router does in test). */
+  dm?: { users: string[]; text: string } | null;
 };
 
 export const SLACK_SAMPLES = SAMPLES as SlackSample[];
@@ -36,6 +38,9 @@ export function sampleText(text: string, appUrl: string): string {
     .replace(/https?:\/\/(localhost:3000|app\.test)/g, appUrl.replace(/\/$/, ""))
     .replace(/<@([UW][A-Z0-9]+)>/g, (m, id: string) => (SEED_SLACK_IDS[id] ? `@${SEED_SLACK_IDS[id]}` : m));
 }
+
+/** A private message as the router shows it in test mode: in the test channel, saying who would get it. */
+export const dmText = (dm: { users: string[]; text: string }) => `🧪 _Private message to ${dm.users.map((u) => `<@${u}>`).join(", ")}:_\n${dm.text}`;
 
 export const sampleLabel = (s: SlackSample) => `*${s.n} · ${s.name}*  _(${s.where}; tags ${s.who.toLowerCase()})_`;
 
@@ -74,6 +79,7 @@ export const postSlackSamples = guarded("jobs.runTest", async (req, { user, deps
         await send(sampleLabel(s), undefined, `Slack message review: label ${s.n}`);
         const at = await send(sampleText(s.text, app), undefined, `Slack message review: sample ${s.n}`);
         if (at) ts.set(s.n, at);
+        if (s.dm) await send(sampleText(dmText(s.dm), app), at, `Slack message review: private message ${s.n}`);
       }
       posted.push(s.n);
     } catch (e) {
