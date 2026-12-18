@@ -93,7 +93,14 @@ export const ROUTER_BUILD_HEADER = "ppc-pacing";
 /** The beta header the Claude scheduled task's /fire endpoint ships under (code.claude.com/docs/en/routines). */
 export const CLAUDE_FIRE_BETA = "experimental-cc-routine-2026-04-01";
 
+/** A slash command's response_url (ticket #20): Slack's own one-off address, which needs no token. */
+export const isSlackResponseUrl = (url: string) => {
+  const u = new URL(url);
+  return u.protocol === "https:" && u.hostname === "hooks.slack.com" && u.pathname.startsWith("/commands/");
+};
+
 async function withCredentials(req: OutboundRequest, creds: LiveCredentials, body: string): Promise<{ url: string; headers: Record<string, string> }> {
+  if (req.service === "slack" && isSlackResponseUrl(req.url)) return { url: req.url, headers: { "content-type": "application/json" } };
   const key = creds[req.service];
   if (!key) throw new Error(`${SERVICE_LABELS[req.service]} is not connected yet (no credentials set).`);
   const headers: Record<string, string> = { "content-type": "application/json" };
