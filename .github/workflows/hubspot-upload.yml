@@ -1,0 +1,47 @@
+# Uploads the HubSpot app (hubspot/) into Aperitif's HubSpot (portal 20228153), so nobody
+# uploads from their own computer. Runs when hubspot/ changes on main, or by hand
+# (Actions → HubSpot app upload → Run workflow). HubSpot's own action:
+# https://developers.hubspot.com/docs/developer-tooling/third-party-tools/set-up-github-actions
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   HUBSPOT_ACCOUNT_ID            20228153
+#   HUBSPOT_PERSONAL_ACCESS_KEY   a personal access key for that portal, made by a user with
+#                                 Developer tools access (app.hubspot.com/l/personal-access-key)
+# Without them the job says so and stops, without failing.
+#
+# An upload doesn't install anything: the first install, and a reinstall after a scope change,
+# is still a click in HubSpot (Distribution → Install now).
+name: HubSpot app upload
+
+on:
+  push:
+    branches: [main]
+    paths: ["hubspot/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hubspot-upload
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Upload hubspot/ to Aperitif's HubSpot
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.HUBSPOT_PERSONAL_ACCESS_KEY != '' && secrets.HUBSPOT_ACCOUNT_ID != '' }}
+    steps:
+      - name: Secrets missing
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice::HUBSPOT_ACCOUNT_ID and HUBSPOT_PERSONAL_ACCESS_KEY aren't set, so nothing was uploaded."
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+      - name: Upload the project
+        if: env.HAS_KEY == 'true'
+        uses: HubSpot/hubspot-project-actions/project-upload@v1.1.0
+        with:
+          project_dir: ./hubspot
+          account_id: ${{ secrets.HUBSPOT_ACCOUNT_ID }}
+          personal_access_key: ${{ secrets.HUBSPOT_PERSONAL_ACCESS_KEY }}
