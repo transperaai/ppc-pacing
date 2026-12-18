@@ -156,6 +156,17 @@ describe("Scenario 3 · the AI can't run up a bill (AC-13)", () => {
     expect((await routerAlerts(deps)).filter((a) => a.title.startsWith("AI daily cap reached"))).toHaveLength(1);
   });
 
+  it("a cap lowered below today's spend: the warning still goes first, then the stop, and no AI call", async () => {
+    const { deps, user } = await world();
+    await handlePacingAsk(deps, { question: "which clients are overspending?", user });
+    await setSetting(deps, AI_KEYS.dailyCap, 0.01);
+    const calls = await aiCalls(deps);
+    const res = await handlePacingAsk(deps, { question: "which clients are underspending?", user });
+    expect(res.text).toContain(LIMIT_MESSAGE);
+    expect(await aiCalls(deps)).toBe(calls);
+    expect((await routerAlerts(deps)).filter((a) => a.ref.startsWith("SPD-")).map((a) => a.title.split(":")[0]).reverse()).toEqual(["AI spend at 120% of today's cap", "AI daily cap reached"]);
+  });
+
   it("switched off in Settings: no AI call", async () => {
     const { deps, user } = await world();
     await setSetting(deps, AI_KEYS.askOn, false);

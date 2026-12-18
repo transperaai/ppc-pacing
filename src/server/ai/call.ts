@@ -92,6 +92,8 @@ export async function callAi(deps: Deps, q: { runId: number | null; messages: Ch
   const before = await capState(deps, settings.dailyCap);
   // Never past the cap: the next call is expected to cost what calls have cost today (or this run's last call, if more).
   const expected = Math.max(before.perCall, q.expectedCost ?? 0);
+  // Past 80% already (the cap was lowered, or a call took it there): the warning goes first, once a day.
+  if (before.share >= WARN_AT) await notice(deps, before, "warning", q.actorId);
   if (before.spent >= before.cap || before.spent + expected > before.cap + 1e-9) {
     await notice(deps, before, "stop", q.actorId);
     return { ok: false, reason: "capped", state: before };
