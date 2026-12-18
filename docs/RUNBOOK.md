@@ -17,7 +17,7 @@ Kept beside the code and updated by every change that makes a section wrong. A p
 - Dependency updates: pnpm refuses releases under 30 days old (`pnpm-workspace.yaml`). A security fix under 30 days old is taken in the monthly round once it is 7 days old, by adding it to `minimumReleaseAgeExclude` for that release only.
 
 ## 2. Scheduled jobs
-See `maintenance/registers/jobs.md`. To pause a job: <steps>. To run one in test mode: <steps>. Every run, with its result and record count, is listed on System health. To see a failed empty load without touching real data: System health → "Run test load (empty response)".
+See `maintenance/registers/jobs.md`. To pause a job: Vercel jobs (the morning load, HubSpot check, reconcile, daily checks): Vercel → ppc-pacing → Settings → Cron Jobs → disable that job; GitHub jobs (weekly checks, backups, smoke test, watch): GitHub → Actions → the workflow → ⋯ → Disable workflow. To stop everything at once, use the cut-off (section 5). To run one in test mode: switch test mode on (System health → Test mode), then use the buttons on System health (morning load with a chosen Windsor response, the 9:00 summary, a test alert, Clean day / Missed 6:00 load for the daily checks, Test HubSpot for the 15-minute check and the reconcile). Every run, with its result and record count, is listed on System health. To see a failed empty load without touching real data: System health → "Run test load (empty response)".
 
 - HubSpot 15-minute check (ticket #4): Vercel calls `/api/cron/hubspot-check` every 15 minutes (`vercel.json`, production only) with the `CRON_SECRET` bearer token. It reads every Performance Pipeline deal and its company and brings the app in line, logging each difference on Change log as "From HubSpot (15-minute check)". Until HubSpot is connected it does nothing. On a preview, or to run it now, an Admin clicks "Run the 15-minute check now" on System health → Test HubSpot. In test mode it reads the fake HubSpot portal.
 
@@ -33,7 +33,7 @@ Set up once (and again at handover, in Aperitif's account):
 3. Run the smoke test. A message from the task arrives in the alerts channel.
 
 ## 3. Connections
-See `maintenance/registers/sources.md` and `maintenance/registers/dependencies.md`. To reconnect a source: <steps>.
+See `maintenance/registers/sources.md` and `maintenance/registers/dependencies.md`. To reconnect a source: Windsor.ai: make a new API key in Windsor (Settings → API key), put it in Vercel as `WINDSOR_API_KEY` and redeploy, then System health → Windsor daily load → run it now. HubSpot: see "Connect HubSpot" below (a new token goes in `HUBSPOT_ACCESS_TOKEN`). Slack: reinstall the Aperitif app, then the bot token goes in Cloudflare (`SLACK_BOT_TOKEN`, shared services) and the signing secret in Vercel (`SLACK_SIGNING_SECRET`). Sentry: a new token in Cloudflare (`SENTRY_AUTH_TOKEN`) and Vercel. Each source's light on System health → Checks turns green after its next run.
 
 ### Connect HubSpot (ticket #4)
 The HubSpot app (`hubspot/` in this repo) is a private app with a static token. It is **owned by the HubSpot account it is uploaded to**, and that account installs it with one click. So the app lives in Aperitif's own HubSpot from day one, and there is nothing to transfer at handover. Before then it runs in our free test account (PPC Pacing Test Account, 444017610), which copies Aperitif's structure (`docs/reference/hubspot-mapping.md`).

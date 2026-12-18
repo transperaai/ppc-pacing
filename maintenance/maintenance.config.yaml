@@ -37,7 +37,7 @@ services:
   openrouter_key_name: "ppc-pacing"
   hosting_project: "ppc-pacing"
   database_project: "ppc-pacing"
-  notion_sop_space: ""
+  notion_sop_space: "https://www.notion.so/43ae204ff76981089a88e1ea7365956e"  # "PPC Pacing SOPs": Transpera's Notion for the pilot, moves to Aperitif's at handover (Austin, 18 Dec 2026)
 
 limits:
   daily_diagnosis_limit_suite: 5   # shared across all builds on the client's Claude plan
