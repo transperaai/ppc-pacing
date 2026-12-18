@@ -1,0 +1,9 @@
+.card { width: min(480px, 100%); }
+.code { font: var(--text-small); font-family: var(--font-mono); padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--ink); }
+.steps { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-md); background: var(--surface-sunken); }
+.stepsTitle { font: var(--text-heading); color: var(--ink); }
+.list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding-left: var(--space-5); font: var(--text-body); color: var(--ink); }
+.found { font: var(--text-body); color: var(--ink); }
+.form { display: flex; flex-direction: column; gap: var(--space-3); }
+.actions { display: flex; flex-direction: column; gap: var(--space-2); }
+.actions button { height: 44px; }

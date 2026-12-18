@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { needsSlackPrompt, SLACK_PROMPT_PATH, SLACK_PROMPT_SKIP_COOKIE } from "@/lib/slack-link";
 import { menuFor } from "@/lib/auth/menu";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { designKitAvailable } from "@/lib/design-kit";
@@ -28,6 +30,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     can(user.role, "board.view") ? deps.alerts.list({ status: "open" }) : Promise.resolve([]),
   ]);
   // The count beside Alerts log: my open alerts, the ones waiting on me (Austin's to-do list, 17 Dec).
+  // Onboarding prompt (18 Dec): no Slack member ID yet, and not skipped this week, so ask first.
+  if (needsSlackPrompt(user, jar.get(SLACK_PROMPT_SKIP_COOKIE)?.value)) redirect(SLACK_PROMPT_PATH);
   const mine = open.filter((a) => isMineAlert(a, user)).length;
   const theme = parseTheme(jar.get(THEME_COOKIE)?.value);
   const collapsed = isSidebarCollapsed(jar.get(SIDEBAR_COOKIE)?.value);
