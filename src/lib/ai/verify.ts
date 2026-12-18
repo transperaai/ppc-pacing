@@ -9,7 +9,7 @@
 //   decimal, or to the whole percent. The sign is read from the words ("over", "under").
 // - Other numbers above 10: equal to a number in the data (rounded the same way as money).
 //   Whole numbers up to 10 are counts ("3 clients", "2 channels") and pass.
-// - Dates and times ("14 Dec", "2026-12-14", "9:00") are not figures.
+// - Dates and times ("14 Dec", "December 2026", "2026-12-14", "9:00") are not figures.
 
 export type FigureKind = "money" | "percent" | "number";
 export type Figure = { raw: string; kind: FigureKind; value: number; /** "k" amounts are rounded to the $100. */ thousands: boolean };
@@ -17,6 +17,7 @@ export type Figure = { raw: string; kind: FigureKind; value: number; /** "k" amo
 const MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december";
 const DATE_PATTERNS = [
   /\b\d{4}-\d{2}-\d{2}\b/g, // 2026-12-14
+  new RegExp(`\\b(?:${MONTHS})\\.?,?\\s+(?:19|20)\\d{2}\\b`, "gi"), // December 2026, Dec 2026
   new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\b\\.?(?:\\s+\\d{4})?`, "gi"), // 14 Dec (2026)
   new RegExp(`\\b(?:${MONTHS})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\b(?:,?\\s+\\d{4})?`, "gi"), // Dec 14
   /\b\d{1,2}:\d{2}\s*(?:am|pm)?\b/gi, // 9:00 am

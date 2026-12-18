@@ -124,6 +124,7 @@ describe("Scenario 2 · a figure it can't verify isn't sent", () => {
     expect(verifyAnswer("It's 25% over.", data).ok).toBe(false);
     expect(verifyAnswer("About 1,234 clicks.", data).ok).toBe(false);
     expect(extractFigures("Figures to 2026-12-14 at 9:00 am, PA-12").length).toBe(0);
+    expect(extractFigures("Overspending in December 2026, as of Dec 14, 2026 (Dec 2026)").length).toBe(0);
   });
 });
 
@@ -192,6 +193,43 @@ describe("Scenario 3 · the AI can't run up a bill (AC-13)", () => {
     expect(run.outcome).toBe("stopped");
     expect(run.steps).toBeLessThanOrEqual(MAX_STEPS);
     expect(run.problems[0]).toContain("the same query three times");
+  });
+
+  it("questions asked at the same moment can't pass the cap together", async () => {
+    const { deps, user } = await world();
+    await setSetting(deps, AI_KEYS.dailyCap, 0.02);
+    const all = await Promise.all(["a", "b", "c", "d"].map((x) => handlePacingAsk(deps, { question: `which clients are overspending? ${x}`, user })));
+    expect(all.some((r) => r.text.includes(LIMIT_MESSAGE))).toBe(true);
+    const day = (await deps.ai.runs())[0].startedAt.slice(0, 10);
+    expect((await deps.ai.spentOn(day)).spent).toBeLessThanOrEqual(0.02 + 1e-9);
+  });
+
+  it("an answer without its cost is costed from its tokens, so the cap still counts it", async () => {
+    const { deps } = await world();
+    deps.outbound = createOutbound({ testMode: async () => true, fetch, fakes: () => ({ status: 200, body: { choices: [{ message: { content: "Hi" } }], usage: { prompt_tokens: 1000, completion_tokens: 100 } } }), log: deps.outboundLog, credentials: () => ({}) });
+    const res = await callAi(deps, { runId: null, messages: [{ role: "user", content: "hi" }], actorId: null });
+    expect(res).toMatchObject({ ok: true });
+    expect(res.ok && res.cost).toBeCloseTo(1000 * 0.1e-6 + 100 * 0.5e-6, 9);
+  });
+
+  it("a question past its time limit stops, and no retry waits beyond it", async () => {
+    const { deps, user } = await world();
+    const waits: number[] = [];
+    deps.sleep = async (ms) => void waits.push(ms);
+    deps.outbound = createOutbound({
+      testMode: async () => true,
+      fetch,
+      fakes: () => {
+        deps.records.clock.now = new Date(deps.records.clock.now.getTime() + 50_000); // a hung call
+        return { status: 503, body: {} };
+      },
+      log: deps.outboundLog,
+      credentials: () => ({}),
+    });
+    const res = await handlePacingAsk(deps, { question: "which clients are overspending?", user });
+    expect(res.text).toContain(STOPPED_MESSAGE);
+    expect(waits).toEqual([]);
+    expect((await deps.ai.runs())[0]).toMatchObject({ outcome: "stopped" });
   });
 
   it("a busy OpenRouter is retried with growing waits, then gives up plainly", async () => {

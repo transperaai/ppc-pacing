@@ -693,6 +693,10 @@ export interface AiStore {
   /** Delete runs (and their calls' link) started before this time. Returns how many went. */
   purgeBefore(at: string): Promise<number>;
   logCall(c: AiCallLog): Promise<void>;
+  /** Hold a call's expected cost against the day before it's made, so questions asked at once can't pass the cap together. Returns its id. */
+  reserve(c: Omit<AiCallLog, "status" | "promptTokens" | "completionTokens">): Promise<number>;
+  /** Replace a hold with what the call cost (status null: it never answered). */
+  settle(id: number, c: Pick<AiCallLog, "cost" | "promptTokens" | "completionTokens" | "status">): Promise<void>;
   /** The current world's AI spend on a Melbourne day (US$), and how many calls it was. */
   spentOn(day: string): Promise<{ spent: number; calls: number }>;
   /** Claim the day's notice (80% warning or 100% stop). False when it was already sent. */

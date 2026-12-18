@@ -85,6 +85,14 @@ export function aiStore(db: SupabaseClient, testMode: () => Promise<boolean>): A
           is_test: await testMode(),
         }),
       ),
+    reserve: async (c) => {
+      const row = check(
+        await db.from("ai_calls").insert({ run_id: c.runId, day: c.day, model: c.model, cost: c.cost, status: null, is_test: await testMode() }).select("id").single<{ id: number }>(),
+      );
+      return row!.id;
+    },
+    settle: async (id, c) =>
+      void check(await db.from("ai_calls").update({ cost: c.cost, prompt_tokens: c.promptTokens, completion_tokens: c.completionTokens, status: c.status, at: new Date().toISOString() }).eq("id", id)),
     spentOn: async (day) => {
       const rows = (check(await db.from("ai_calls").select("cost").eq("is_test", await testMode()).eq("day", day)) ?? []) as { cost: number | string }[];
       return { spent: rows.reduce((t, r) => t + Number(r.cost), 0), calls: rows.length };

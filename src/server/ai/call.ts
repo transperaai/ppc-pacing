@@ -24,6 +24,8 @@ export const RETRY_WAITS_MS = [1000, 3000];
 export const WARN_AT = 0.8;
 /** The most a single answer may write. Keeps every call small. */
 export const MAX_TOKENS = 700;
+/** The longest one AI call may take. */
+export const CALL_TIMEOUT_MS = 25_000;
 
 export type ChatMessage =
   | { role: "system" | "user"; content: string }
@@ -87,54 +89,111 @@ type OpenRouterBody = {
 };
 
 /** One AI call, through the door. */
-export async function callAi(deps: Deps, q: { runId: number | null; messages: ChatMessage[]; tools?: ToolSpec[]; actorId: string | null; settings?: AiSettings; /** This run's last call's cost. */ expectedCost?: number }): Promise<AiCallResult> {
+/** US$ per token (prompt, completion) for the models offered, from OpenRouter's price list. Only used when an answer doesn't carry its cost, and to cost a call before it's made. */
+export const MODEL_PRICES: Record<string, { prompt: number; completion: number }> = {
+  "anthropic/claude-haiku-5.5": { prompt: 0.1e-6, completion: 0.5e-6 },
+  "anthropic/claude-sonnet-5.5": { prompt: 2e-6, completion: 10e-6 },
+};
+/** Unknown model: price it as the dearest one offered, so a missing price can only make the cap stricter. */
+const priceOf = (model: string) => MODEL_PRICES[model] ?? { prompt: 2e-6, completion: 10e-6 };
+
+/** The most a call can cost: its prompt (about 4 characters a token) and a full-length answer. */
+export function worstCallCost(model: string, messages: unknown, tools?: unknown): number {
+  const p = priceOf(model);
+  return (Math.ceil(JSON.stringify([messages, tools ?? null]).length / 4) * p.prompt) + MAX_TOKENS * p.completion;
+}
+
+/** One AI call, through the door. `deadline` (epoch ms): the question's time limit; the call and its retries stop there. */
+export async function callAi(
+  deps: Deps,
+  q: { runId: number | null; messages: ChatMessage[]; tools?: ToolSpec[]; actorId: string | null; settings?: AiSettings; /** This run's last call's cost. */ expectedCost?: number; deadline?: number },
+): Promise<AiCallResult> {
   const settings = q.settings ?? (await aiSettings(deps));
   const before = await capState(deps, settings.dailyCap);
-  // Never past the cap: the next call is expected to cost what calls have cost today (or this run's last call, if more).
-  const expected = Math.max(before.perCall, q.expectedCost ?? 0);
   // Past 80% already (the cap was lowered, or a call took it there): the warning goes first, once a day.
   if (before.share >= WARN_AT) await notice(deps, before, "warning", q.actorId);
+  // Never past the cap: the next call is expected to cost what calls have cost today (or this run's last call, if more).
+  const expected = Math.max(before.perCall, q.expectedCost ?? 0);
   if (before.spent >= before.cap || before.spent + expected > before.cap + 1e-9) {
     await notice(deps, before, "stop", q.actorId);
     return { ok: false, reason: "capped", state: before };
   }
+  // Hold the call's cost against the day first, then look again: questions asked at the same moment
+  // all see each other's holds, so together they can't pass the cap (at worst one of them stops early).
+  const hold = Math.max(expected, worstCallCost(settings.model, q.messages, q.tools));
+  const holdId = await deps.ai.reserve({ runId: q.runId, day: before.day, model: settings.model, cost: hold });
+  const held = await capState(deps, settings.dailyCap);
+  if (held.spent - hold + expected > held.cap + 1e-9) {
+    await deps.ai.settle(holdId, { cost: 0, promptTokens: null, completionTokens: null, status: null });
+    const now = { ...held, spent: held.spent - hold, share: held.cap > 0 ? (held.spent - hold) / held.cap : 1 };
+    await notice(deps, now, "stop", q.actorId);
+    return { ok: false, reason: "capped", state: now };
+  }
 
   let cost = 0;
   let lastError = "";
-  for (let attempt = 0; attempt <= RETRY_WAITS_MS.length; attempt++) {
-    if (attempt > 0) await deps.sleep(RETRY_WAITS_MS[attempt - 1]);
-    let status: number | null = null;
-    let body: OpenRouterBody | null = null;
-    try {
-      const res = await deps.outbound.call(
-        {
-          service: "ai",
-          method: "POST",
-          url: OPENROUTER_CHAT,
-          body: { model: settings.model, messages: q.messages, ...(q.tools ? { tools: q.tools, tool_choice: "auto" } : {}), max_tokens: MAX_TOKENS, temperature: 0 },
-          purpose: `/pacing ask: AI call${q.runId ? ` (run ${q.runId})` : ""}`,
-        },
-        { actorId: q.actorId },
-      );
-      status = res.status;
-      body = (res.body ?? null) as OpenRouterBody | null;
-    } catch (e) {
-      lastError = e instanceof Error ? e.message : String(e);
-    }
-    const callCost = Number(body?.usage?.cost ?? 0) || 0;
-    if (status !== null) {
+  let settled = false;
+  try {
+    for (let attempt = 0; attempt <= RETRY_WAITS_MS.length; attempt++) {
+      if (attempt > 0) {
+        if (q.deadline && deps.now().getTime() + RETRY_WAITS_MS[attempt - 1] >= q.deadline) break;
+        await deps.sleep(RETRY_WAITS_MS[attempt - 1]);
+      }
+      const left = q.deadline ? q.deadline - deps.now().getTime() : CALL_TIMEOUT_MS;
+      if (left <= 0) {
+        lastError ||= "Out of time for this question.";
+        break;
+      }
+      let status: number | null = null;
+      let body: OpenRouterBody | null = null;
+      try {
+        const res = await deps.outbound.call(
+          {
+            service: "ai",
+            method: "POST",
+            url: OPENROUTER_CHAT,
+            body: { model: settings.model, messages: q.messages, ...(q.tools ? { tools: q.tools, tool_choice: "auto" } : {}), max_tokens: MAX_TOKENS, temperature: 0 },
+            purpose: `/pacing ask: AI call${q.runId ? ` (run ${q.runId})` : ""}`,
+            timeoutMs: Math.min(left, CALL_TIMEOUT_MS),
+          },
+          { actorId: q.actorId },
+        );
+        status = res.status;
+        body = (res.body ?? null) as OpenRouterBody | null;
+      } catch (e) {
+        lastError = e instanceof Error ? e.message : String(e);
+      }
+      if (status === null) continue;
+      // The cost from OpenRouter's answer; if it isn't there, worked out from the tokens (or the most it could have been).
+      const u = body?.usage;
+      const p = priceOf(settings.model);
+      const callCost =
+        typeof u?.cost === "number" && Number.isFinite(u.cost)
+          ? u.cost
+          : u?.prompt_tokens !== undefined || u?.completion_tokens !== undefined
+            ? (u?.prompt_tokens ?? 0) * p.prompt + (u?.completion_tokens ?? 0) * p.completion
+            : status < 400
+              ? worstCallCost(settings.model, q.messages, q.tools)
+              : 0;
       cost += callCost;
-      await deps.ai.logCall({ runId: q.runId, day: before.day, model: settings.model, cost: callCost, promptTokens: body?.usage?.prompt_tokens ?? null, completionTokens: body?.usage?.completion_tokens ?? null, status });
+      const tokens = { promptTokens: u?.prompt_tokens ?? null, completionTokens: u?.completion_tokens ?? null, status };
+      if (!settled) {
+        await deps.ai.settle(holdId, { cost: callCost, ...tokens });
+        settled = true;
+      } else await deps.ai.logCall({ runId: q.runId, day: before.day, model: settings.model, cost: callCost, ...tokens });
+      const message = body?.choices?.[0]?.message;
+      if (status < 400 && message) {
+        const after = await capState(deps, settings.dailyCap);
+        if (after.share >= WARN_AT) await notice(deps, after, "warning", q.actorId);
+        return { ok: true, message: { content: message.content ?? null, ...(message.tool_calls?.length ? { tool_calls: message.tool_calls } : {}) }, cost };
+      }
+      lastError = `OpenRouter answered ${status}${body?.error?.message ? `: ${body.error.message}` : ""}`;
+      // Only a busy or failing service is worth another try; a refused request (no credit, bad key) isn't.
+      if (status < 500 && status !== 429 && status !== 408) break;
     }
-    const message = body?.choices?.[0]?.message;
-    if (status !== null && status < 400 && message) {
-      const after: CapState = { ...before, spent: before.spent + callCost, share: before.cap > 0 ? (before.spent + callCost) / before.cap : 1 };
-      if (after.share >= WARN_AT) await notice(deps, after, "warning", q.actorId);
-      return { ok: true, message: { content: message.content ?? null, ...(message.tool_calls?.length ? { tool_calls: message.tool_calls } : {}) }, cost };
-    }
-    if (status !== null) lastError = `OpenRouter answered ${status}${body?.error?.message ? `: ${body.error.message}` : ""}`;
-    // Only a busy or failing service is worth another try; a refused request isn't.
-    if (status !== null && status < 500 && status !== 429 && status !== 408) break;
+  } finally {
+    // A call that never answered costs nothing: let the hold go.
+    if (!settled) await deps.ai.settle(holdId, { cost: 0, promptTokens: null, completionTokens: null, status: null });
   }
   return { ok: false, reason: "failed", error: lastError || "No answer from OpenRouter.", cost };
 }

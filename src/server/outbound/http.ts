@@ -19,6 +19,8 @@ export type OutboundRequest = {
   purpose: string;
   /** Test mode only: which saved fake to answer with (e.g. Windsor "empty"). Ignored live. */
   fakeVariant?: string;
+  /** Live only: give up after this long (the AI's calls, so a hung call can't outlast the question's time limit). */
+  timeoutMs?: number;
 };
 
 export type FakeAnswer = { status: number; body: unknown };
@@ -165,7 +167,7 @@ export function createOutbound(o: {
       try {
         const sent = req.body === undefined ? undefined : JSON.stringify(req.body);
         const { url, headers } = await withCredentials(req, o.credentials(), sent ?? "");
-        const res = await o.fetch(url, { method: req.method, headers, body: sent });
+        const res = await o.fetch(url, { method: req.method, headers, body: sent, ...(req.timeoutMs ? { signal: AbortSignal.timeout(req.timeoutMs) } : {}) });
         const text = await res.text();
         let body: unknown = text;
         try {
