@@ -4,6 +4,7 @@ import { AI_MODELS } from "@/lib/settings/catalogue";
 import { formatWhen } from "@/lib/format";
 import type { AiOutcome, AiRun } from "@/server/deps";
 import { KEEP_RUNS_DAYS, MAX_RUN_COST, MAX_SECONDS, MAX_STEPS } from "@/server/ai/pacing-ask";
+import { SlackText } from "./slack-text";
 import styles from "./health.module.css";
 
 // Ticket #21: /pacing ask on System health (Admins only): today's AI spend against the cap,
@@ -58,10 +59,10 @@ export function AiQuestions(props: { runs: AiRun[]; spent: number; cap: number; 
                 <td>{r.userName}</td>
                 <td className={styles.aiCell}>
                   <span className={styles.quote}>&ldquo;{r.question}&rdquo;</span>
-                  {r.answer && <pre className={styles.slack}>{r.answer}</pre>}
+                  {r.answer && <pre className={styles.slack}><SlackText text={r.answer} /></pre>}
                   {r.problems.length > 0 && <SubText>{r.problems.join(" · ")}</SubText>}
                   {(r.toolCalls.length > 0 || (r.draft && r.draft !== r.answer)) && (
-                    <Collapsible flush title="What the AI looked up and wrote" count={r.toolCalls.length}>
+                    <Collapsible flush title="What the AI looked up and wrote" count={r.toolCalls.length || undefined}>
                       <div className={styles.aiTrace}>
                         {r.toolCalls.map((t, i) => (
                           <div key={i}>
@@ -74,7 +75,7 @@ export function AiQuestions(props: { runs: AiRun[]; spent: number; cap: number; 
                         {r.draft && r.draft !== r.answer && (
                           <div>
                             <SubText>What the AI wrote{r.outcome === "unverified" ? " (not sent)" : ""}</SubText>
-                            <pre className={styles.slack}>{r.draft}</pre>
+                            <pre className={styles.slack}><SlackText text={r.draft} /></pre>
                           </div>
                         )}
                       </div>
