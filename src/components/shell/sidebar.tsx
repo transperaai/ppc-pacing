@@ -79,6 +79,7 @@ export function Sidebar({ items, showKit, collapsed: initial, counts = {} }: { i
             <X size={18} />
           </Button>
         )}
+        {workspace.length > 0 && <div className={cx(styles.group, styles.groupFirst)}><span className={styles.label}>Workspace</span></div>}
         {workspace.map((item) => {
           // A count of what's waiting on me beside its screen, such as my open alerts beside Alerts log.
           const n = counts[item.href] ?? 0;
