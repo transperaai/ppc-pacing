@@ -19,7 +19,7 @@ Drop this whole folder into the planning session for any new build. It works on 
 > 1. Before planning features, interview me through the worksheet one section at a time. Use the spec's defaults where I say "default".
 > 2. Plan the build so the maintenance components (records module, AI wrapper with spend limits, fail-safes, cut-off, settings, test mode, dashboard, report form, repo rules) are built first, in the order in the spec.
 > 3. Copy `kit/` into the repo root. Fill `maintenance/maintenance.config.yaml`, `maintenance/registers/` and `maintenance/acceptance-criteria.md` from my answers. Do not edit RULES, procedures or templates.
-> 4. Implement the check scripts in `kit/maintenance/checks/CHECKS.md` for this stack, and the shared services in `shared-services/SERVICES.md` if this client doesn't have them yet.
+> 4. Implement the check scripts in `kit/maintenance/checks/CHECKS.md` for this stack. If this client doesn't have shared services yet, build them from `shared-services/SERVICES.md`. If it does (Aperitif: `transperaai/aperitif-shared-services`), connect this build to them by following "Connecting a new build to the shared services" in `SERVICES.md`, and never copy or rebuild them. Ask me only for the secrets.
 > 5. Write the reusable parts as generic, client-free code we can lift back into this package afterwards.
 > 6. Flag anything in the spec that doesn't fit this build or stack before building around it.
 
