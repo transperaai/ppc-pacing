@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cx } from "./cx";
 import type { Status } from "./display";
 import styles from "./trend-chart.module.css";
@@ -35,8 +35,14 @@ type Props = {
   extras?: TrendExtra[];
 };
 
-const W = 760;
-const H = 280;
+/**
+ * The chart is drawn at the width it's given and a fixed height, so its text and lines stay
+ * at their real size on any screen (a viewBox scaled to the width blew it up on wide screens).
+ * Until the width is measured it draws at 760.
+ */
+const DEFAULT_W = 760;
+const CHART_H = 240;
+const PHONE_H = 200;
 const PAD = { top: 28, right: 16, bottom: 28, left: 52 };
 
 const money = (n: number) => (Math.abs(n) >= 1000 ? `$${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k` : `$${Math.round(n).toLocaleString("en-AU")}`);
@@ -66,6 +72,18 @@ function niceMax(v: number) {
 
 export function TrendChart({ points, budget, today, status, markers = [], label, extras = [] }: Props) {
   const [hover, setHover] = useState<number | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(DEFAULT_W);
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => setW(Math.max(280, Math.round(el.clientWidth)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = W < 560 ? PHONE_H : CHART_H;
   const top = useMemo(() => niceMax(Math.max(budget, ...points.map((p) => Math.max(p.plan, p.spent ?? 0, p.forecast ?? 0))) * 1.05), [points, budget]);
   // Each Extra's own plan, spend and forecast, placed on the channel's days.
   const own = (l: TrendExtra) => {
@@ -98,9 +116,11 @@ export function TrendChart({ points, budget, today, status, markers = [], label,
   const half = n > 1 ? (W - PAD.left - PAD.right) / (n - 1) / 2 : 0;
 
   return (
-    <div className={styles.wrap}>
+    <div className={styles.wrap} ref={wrapRef}>
       <svg
         viewBox={`0 0 ${W} ${fullH}`}
+        width={W}
+        height={fullH}
         className={styles.svg}
         role="img"
         aria-label={label}
