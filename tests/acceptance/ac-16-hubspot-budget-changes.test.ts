@@ -45,8 +45,14 @@ const appDeal = async (deps: W, client: string, ch: string) => (await deps.deals
 const appClient = async (deps: W, name: string) => (await deps.clients.list()).find((c) => c.name === name)!;
 const portalDeal = async (deps: W, client: string, ch: string) => Number((await deps.testPortal.list()).find((o) => o.type === "deal" && o.id === dealOf(client, ch).hubspotDealId)!.properties[DEAL_PROPS.budget]);
 const portalTotal = async (deps: W, client: string) => Number((await deps.testPortal.list()).find((o) => o.type === "company" && o.id === seed(client).hubspotCompanyId)!.properties[COMPANY_PROPS.totalBudget]);
-const slackTo = (deps: W, channel: string) => deps.records.calls.filter((c) => c.service === "slack" && (c.requestBody as { channel: string }).channel === channel).map((c) => (c.requestBody as { text: string }).text);
-const budgetSlack = (deps: W) => slackTo(deps, "#budget-alerts");
+/** What reached Slack about budget changes, through the alert router (one #ppc-pacing channel; the prototype's Budget-alerts channel was folded in). */
+const routerPosts = (deps: W) =>
+  deps.records.calls.filter((c) => c.service === "router" && /\/v1\/(alerts|messages)$/.test(c.url) && (c.responseBody as { status?: string; ok?: boolean })?.status !== "suppressed");
+const budgetSlack = (deps: W) =>
+  routerPosts(deps)
+    .filter((c) => /HubSpot|PPC Pacing \(Edit budget\)/.test(JSON.stringify(c.requestBody)))
+    .map((c) => (c.responseBody as { text?: string }).text ?? (c.requestBody as { text: string }).text);
+const dms = (deps: W) => deps.records.calls.filter((c) => c.service === "router" && c.url.endsWith("/v1/dm")).map((c) => c.requestBody as { users: string[]; text: string });
 const waiting = async (deps: W) => deps.budgetEdits.held({ status: "waiting" });
 const decide = (deps: W, body: Record<string, unknown>) => decideHeld(post("/api/budget/held", body), deps);
 const hours = (deps: W, h: number) => {
@@ -66,8 +72,9 @@ describe("Story 1 · small HubSpot changes flow through, big ones wait for the A
     expect(log.find((e) => e.subject === "Aussie Buckets · Google Ads")).toMatchObject({ source: "hubspot", before: 6000, after: 7200, reason: "From HubSpot (webhook)" });
     expect(log.find((e) => e.scopeLabel === "Client Total Budget")).toMatchObject({ source: "system", before: 10000, after: 11200 });
     const [fyi] = budgetSlack(deps);
-    expect(fyi).toMatch(/HubSpot budget change applied/);
-    expect(fyi).toMatch(/<@USHRISHTI> Google Ads \$6,000 → \$7,200 \(\+20%\) in HubSpot/);
+    expect(fyi).toMatch(/🟢 \*HubSpot budget change applied\* · Aussie Buckets\n<@USHRISHTI>\n/);
+    expect(fyi).toContain("Google Ads $6,000 → $7,200 (+20%) in HubSpot. A small change, so it's applied and pacing uses it from today.");
+    expect(fyi).toContain("The monthly budget moves to match: $10,000 → $11,200.");
     // Pacing uses it from today.
     const p = (await pacingWorld(deps)).clients.find((x) => x.client.id === seed("Aussie Buckets").id)!;
     expect(p.channels.find((x) => x.deal.channel === "google_ads")!.pace.pacing?.budget).toBe(7200);
@@ -82,7 +89,13 @@ describe("Story 1 · small HubSpot changes flow through, big ones wait for the A
     expect(h).toMatchObject({ field: "channel", oldValue: 6000, newValue: 10500, conflictEditId: null });
     const [alert] = (await deps.alerts.list({ status: "open", clientId: seed("Aussie Buckets").id })).filter((a) => a.type === HUBSPOT_CHANGE_HELD);
     expect(alert).toMatchObject({ channel: "google_ads", accountManager: "Shrishti", title: "Big HubSpot change waiting: Aussie Buckets · Google Ads" });
-    expect(budgetSlack(deps)[0]).toMatch(/Big HubSpot change waiting.*Aussie Buckets · Google Ads\n<@USHRISHTI> HubSpot changed Google Ads \$6,000 → \$10,500 \(\+75%\)/);
+    const held = budgetSlack(deps)[0];
+    expect(held).toMatch(/🟠 \*Big HubSpot budget change waiting · Aussie Buckets · Google Ads\*\n<@USHRISHTI>\n/);
+    expect(held).toContain("HubSpot changed the budget *$6,000 → $10,500 (+75%)*");
+    expect(held).toContain("Pacing stays on $6,000 until someone confirms it or keeps the old amount.");
+    // Remember to change budgets in the app next time (Austin, 18 Dec).
+    expect(held).toContain("💡 Next time, change budgets in PPC Pacing (Edit budget).");
+    expect(held).toContain("|Confirm or keep in PPC Pacing>");
     const p = (await pacingWorld(deps)).clients.find((x) => x.client.id === seed("Aussie Buckets").id)!;
     expect(p.channels.find((x) => x.deal.channel === "google_ads")!.pace.pacing?.budget).toBe(6000);
     // The 15-minute check sees the same HubSpot value: still one held change, still $6,000, nothing new in Slack.
@@ -216,8 +229,12 @@ describe("Story 2 · a held change that sits gets escalated", () => {
     hours(deps, 1);
     expect(await escalateHeld(deps)).toEqual({ escalated: 1, reminded: 0 });
     const esc = budgetSlack(deps).at(-1)!;
-    expect(esc).toMatch(/Escalated: HubSpot change waiting 24 h/);
-    expect(esc).toMatch(/<@USOPHIEXX> <@UWENDLLEY> <@USHRISHTI>/);
+    expect(esc).toMatch(/🚨 \*Escalated: HubSpot change waiting 24 h · Aussie Buckets · Google Ads\*\n<@USHRISHTI>\n/);
+    // The escalation contacts are told privately, not tagged in the channel (Austin, 18 Dec).
+    expect(esc).not.toContain("<@USOPHIEXX>");
+    expect(dms(deps)).toHaveLength(1);
+    expect(dms(deps)[0].users.sort()).toEqual(["USOPHIEXX", "UWENDLLEY"]);
+    expect(dms(deps)[0].text).toContain("Escalated to you:");
     const [alert] = (await deps.alerts.list({ status: "open" })).filter((a) => a.type === HUBSPOT_CHANGE_HELD);
     expect(alert.escalatedAt).not.toBeNull();
     // Every 15 minutes the check runs again: nothing more until 3 days later.
@@ -225,10 +242,10 @@ describe("Story 2 · a held change that sits gets escalated", () => {
     expect(await escalateHeld(deps)).toEqual({ escalated: 0, reminded: 0 });
     hours(deps, 1);
     expect(await escalateHeld(deps)).toEqual({ escalated: 0, reminded: 1 });
-    expect(budgetSlack(deps).at(-1)).toMatch(/1st reminder: HubSpot change still waiting/);
+    expect(budgetSlack(deps).at(-1)).toMatch(/🔔 \*Still waiting 4 days: HubSpot budget change · Aussie Buckets · Google Ads\*/);
     hours(deps, 72);
     expect(await escalateHeld(deps)).toEqual({ escalated: 0, reminded: 1 });
-    expect(budgetSlack(deps).at(-1)).toMatch(/2nd reminder/);
+    expect(budgetSlack(deps).at(-1)).toMatch(/Still waiting 7 days: HubSpot budget change/);
     expect(budgetSlack(deps)).toHaveLength(4); // held, escalated, 2 reminders: a week, four messages
     // Once decided, nothing more.
     await as("Shrishti");
@@ -272,7 +289,7 @@ describe("Conflicts with a scheduled change", () => {
     expect((await appDeal(deps, "White & Co.", "meta")).monthlyBudget).toBe(6000);
     const [alert] = (await deps.alerts.list({ status: "open" })).filter((a) => a.type === HUBSPOT_CHANGE_HELD);
     expect(alert.title).toBe("Conflicts with a scheduled change: White & Co. · Meta");
-    expect(budgetSlack(deps)[0]).toMatch(/conflicts with a scheduled change[\s\S]*<@USOPHIEXX>[\s\S]*scheduled for Sun 20 Dec \(\$4,000\)/);
+    expect(budgetSlack(deps)[0]).toMatch(/clashes with a scheduled change · White &amp; Co\. · Meta\*\n<@USOPHIEXX>\n[\s\S]*scheduled for Sun 20 Dec \(\$4,000\)/);
     // Sophie picks HubSpot's: it applies and the scheduled change is cancelled.
     await as("Sophie");
     expect((await decide(deps, { heldId: h.id, action: "confirm", reason: "Client asked in HubSpot", retype: "6300" })).status).toBe(201);

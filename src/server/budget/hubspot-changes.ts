@@ -225,8 +225,8 @@ export async function followSmallChanges(deps: Deps, applied: HubspotBudgetChang
       test,
       clientName: client.name,
       mention: await mention(deps, client.accountManager ?? null),
-      changes: `${changes.map(what).join(", ")} in HubSpot. A small change, so it's applied`,
-      follow: after ? `the monthly budget is ${amount(after.before)} → ${amount(after.after)}` : follow.length ? `split across the channels: ${follow.map((f) => `${f.label} ${amount(f.after)}`).join(" · ")}` : null,
+      changes: `${changes.map(what).join(", ")} in HubSpot`,
+      follow: after ? `The monthly budget moves to match: ${amount(after.before)} → ${amount(after.after)}.` : follow.length ? `Split across the channels: ${follow.map((f) => `${f.label} ${amount(f.after)}`).join(" · ")}.` : null,
       note: note.trim(),
       links: [{ text: "Open in PPC Pacing", url: `${env.appUrl()}/clients/${client.id}` }, ...(hs ? [hs] : [])],
     });

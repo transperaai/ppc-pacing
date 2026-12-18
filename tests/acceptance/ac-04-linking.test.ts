@@ -169,8 +169,8 @@ describe("AC-04 · scenario 3: a budget with nothing to pace is caught", () => {
     expect(lineState(easy, li, { today: SEED_TODAY, hasLinkedAccount: linked.has(li.id) }).label).toBe("Budget but nothing to pace");
     expect(nothingToPace(clients, deals, linked, SEED_TODAY).map((x) => x.deal.id)).toEqual([EASY_LINKEDIN.id]);
     const s = await buildSummary(deps, SEED_TODAY);
-    expect(s.main).toContain("Budget but nothing to pace (no Windsor account linked): easyaml.com LinkedIn $1,200");
-    expect(s.threads.find((t) => t.am === "Shrishti")!.text).toContain("Budget but nothing to pace (link its Windsor account): easyaml.com LinkedIn $1,200");
+    expect(s.main).toContain("• Budget but no Windsor account linked: easyaml.com LinkedIn $1,200");
+    expect(s.threads.find((t) => t.am === "Shrishti")!.text).toContain("⚠️ Budget but no Windsor account linked: easyaml.com LinkedIn $1,200");
   });
 
   it("a deal with no channel stays Needs setup, not Budget but nothing to pace", async () => {

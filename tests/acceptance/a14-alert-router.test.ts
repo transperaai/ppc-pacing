@@ -34,18 +34,18 @@ async function world(testMode = true) {
 const routerCalls = async (deps: Awaited<ReturnType<typeof world>>["deps"]) => deps.outboundLog.list({ service: "router", limit: 500 });
 
 describe("Story 1 · every alert looks the same in Slack and arrives once", () => {
-  it("scenario 1: the test Critical overspend for Aussie Buckets sent twice: one post, in the four lines, starting with the build name, with its reference", async () => {
+  it("scenario 1: the test Critical overspend for Aussie Buckets sent twice: one post, in the alert layout (issue 61), with its reference", async () => {
     const { deps } = await world();
     const first = await sendTestAlert(post("/api/alert-router/test"), deps);
     expect(first.status).toBe(201);
     const a = await first.json();
     expect(a).toMatchObject({ ref: TEST_ALERT_REF, status: "posted", count: 1, message: "Posted to the test Slack channel as PA-TEST." });
     const lines = (a.text as string).split("\n");
-    expect(lines).toHaveLength(4);
-    expect(lines[0]).toBe("PPC Pacing (test): Test alert. Critical overspend: Aussie Buckets Google Ads is 18.1% over pace ($3,200 spent, $2,709.68 expected to 14 Dec)");
-    expect(lines[1]).toMatch(/^Since \d{1,2}:\d\d[ap]m · 1 time · Critical$/);
-    expect(lines[2]).toMatch(new RegExp(`^PA-TEST · https?://.+/clients/${seed("Aussie Buckets").id}$`));
-    expect(lines[3]).toBe("```/pacing Aussie Buckets```");
+    expect(lines[0]).toBe("🧪 🔴 *Test alert · Critical overspend · Aussie Buckets · Google Ads*");
+    expect(lines).toContain("*18.1% over pace*");
+    expect(lines).toContain("Spent this month: *$3,200* · expected $2,709.68 by now");
+    expect(lines.at(-2)).toMatch(new RegExp(`^<https?://.+/clients/${seed("Aussie Buckets").id}\\|Open in PPC Pacing> · <https://ads.google.com/aw/overview\\|Open in Google Ads> · PA-TEST · since \\d{1,2}:\\d\\d[ap]m$`));
+    expect(lines.at(-1)).toBe("`/pacing Aussie Buckets` · enter to see client's pacing on every channel");
 
     const second = await (await sendTestAlert(post("/api/alert-router/test"), deps)).json();
     expect(second).toMatchObject({ ref: TEST_ALERT_REF, status: "duplicate", count: 2, message: "Counted as a repeat of PA-TEST (2 times), not posted again." });
@@ -59,13 +59,16 @@ describe("Story 1 · every alert looks the same in Slack and arrives once", () =
     const { deps } = await world();
     const res = await runPacingScenario(post("/api/test-mode/pacing-scenario", { spend: "3200" }), deps);
     expect(res.status).toBe(201);
-    const calls = (await routerCalls(deps)).filter((c) => (c.requestBody as RouterAlert).title.startsWith("Critical overspend: Aussie Buckets"));
+    const calls = (await routerCalls(deps)).filter((c) => (c.requestBody as RouterAlert).title === "Critical overspend · Aussie Buckets · Google Ads");
     expect(calls).toHaveLength(1);
     const sent = calls[0].requestBody as RouterAlert;
     expect(sent).toMatchObject({ source: "app", test: true, severity: "critical", command: "/pacing Aussie Buckets", mentions: ["Shrishti"] });
     expect(sent.ref).toMatch(/^PA-\d+$/);
     expect(sent.link).toContain(`/clients/${seed("Aussie Buckets").id}?tab=alerts&alert=${sent.ref}`);
-    expect((calls[0].responseBody as { text: string }).text.split("\n")[0]).toMatch(/^PPC Pacing \(test\): Critical overspend: Aussie Buckets Google Ads\. .* · @Shrishti$/);
+    const text = (calls[0].responseBody as { text: string }).text.split("\n");
+    expect(text.slice(0, 4)).toEqual(["🧪 🔴 *Critical overspend · Aussie Buckets · Google Ads*", "@Shrishti", "", "*18.1% over pace*"]);
+    expect(text).toContain("Spent this month: *$3,200* · expected $2,709.68 by now");
+    expect(text.find((l) => l.startsWith("Month-end forecast:"))).toMatch(/^Month-end forecast: \*\$[\d,.]+\* of the \$6,000 budget \(\d+%\)$/);
     expect(deps.network).toEqual([]);
   });
 
@@ -141,16 +144,36 @@ describe("the app's copy of the router's layout matches the router", () => {
     mentions: [],
   };
 
-  it("gives the same four lines as aperitif-shared-services/test/router.test.ts", () => {
+  it("gives the same lines as aperitif-shared-services/test/router.test.ts", () => {
     expect(routerText(alert, { firstSeen: "2026-12-14T19:02:00.000Z", count: 1, now: "2026-12-14T19:02:00.000Z" }).split("\n")).toEqual([
-      "PPC Pacing (test): Critical overspend: Aussie Buckets Google Ads is 18.1% over pace ($3,200 spent, $2,710 expected to 14 Dec)",
-      "Since 6:02am · 1 time · Critical",
-      "CO-1 · https://ppc-pacing.vercel.app/clients/aussie-buckets?tab=alerts&alert=CO-1",
-      "```/pacing Aussie Buckets```",
+      "🧪 🔴 *PPC Pacing: Critical overspend: Aussie Buckets Google Ads is 18.1% over pace ($3,200 spent, $2,710 expected to 14 Dec)*",
+      "",
+      "<https://ppc-pacing.vercel.app/clients/aussie-buckets?tab=alerts&alert=CO-1|Open> · CO-1 · since 6:02am",
+      "`/pacing Aussie Buckets`",
     ]);
-    expect(routerText({ ...alert, mentions: ["U07SHRISHTI", "Sophie"] }, { firstSeen: "2026-12-14T19:02:00.000Z", count: 1, now: "2026-12-14T19:02:00.000Z" }).split("\n")[0]).toMatch(
-      / · <@U07SHRISHTI> @Sophie$/,
-    );
+    expect(routerText({ ...alert, mentions: ["U07SHRISHTI", "Sophie"] }, { firstSeen: "2026-12-14T19:02:00.000Z", count: 1, now: "2026-12-14T19:02:00.000Z" }).split("\n")[1]).toBe("<@U07SHRISHTI> @Sophie");
+    // With our own layout (the router's "a build's own layout" test).
+    const layout = {
+      icon: "🔴",
+      body: "*18.1% over pace*\nSpent yesterday: *$412.50*",
+      links: [
+        { text: "Open in PPC Pacing", url: "https://ppc-pacing.vercel.app/clients/a" },
+        { text: "Open in Google Ads", url: "https://ads.google.com/aw/overview?__e=5812043367" },
+      ],
+      commandHint: "enter to see client's pacing on every channel",
+    };
+    expect(
+      routerText({ ...alert, title: "Critical overspend · Aussie Buckets · Google Ads", mentions: ["U07SHRISHTI"], layout }, { firstSeen: "2026-12-14T19:02:00.000Z", count: 1, now: "2026-12-14T19:02:00.000Z" }).split("\n"),
+    ).toEqual([
+      "🧪 🔴 *Critical overspend · Aussie Buckets · Google Ads*",
+      "<@U07SHRISHTI>",
+      "",
+      "*18.1% over pace*",
+      "Spent yesterday: *$412.50*",
+      "",
+      "<https://ppc-pacing.vercel.app/clients/a|Open in PPC Pacing> · <https://ads.google.com/aw/overview?__e=5812043367|Open in Google Ads> · CO-1 · since 6:02am",
+      "`/pacing Aussie Buckets` · enter to see client's pacing on every channel",
+    ]);
   });
 
   it("counts repeats inside the window and posts again after it, as the router does", () => {

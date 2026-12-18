@@ -247,8 +247,17 @@ export function summaryMessages(i: SummaryInput): SummaryMessages {
     const crit = flagged.filter((c) => isCritical(c.status)).length;
     const onTrackClients = mine.filter((c) => c.channels.length && !c.channels.some(needsAttention) && !kpi.some((a) => a.clientId === c.id));
 
-    if (!flagged.length && !kpi.length && !repeating.length && !winners.length)
-      return { am: am.name, text: `${ICONS.hello} ${who} · nothing needs attention ${recap ? "this weekend" : "today"} ${ICONS.good} · spent ${spentWord} ${money(myCovered)}` };
+    const unpaced = i.nothingToPace.filter((x) => ids.has(x.clientId));
+    const endedMine = i.extrasEnded.filter((e) => ids.has(e.clientId));
+    const unpacedLine = unpaced.length ? [`${ICONS.fix} Budget but no Windsor account linked: ${esc(unpaced.map((x) => x.text).join(", "))} · ${slackLink(i.links.accounts, "Link it")}`] : [];
+    if (!flagged.length && !kpi.length && !repeating.length && !winners.length && !endedMine.length)
+      return {
+        am: am.name,
+        text: [
+          `${ICONS.hello} ${who} · nothing needs attention ${recap ? "this weekend" : "today"} ${ICONS.good} · spent ${spentWord} ${money(myCovered)}${mine.length ? ` · ${esc(mine.map((c) => c.name).join(", "))}` : ""}`,
+          ...unpacedLine,
+        ].join("\n"),
+      };
 
     const top = [
       `${ICONS.hello} ${who} · *your clients ${recap ? "this weekend" : "today"}*`,
@@ -299,7 +308,9 @@ export function summaryMessages(i: SummaryInput): SummaryMessages {
       top,
       ...clientBlocks,
       ...(onTrackClients.length ? [`${ICONS.good} ${esc(onTrackClients.map((c) => c.name).join(", "))} on track`] : []),
-      ...(winners.length ? [[`${ICONS.winner} *Winners this week*`, ...winners.slice(1)].join("\n")] : []),
+      ...(unpacedLine.length ? [unpacedLine[0]] : []),
+      ...(endedMine.length ? [[`${ICONS.changes} *Extras ended*`, ...endedMine.map((e) => `• ${esc(e.text)} · ${slackLink(i.links.client(e.clientId), "Open")}`)].join("\n")] : []),
+      ...(winners.length ? [winners.join("\n")] : []),
     ];
     return { am: am.name, text: blocks.join(`\n${DIVIDER}\n`) };
   });

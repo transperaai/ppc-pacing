@@ -194,6 +194,7 @@ export function heldChange(w: BudgetWhere, o: { change: string; by: string | nul
       icon: ICONS.high,
       body: [`HubSpot changed the budget *${esc(o.change)}*${o.by ? `, by ${esc(o.by)}` : ""}.`, `${esc(o.why)} Pacing stays on ${o.oldAmount} until someone confirms it or keeps the old amount.`, "", EDIT_IN_APP_TIP].join("\n"),
       links: budgetLinks(w, "Confirm or keep in PPC Pacing"),
+      commandHint: PACING_COMMAND_HINT,
     },
   };
 }
@@ -208,6 +209,7 @@ export function heldChangeReminder(w: BudgetWhere, o: { escalated: boolean; wait
       icon: o.escalated ? ICONS.escalated : ICONS.reminder,
       body: [`HubSpot changed the budget *${esc(o.change)}*${o.by ? `, by ${esc(o.by)}` : ""}, and nobody has confirmed it or kept the old amount.`, `Pacing is still on ${o.oldAmount}.`].join("\n"),
       links: budgetLinks(w, "Confirm or keep in PPC Pacing"),
+      commandHint: PACING_COMMAND_HINT,
     },
   };
 }
@@ -223,8 +225,9 @@ export function smallChangeApplied(o: { test: boolean; clientName: string; menti
     `${o.test ? "🧪 " : ""}${ICONS.good} *HubSpot budget change applied* · ${esc(o.clientName)}`,
     o.mention,
     "",
-    `${esc(o.changes)}${o.follow ? `, so ${esc(o.follow)}` : ""}.`,
-    `Pacing uses it from today.${o.note ? ` ${esc(o.note)}` : ""}`,
+    `${esc(o.changes)}. A small change, so it's applied and pacing uses it from today.`,
+    ...(o.follow ? [esc(o.follow)] : []),
+    ...(o.note ? [esc(o.note)] : []),
     "",
     o.links.map((l) => `<${l.url}|${l.text}>`).join(" · "),
   ].join("\n");

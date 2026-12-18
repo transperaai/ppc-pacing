@@ -269,7 +269,7 @@ describe("Story 1 · an Extra on top of the normal budget for set dates", () => 
     const { deps } = await world();
     await addExtra(deps, { start: "2026-12-10", end: "2026-12-24" , retype: "2000" });
     const s = await buildSummary(deps);
-    expect(s.threads.find((t) => t.am === "Sophie")!.text).toContain("Meta · Critical −29.2%");
+    expect(s.threads.find((t) => t.am === "Sophie")!.text).toContain("*Meta* · 29.2% under pace");
     expect(s.threads.find((t) => t.am === "Sophie")!.text).toContain("· Extra: Boxing Day push $2,000 (10–24 Dec), Boxing Day sale agreed with the client");
     expect(flightStatusSuffix([])).toBe("");
   });
@@ -298,7 +298,7 @@ describe("Story 2 · the month rolls over on the 1st", () => {
     expect(bm).toHaveLength(1);
     expect(bm[0]).toMatchObject({ clientId: reddit.id, channel: "reddit", title: "Budget missing on Reddit" });
     expect(bm[0].ref).toMatch(/^BM/);
-    expect((await buildSummary(deps)).main).toContain("Budget missing (spent last month, no budget this month): Seeded Reddit Co. Reddit");
+    expect((await buildSummary(deps)).main).toContain("Spent last month, no budget this month: Seeded Reddit Co. Reddit");
     expect((await buildSummary(deps)).main).toContain("White & Co. Meta: Extra 'New Year push' ended");
     // Day 1 only: another load on the 2nd doesn't raise it again (closing is the alerts engine's job).
     await deps.testClock.set("2027-01-02");

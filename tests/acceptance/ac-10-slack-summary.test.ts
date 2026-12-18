@@ -54,13 +54,18 @@ describe("Story 1 · a 9:00 summary and my own thread with only my clients", () 
     const mains = posts.filter((p) => !p.thread_ts);
     expect(mains).toHaveLength(1);
     const main = mains[0].text;
-    expect(main).toContain("*Pacing summary · Tue 15 Dec* · figures to Mon 14 Dec");
-    expect(main).toMatch(/\*\d+ clients? needs? attention\* · Critical \d+ · Over \d+ · Under \d+ · On track \d+ \(channels\)/);
-    expect(main).toContain("• Aussie Buckets (Shrishti) · Critical · G +18.1%");
-    expect(main).toContain("*Unmapped accounts (3)*");
+    expect(main).toContain("📊 *Pacing check · Tue 15 Dec*, figures to Mon 14 Dec");
+    expect(main).toMatch(/Spent yesterday: \*\$[\d,.]+\*/);
+    expect(main).toMatch(/🔴 \d+ critical · 🟡 \d+ over or under · 🟢 \d+ on track/);
+    // Channel first, then status, then one line per client (Austin's current check, 18 Dec).
+    expect(main).toContain("*Google Ads*\n🔴 Critical\n• <");
+    expect(main).toContain(`/clients/${seed("Aussie Buckets").id}?ch=google_ads|Aussie Buckets> — $3,200 / $6,000, +18.1% · Shrishti`);
+    expect(main).toContain("3 Windsor accounts aren't linked");
     expect(main).toContain("Harbour Physio");
-    expect(main).toContain("Open the pacing board");
-    expect(main).toContain("/report?from=slack|Report a problem>");
+    // The links sit at the top and the bottom (Austin, 18 Dec).
+    expect(main.match(/Open the pacing board/g)).toHaveLength(2);
+    expect(main.match(/\/report\?from=slack\|Report a problem>/g)).toHaveLength(2);
+    expect(main).toContain("───────────────");
   });
 
   it("scenario 2: Wendlley's thread has only Bargain Car Rentals, Leaselab and MUJI; Shrishti's only Aussie Buckets and easyaml.com", async () => {
@@ -71,7 +76,7 @@ describe("Story 1 · a 9:00 summary and my own thread with only my clients", () 
     const mentioned = (text: string) => names.filter((n) => text.includes(n)).sort();
     expect(mentioned(thread("Wendlley"))).toEqual(["Bargain Car Rentals", "Leaselab", "MUJI"]);
     expect(mentioned(thread("Shrishti"))).toEqual(["Aussie Buckets", "easyaml.com"]);
-    expect(thread("Shrishti").startsWith("@Shrishti · your clients")).toBe(true);
+    expect(thread("Shrishti").startsWith("👋 @Shrishti · *your clients today*")).toBe(true);
     expect(s.threads.map((t) => t.am)).toEqual(["Shrishti", "Sophie", "Wendlley"]);
   });
 
@@ -81,10 +86,14 @@ describe("Story 1 · a 9:00 summary and my own thread with only my clients", () 
     const w = await pacingWorld(deps);
     const ab = w.clients.find((c) => c.client.id === seed("Aussie Buckets").id)!;
     const g = ab.channels.find((c) => c.deal.channel === "google_ads")!.pace;
-    const line = s.threads.find((t) => t.am === "Shrishti")!.text.split("\n").find((l) => l.includes("*Aussie Buckets* · Google Ads"))!;
-    expect(line).toContain(g.label);
-    expect(line).toContain("spent $3,200 of $6,000, expected $2,709.68 by 14 Dec");
-    expect(line).toContain(`/clients/${seed("Aussie Buckets").id}?ch=google_ads|Open>`);
+    const text = s.threads.find((t) => t.am === "Shrishti")!.text;
+    const block = text.slice(text.indexOf("*Aussie Buckets*"));
+    expect(g.pacing!.variance).toBeCloseTo(0.181, 3);
+    expect(block).toContain("🔴 *Google Ads* · 18.1% over pace");
+    expect(block).toContain("month $3,200 of $6,000 · forecast $6,960");
+    expect(block).toContain(`/clients/${seed("Aussie Buckets").id}|Open client>`);
+    expect(block).toContain("|Open in Google Ads (412-873-1190)>");
+    expect(s.main).toContain(`/clients/${seed("Aussie Buckets").id}?ch=google_ads|Aussie Buckets>`);
   });
 
   it("a re-run never posts twice; the cron waits for the summary time on a weekday", async () => {
@@ -124,13 +133,12 @@ describe("Story 2 · critical problems straight away, repeated each morning unti
     expect(text).toContain(`/clients/${seed("Aussie Buckets").id}?tab=alerts&alert=${alert.ref}`);
 
     const thread = async () => (await buildSummary(deps)).threads.find((t) => t.am === "Shrishti")!.text;
-    expect(await thread()).toContain("*Still open*, repeated each morning until resolved or marked known:");
-    expect(await thread()).toContain(`• ${alert.ref} · Critical overspend · Aussie Buckets Google Ads`);
+    expect(await thread()).toContain("Critical overspend alert open since 14 Dec, repeats each morning");
     expect((await buildSummary(deps)).threads.find((t) => t.am === "Wendlley")!.text).not.toContain(alert.ref);
 
     const r = await markAlertKnown(post("/api/alerts/known", { id: alert.id, note: "Client approved", days: 3 }), deps);
     expect(r.status, JSON.stringify(await r.clone().json())).toBe(200);
-    expect(await thread()).not.toContain(`• ${alert.ref} · Critical overspend`);
+    expect(await thread()).not.toContain("Critical overspend alert open since");
     void joe;
   });
 
@@ -149,7 +157,8 @@ describe("Monday weekend recap follows the toggle", () => {
     let out = await postDailySummary(deps, { actorId: joe.id });
     expect(out).toMatchObject({ posted: true, day: "2026-12-21" });
     let main = (await slackTexts(deps)).filter((p) => !p.thread_ts).at(-1)!.text;
-    expect(main).toMatch(/Weekend recap: \$[\d,.]+ spent on Sat 19 Dec and Sun 20 Dec\./);
+    expect(main).toContain("· weekend recap");
+    expect(main).toMatch(/Spent over the weekend: \*\$[\d,.]+\* \(Sat \$[\d,.]+ · Sun \$[\d,.]+\)/);
     expect(await postDailySummary(deps, { actorId: joe.id })).toMatchObject({ posted: false, why: "already_posted" });
 
     await loadSeed(deps, joe.id);
@@ -159,8 +168,8 @@ describe("Monday weekend recap follows the toggle", () => {
     out = await postDailySummary(deps, { actorId: joe.id });
     expect(out.posted).toBe(true);
     main = (await slackTexts(deps)).filter((p) => !p.thread_ts).at(-1)!.text;
-    expect(main).toMatch(/^\$[\d,.]+ spent on Sun 20 Dec\.$/m);
-    expect(main).not.toContain("Sat 19 Dec");
+    expect(main).toMatch(/^Spent yesterday: \*\$[\d,.]+\*$/m);
+    expect(main).not.toContain("weekend");
   });
 });
 
@@ -183,8 +192,8 @@ describe("the plain rules", () => {
       ams: [{ name: "Sophie", mention: "U0123ABC" }], winners: () => [],
       links: { board: "b", client: () => "c", alert: () => "a", accounts: "x", budgetChanges: "y", report: "r" },
     });
-    expect(m.threads[0].text).toBe("<@U0123ABC> · your clients: nothing needs attention · $0 spent on Mon\nOn track: Calm Co");
-    expect(m.main).toContain("*0 clients need attention*");
+    expect(m.threads[0].text).toBe("👋 <@U0123ABC> · nothing needs attention today 🟢 · spent yesterday $0 · Calm Co");
+    expect(m.main).toContain("🔴 0 critical · 🟡 0 over or under · 🟢 0 on track");
   });
   it("Post today's summary now posts once a day, through the router, then says it already went out", async () => {
     const { deps } = await world();
