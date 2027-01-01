@@ -40,7 +40,7 @@ jobs:
         if: env.HAS_KEY == 'true'
       - name: Upload the project
         if: env.HAS_KEY == 'true'
-        uses: HubSpot/hubspot-project-actions/project-upload@v1.1.0
+        uses: HubSpot/hubspot-project-actions/project-upload@v1.1.2
         with:
           project_dir: ./hubspot
           account_id: ${{ secrets.HUBSPOT_ACCOUNT_ID }}
