@@ -36,7 +36,7 @@ jobs:
       - name: Secrets missing
         if: env.HAS_KEY != 'true'
         run: echo "::notice::HUBSPOT_ACCOUNT_ID and HUBSPOT_PERSONAL_ACCESS_KEY aren't set, so nothing was uploaded."
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.HAS_KEY == 'true'
       - name: Upload the project
         if: env.HAS_KEY == 'true'
