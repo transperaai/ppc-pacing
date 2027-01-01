@@ -43,7 +43,7 @@ jobs:
       - name: Restore it into a test schema and compare row counts
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: node scripts/maintenance/restore.mjs --file "$(ls backups/*.json.gz | head -1)" --schema restore_test --record
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: env.SUPABASE_ACCESS_TOKEN != ''
         with:
           name: ppc-pacing-backup-${{ github.run_id }}
